@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Freeport Vector 16-Bit Master (32)
+Columns: 4
+# Grounded in docs/references/style_anchors/anchor_01..03
+ 11  16  24	void_black
+ 20  29  43	space_navy
+ 32  44  61	hull_shadow
+ 47  65  86	slate_blue
+ 58  70  82	steel_dark
+ 86 101 115	steel_mid
+127 142 155	steel_light
+180 194 204	steel_highlight
+ 63  33  23	rust_shadow
+110  53  34	rust_base
+166  90  46	cargo_ochre
+209 141  73	brass_tan
+ 38  43  34	olive_shadow
+ 65  74  55	olive_dark
+100 110  78	olive_mid
+150 156 118	olive_dust
+110  66  18	amber_dark
+186 116  28	amber_mid
+234 168  50	amber_glow
+249 222 126	amber_hot
+ 17  58  75	cyan_deep
+ 31 111 139	cyan_mid
+ 70 179 201	cyan_bright
+168 240 248	cyan_hot
+ 74  20  24	red_dark
+143  34  36	red_mid
+217  59  50	red_alert
+255 127 107	red_hot
+ 19  41  32	crt_green_bg
+ 37  89  65	crt_green_dark
+ 78 168 101	crt_green_ok
+156 232 148	crt_green_hot

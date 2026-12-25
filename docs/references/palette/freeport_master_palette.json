@@ -1,0 +1,522 @@
+{
+  "schema_version": 1,
+  "name": "Freeport Vector 16-Bit Master Palette",
+  "color_count": 32,
+  "sources": [
+    "docs/references/style_anchors/anchor_01_ship_cutaway_wusel_scan.jpeg",
+    "docs/references/style_anchors/anchor_02_docking_collar_exchange.jpeg",
+    "docs/references/style_anchors/anchor_03_spaceport_bar_dialogue.jpeg"
+  ],
+  "anchor_dominant_samples": {
+    "anchor_01_ship_cutaway_wusel_scan.jpeg": [
+      "#2A323A",
+      "#44585F",
+      "#1B2333",
+      "#3D454B",
+      "#152231",
+      "#141B28",
+      "#737A74",
+      "#304049",
+      "#68706C",
+      "#292930",
+      "#0E1621",
+      "#555E61"
+    ],
+    "anchor_02_docking_collar_exchange.jpeg": [
+      "#464E50",
+      "#5F605C",
+      "#141E28",
+      "#0C151D",
+      "#313639",
+      "#424444",
+      "#2C2F32",
+      "#121E28",
+      "#0D161E",
+      "#0F1922",
+      "#59544F",
+      "#121C26"
+    ],
+    "anchor_03_spaceport_bar_dialogue.jpeg": [
+      "#13191C",
+      "#29231E",
+      "#3B3A33",
+      "#1F1F1E",
+      "#2C2D2B",
+      "#6E5D47",
+      "#352E27",
+      "#5A5C54",
+      "#4F4030",
+      "#181B1C",
+      "#3B3027",
+      "#45443D"
+    ]
+  },
+  "colors": {
+    "void_black": "#0B1018",
+    "space_navy": "#141D2B",
+    "hull_shadow": "#202C3D",
+    "slate_blue": "#2F4156",
+    "steel_dark": "#3A4652",
+    "steel_mid": "#566573",
+    "steel_light": "#7F8E9B",
+    "steel_highlight": "#B4C2CC",
+    "rust_shadow": "#3F2117",
+    "rust_base": "#6E3522",
+    "cargo_ochre": "#A65A2E",
+    "brass_tan": "#D18D49",
+    "olive_shadow": "#262B22",
+    "olive_dark": "#414A37",
+    "olive_mid": "#646E4E",
+    "olive_dust": "#969C76",
+    "amber_dark": "#6E4212",
+    "amber_mid": "#BA741C",
+    "amber_glow": "#EAA832",
+    "amber_hot": "#F9DE7E",
+    "cyan_deep": "#113A4B",
+    "cyan_mid": "#1F6F8B",
+    "cyan_bright": "#46B3C9",
+    "cyan_hot": "#A8F0F8",
+    "red_dark": "#4A1418",
+    "red_mid": "#8F2224",
+    "red_alert": "#D93B32",
+    "red_hot": "#FF7F6B",
+    "crt_green_bg": "#132920",
+    "crt_green_dark": "#255941",
+    "crt_green_ok": "#4EA865",
+    "crt_green_hot": "#9CE894"
+  },
+  "ramps": [
+    {
+      "id": "space_void",
+      "description": "Deep Space, Outlines & Shadow Base",
+      "colors": [
+        {
+          "id": "void_black",
+          "hex": "#0B1018",
+          "rgb": [
+            11,
+            16,
+            24
+          ],
+          "usage": "Deep space / pixel outlines",
+          "nearest_anchor_hex": "#0E1218",
+          "anchor_rgb_distance": 3.61
+        },
+        {
+          "id": "space_navy",
+          "hex": "#141D2B",
+          "rgb": [
+            20,
+            29,
+            43
+          ],
+          "usage": "Space backdrop / deep shadow",
+          "nearest_anchor_hex": "#141D2B",
+          "anchor_rgb_distance": 0.0
+        },
+        {
+          "id": "hull_shadow",
+          "hex": "#202C3D",
+          "rgb": [
+            32,
+            44,
+            61
+          ],
+          "usage": "Dark hull shadow / UI frame dark",
+          "nearest_anchor_hex": "#202B3D",
+          "anchor_rgb_distance": 1.0
+        },
+        {
+          "id": "slate_blue",
+          "hex": "#2F4156",
+          "rgb": [
+            47,
+            65,
+            86
+          ],
+          "usage": "Cool shadow midtone / starfield haze",
+          "nearest_anchor_hex": "#2F4157",
+          "anchor_rgb_distance": 1.0
+        }
+      ]
+    },
+    {
+      "id": "industrial_steel",
+      "description": "Ship Hulls, Bulkheads & Riveted HUD Chrome",
+      "colors": [
+        {
+          "id": "steel_dark",
+          "hex": "#3A4652",
+          "rgb": [
+            58,
+            70,
+            82
+          ],
+          "usage": "Dark bulkhead / floor grate shadow",
+          "nearest_anchor_hex": "#3A4652",
+          "anchor_rgb_distance": 0.0
+        },
+        {
+          "id": "steel_mid",
+          "hex": "#566573",
+          "rgb": [
+            86,
+            101,
+            115
+          ],
+          "usage": "Primary ship floor & panel steel",
+          "nearest_anchor_hex": "#566772",
+          "anchor_rgb_distance": 2.24
+        },
+        {
+          "id": "steel_light",
+          "hex": "#7F8E9B",
+          "rgb": [
+            127,
+            142,
+            155
+          ],
+          "usage": "Outer hull plating & HUD bevel",
+          "nearest_anchor_hex": "#81919A",
+          "anchor_rgb_distance": 3.74
+        },
+        {
+          "id": "steel_highlight",
+          "hex": "#B4C2CC",
+          "rgb": [
+            180,
+            194,
+            204
+          ],
+          "usage": "Specular rivet / bright metal edge",
+          "nearest_anchor_hex": "#A8C8CC",
+          "anchor_rgb_distance": 13.42
+        }
+      ]
+    },
+    {
+      "id": "rust_cargo",
+      "description": "Weathered Rust, Cargo Crates & Warm Industrial Wood/Leather",
+      "colors": [
+        {
+          "id": "rust_shadow",
+          "hex": "#3F2117",
+          "rgb": [
+            63,
+            33,
+            23
+          ],
+          "usage": "Deep rust / bar booth shadow",
+          "nearest_anchor_hex": "#3C221B",
+          "anchor_rgb_distance": 5.1
+        },
+        {
+          "id": "rust_base",
+          "hex": "#6E3522",
+          "rgb": [
+            110,
+            53,
+            34
+          ],
+          "usage": "Corroded hull streak / leather dark",
+          "nearest_anchor_hex": "#6E3228",
+          "anchor_rgb_distance": 6.71
+        },
+        {
+          "id": "cargo_ochre",
+          "hex": "#A65A2E",
+          "rgb": [
+            166,
+            90,
+            46
+          ],
+          "usage": "External cargo pod / crate wood",
+          "nearest_anchor_hex": "#A9632C",
+          "anchor_rgb_distance": 9.7
+        },
+        {
+          "id": "brass_tan",
+          "hex": "#D18D49",
+          "rgb": [
+            209,
+            141,
+            73
+          ],
+          "usage": "Warm brass trim / worn crate highlight",
+          "nearest_anchor_hex": "#D09049",
+          "anchor_rgb_distance": 3.16
+        }
+      ]
+    },
+    {
+      "id": "olive_util",
+      "description": "Drab Industrial Olive, Crew Uniforms & Bar Interior",
+      "colors": [
+        {
+          "id": "olive_shadow",
+          "hex": "#262B22",
+          "rgb": [
+            38,
+            43,
+            34
+          ],
+          "usage": "Dark bar shadow / grease grime",
+          "nearest_anchor_hex": "#272823",
+          "anchor_rgb_distance": 3.32
+        },
+        {
+          "id": "olive_dark",
+          "hex": "#414A37",
+          "rgb": [
+            65,
+            74,
+            55
+          ],
+          "usage": "Military-surplus bulkhead / jacket",
+          "nearest_anchor_hex": "#404937",
+          "anchor_rgb_distance": 1.41
+        },
+        {
+          "id": "olive_mid",
+          "hex": "#646E4E",
+          "rgb": [
+            100,
+            110,
+            78
+          ],
+          "usage": "Crew fatigues / weathered paint",
+          "nearest_anchor_hex": "#636D55",
+          "anchor_rgb_distance": 7.14
+        },
+        {
+          "id": "olive_dust",
+          "hex": "#969C76",
+          "rgb": [
+            150,
+            156,
+            118
+          ],
+          "usage": "Dusty khaki / grime highlight",
+          "nearest_anchor_hex": "#949677",
+          "anchor_rgb_distance": 6.4
+        }
+      ]
+    },
+    {
+      "id": "crt_amber",
+      "description": "70s/90s Cassette-Futurism Amber CRT, Lamp Glow & Hazard Stripes",
+      "colors": [
+        {
+          "id": "amber_dark",
+          "hex": "#6E4212",
+          "rgb": [
+            110,
+            66,
+            18
+          ],
+          "usage": "Dim amber CRT backdrop",
+          "nearest_anchor_hex": "#703F16",
+          "anchor_rgb_distance": 5.39
+        },
+        {
+          "id": "amber_mid",
+          "hex": "#BA741C",
+          "rgb": [
+            186,
+            116,
+            28
+          ],
+          "usage": "Warm tungsten lamp / hazard stripe",
+          "nearest_anchor_hex": "#BE732B",
+          "anchor_rgb_distance": 15.56
+        },
+        {
+          "id": "amber_glow",
+          "hex": "#EAA832",
+          "rgb": [
+            234,
+            168,
+            50
+          ],
+          "usage": "Active CRT text / inspection bar",
+          "nearest_anchor_hex": "#DBAC4C",
+          "anchor_rgb_distance": 30.28
+        },
+        {
+          "id": "amber_hot",
+          "hex": "#F9DE7E",
+          "rgb": [
+            249,
+            222,
+            126
+          ],
+          "usage": "Lamp core / bright spark / HUD alert",
+          "nearest_anchor_hex": "#F7CF81",
+          "anchor_rgb_distance": 15.43
+        }
+      ]
+    },
+    {
+      "id": "scanner_cyan",
+      "description": "Patrol Scanner Cones, Reactor Core & Holographic Glass",
+      "colors": [
+        {
+          "id": "cyan_deep",
+          "hex": "#113A4B",
+          "rgb": [
+            17,
+            58,
+            75
+          ],
+          "usage": "Dark console glass / scan edge",
+          "nearest_anchor_hex": "#143A45",
+          "anchor_rgb_distance": 6.71
+        },
+        {
+          "id": "cyan_mid",
+          "hex": "#1F6F8B",
+          "rgb": [
+            31,
+            111,
+            139
+          ],
+          "usage": "Reactor glow / scanner cone base",
+          "nearest_anchor_hex": "#2F7786",
+          "anchor_rgb_distance": 18.57
+        },
+        {
+          "id": "cyan_bright",
+          "hex": "#46B3C9",
+          "rgb": [
+            70,
+            179,
+            201
+          ],
+          "usage": "Active scanner beam / thruster core",
+          "nearest_anchor_hex": "#49BAC0",
+          "anchor_rgb_distance": 11.79
+        },
+        {
+          "id": "cyan_hot",
+          "hex": "#A8F0F8",
+          "rgb": [
+            168,
+            240,
+            248
+          ],
+          "usage": "Plasma peak / welding arc flash",
+          "nearest_anchor_hex": "#A6F0F4",
+          "anchor_rgb_distance": 4.47
+        }
+      ]
+    },
+    {
+      "id": "alert_red",
+      "description": "Sealed Airlocks, Wanted Stars, Undercover Danger & Brake Lights",
+      "colors": [
+        {
+          "id": "red_dark",
+          "hex": "#4A1418",
+          "rgb": [
+            74,
+            20,
+            24
+          ],
+          "usage": "Dark airlock recess",
+          "nearest_anchor_hex": "#471D24",
+          "anchor_rgb_distance": 15.3
+        },
+        {
+          "id": "red_mid",
+          "hex": "#8F2224",
+          "rgb": [
+            143,
+            34,
+            36
+          ],
+          "usage": "Danger strip / smuggling crate seal",
+          "nearest_anchor_hex": "#982E32",
+          "anchor_rgb_distance": 20.52
+        },
+        {
+          "id": "red_alert",
+          "hex": "#D93B32",
+          "rgb": [
+            217,
+            59,
+            50
+          ],
+          "usage": "CRITICAL alert / locked airlock / laser",
+          "nearest_anchor_hex": "#BF4238",
+          "anchor_rgb_distance": 27.59
+        },
+        {
+          "id": "red_hot",
+          "hex": "#FF7F6B",
+          "rgb": [
+            255,
+            127,
+            107
+          ],
+          "usage": "Alarm LED peak / spark highlight",
+          "nearest_anchor_hex": "#F37A62",
+          "anchor_rgb_distance": 15.81
+        }
+      ]
+    },
+    {
+      "id": "terminal_green",
+      "description": "HUD Readouts, Bot OK Status, Bio-Scanners & Keller-7 Accent",
+      "colors": [
+        {
+          "id": "crt_green_bg",
+          "hex": "#132920",
+          "rgb": [
+            19,
+            41,
+            32
+          ],
+          "usage": "Dark CRT terminal screen background",
+          "nearest_anchor_hex": "#172622",
+          "anchor_rgb_distance": 5.39
+        },
+        {
+          "id": "crt_green_dark",
+          "hex": "#255941",
+          "rgb": [
+            37,
+            89,
+            65
+          ],
+          "usage": "Scanline grid / inactive terminal",
+          "nearest_anchor_hex": "#2E5746",
+          "anchor_rgb_distance": 10.49
+        },
+        {
+          "id": "crt_green_ok",
+          "hex": "#4EA865",
+          "rgb": [
+            78,
+            168,
+            101
+          ],
+          "usage": "[OK] status / dialogue box text",
+          "nearest_anchor_hex": "#5DA164",
+          "anchor_rgb_distance": 16.58
+        },
+        {
+          "id": "crt_green_hot",
+          "hex": "#9CE894",
+          "rgb": [
+            156,
+            232,
+            148
+          ],
+          "usage": "Active selection / bright CRT highlight",
+          "nearest_anchor_hex": "#82D184",
+          "anchor_rgb_distance": 38.22
+        }
+      ]
+    }
+  ]
+}
