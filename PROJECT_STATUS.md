@@ -32,9 +32,9 @@
 | **Ingame-Screenshot-Export** | OK | `godot_project/scripts/dev/toolchain_smoke.gd` | CLI (`--qa-screenshot=... --qa-quit`) & Hotkey (`F12`) schreiben `640×360` PNG nach `qa/screenshots/`. |
 | **Computer Use & Window-Capture** | OK | `tools/qa_window_driver.py` (Python 3.15 + `pywin32` + `Pillow` + `SendInput`) | Live-Test: Godot-Fenster gezielt per Win32-Klasse `Engine` gefunden, `SPACE` & `F12` gesendet, Vorher-/Nachher-PNGs visuell geprüft. |
 | **Blender CLI** | OK | `Blender 5.3.1` (`G:\Tools\Blender\blender.exe`) | Headless Python-Skript `check_blender_pipeline.py` exportiert `_smoke_crate.glb` (glTF 2.0 + Draco/MeshOpt) in `0,02 s` ohne Warnungen. |
-| **Blender MCP** | Hinweis | `blender_mcp_addon.py` in Blender 5.3 vorhanden, aber **kein** Blender-MCP-Server in Antigravity aktiv | Kein Blocker: Blender-CLI-Batch-Pipeline funktioniert direkt & reproduzierbar (ab M6). MCP bei Bedarf nachrüstbar. |
+| **Blender MCP** | OK | Offizielles **Blender Lab MCP** v1.0.3 (Extension `bl_ext.user_default.mcp` + Venv `~/.blender-mcp`) | End-to-End verifiziert: Auto-Start in Blender 5.3.1, 26 MCP-Tools geladen, Live-Roundtrip (`get_objects_summary`) erfolgreich. Altes Community-Addon (`MCP for Blender` v2.11) konfliktfrei deaktiviert (Datei erhalten). |
 | **Python / Bild- & Test-Tools** | OK | `Python 3.15.2` (`Pillow 13.0`, `numpy 2.5.4`, `pywin32`, `pytest 9.2.0`) | Paletten-Extraktion, Swatch-Generator und Computer-Use-Driver laufen ohne Zusatz-Installs. |
-| **Nano Banana (2D-Konzepte/Sprites)** | OK | Eingebauter `image-generator`-Subagent | Bereit für Portraits, Sprite-Sheets und UI-Vorlagen. |
+| **Nano Banana (2D-Konzepte/Sprites)** | OK | Eingebauter `image-generator`-Subagent | Freigegeben für Portraits, Sprite-Sheets, Planeten, Texturen und gelegentliche Visions-Mockups. |
 | **ImageMagick / FFmpeg / Aseprite** | Nicht im PATH | — | Nicht zwingend nötig (Pillow + NumPy decken Palette-Quantizing, Sprite-Packing und Trim-Sheets vollständig ab). |
 
 ---
