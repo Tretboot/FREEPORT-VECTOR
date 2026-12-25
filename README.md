@@ -1,9 +1,9 @@
 # FREEPORT VECTOR
 
 **Genre:** 2D/2.5D Retro-Sci-Fi Smuggling Sim, Wusel-Crew-Management & Space-GTA  
-**Look & Feel:** 16-Bit Pixel-Art × 90er-Sci-Fi-Anime (*Cowboy Bebop* / *Ghost in the Shell* / Cassette-Futurism)  
-**Engine:** Godot Engine 4.7.2 (GDScript, `640×360` Nearest-Neighbor Pixel-Grid)  
-**3D-Cinematics-Pipeline:** Blender 5.3.1 CLI → `.glb` → Godot `SubViewport` (ab Meilenstein 6)
+**Look & Feel:** Low-End Tactical Cyberpunk × 90er-Sci-Fi-Anime (*Cowboy Bebop* / *Ghost in the Shell* / *Cyberpunk 2077* UI-DNA) – „Form Follows Function“ für hohen Wuselfaktor  
+**Engine:** Godot Engine 4.7.2 (GDScript, native 1080p–4K via `canvas_items` + 3-Stufen Semantic Zoom & Nearest-Neighbor-Sprites)  
+**Asset-Pipeline:** Nano Banana (Portraits, Planeten, Texturen, Mockups) + Blender 5.3.1 (Offizielles Blender Lab MCP v1.0.3 + CLI → `.glb`)
 
 ---
 
@@ -12,10 +12,12 @@
 ```text
 FREEPORT VECTOR/
 ├── docs/
-│   ├── gdd/                        # Aktive Design-Dokumente (Haupt-GDD & 16-Bit-Addendum)
-│   ├── architecture/               # Art-/Asset-Pipeline & QA-/Selbst-Testing-Konzept
+│   ├── gdd/                        # Aktive Design-Dokumente (Haupt-GDD, Addendum, Char-Gen & Cyberware)
+│   ├── research_wiki/              # Große Research-Datenbank (Formeln, Balancing, Anti-Patterns, Quellen)
+│   ├── architecture/               # Art-/Zoom-/Asset-Pipeline & QA-/Selbst-Testing-Konzept
 │   ├── references/
-│   │   ├── style_anchors/          # Finale 16-Bit-/90er-Anime-Stilanker (verbindlich)
+│   │   ├── style_anchors/          # Ursprüngliche 16-Bit-/90er-Anime-Stilanker
+│   │   ├── vision_mockups/         # Neue Form-Follows-Function & Char-Gen Visions-Mockups (Nano Banana)
 │   │   ├── archive_drafts/         # Ältere Entwürfe vor Stilwechsel (Mechanik-Referenz)
 │   │   └── palette/                # Master-Palette (32 Farben: JSON, GPL, Swatch PNG)
 │   └── archive/                    # Frühere Dokument-Entwürfe (vollständig erhalten)
@@ -39,8 +41,10 @@ FREEPORT VECTOR/
 
 * **Haupt-GDD:** [docs/gdd/freeport_vector_gdd.md](docs/gdd/freeport_vector_gdd.md)
 * **Addendum (16-Bit & Erweiterte Mechaniken):** [docs/gdd/freeport_vector_addendum_16bit_mechanics.md](docs/gdd/freeport_vector_addendum_16bit_mechanics.md)
-* **Referenzen & Stilanker-Index:** [docs/references/README.md](docs/references/README.md)
-* **16-Bit Art- & Asset-Pipeline:** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
+* **Charakter-Generator, Morphologie & Cyberware:** [docs/gdd/character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md)
+* **Research-Wiki & Balancing-Datenbank:** [docs/research_wiki/INDEX.md](docs/research_wiki/INDEX.md)
+* **Referenzen, Stilanker & Visions-Mockups:** [docs/references/README.md](docs/references/README.md)
+* **Art-, Zoom- & Asset-Pipeline (Rev. 2):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
 * **Automatisches Selbst-Testing (QA):** [docs/architecture/qa_and_self_testing.md](docs/architecture/qa_and_self_testing.md)
 * **Projektstatus & Roadmap:** [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
@@ -64,6 +68,6 @@ python tools\extract_palette.py
 ## Entwicklungsprinzipien
 
 1. **Datengetrieben & modbar ab Tag 1:** Alle Spielinhalte liegen in JSON-Katalogen (`res://data/`) mit automatischem Override-Layer aus `user://mods/<mod_name>/data/`.
-2. **Kein Mixel-Kompromiss:** Feste `640×360`-Pixel-Auflösung, `16×16`-Grid, Nearest-Neighbor-Filterung und kuratierte 32-Farben-Master-Palette.
+2. **Form Follows Function & 1080p–4K Semantic Zoom:** Native Schärfe von 1080p bis 4K (`canvas_items`, `expand`), klare Silhouetten, Sleep-When-Idle für maximalen Wuselfaktor und sensor-gebundene Sektor-Sichtbarkeit beim Herauszoomen.
 3. **Strikt lokal versioniert:** Sauberer lokaler Git-Commit-Workflow ohne Online-Push.
 4. **Inkrementell & visuell verifiziert:** Jeder Meilenstein ist eigenständig spielbar und wird über Ingame-Screenshots (`qa/screenshots/`) geprüft.

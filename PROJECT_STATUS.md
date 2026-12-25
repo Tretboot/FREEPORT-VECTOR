@@ -1,50 +1,57 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
 **Stand:** 2026-12-25  
-**Aktuelle Phase:** Phase 0 – Projekt-Setup, Strukturierung & Pipeline-Check (**Abgeschlossen – wartet auf „Go“ für Meilenstein 1**)
+**Aktuelle Phase:** Phase 0.5 – Deep-Research-Wiki, Architektur-Verfeinerung (Zoom / 4K / Form Follows Function) & Charakter-/Cyberware-Spec (**Abgeschlossen – wartet auf „Go“ für Meilenstein 1**)
 
 ---
 
-## 1. Abgeschlossene Vorbereitung (Phase 0)
+## 1. Abgeschlossene Vorbereitung (Phase 0 & 0.5)
 
-- [x] **Design-Dokumente & Referenzen einsortiert (nichts gelöscht):**
-  - Aktive GDDs unter `docs/gdd/` (`freeport_vector_gdd.md`, `freeport_vector_addendum_16bit_mechanics.md`).
-  - Älterer Addendum-Entwurf unter `docs/archive/` erhalten (inkl. älterer Sprite-Sheet- & WC2-CRT-Prompts).
-  - 3 finale 16-Bit-/90er-Anime-Stilanker klar unter `docs/references/style_anchors/` einsortiert (`anchor_01`..`anchor_03`).
-  - Älterer Illustrations-Entwurf (`draft_01_space_com_drift_jettison.jpeg`) separat unter `docs/references/archive_drafts/` als Mechanik-Referenz abgelegt.
-  - Vollständiges Originalnamen-Mapping in `docs/references/README.md`.
-- [x] **Lokales Git-Repository & Doku eingerichtet (strikt lokal, kein Remote/Push):**
-  - `.gitignore` (Godot 4, Blender, Python, QA-Captures, OS) & `.gitattributes`.
-  - Atomare Commits ab Schritt 1.
-  - `README.md`, `PROJECT_STATUS.md`, `docs/architecture/art_and_asset_pipeline.md`, `docs/architecture/qa_and_self_testing.md`.
-- [x] **16-Bit-Pipeline verankert:**
-  - 32-Farben-Master-Palette (8 × 4-Ton-Ramps) aus den 3 Stilankern generiert (`docs/references/palette/` + `godot_project/assets/palettes/`).
-  - Godot-Projekt auf striktes `640×360` Pixel-Viewport (`16×16` Tile-Grid, Nearest-Neighbor, Integer-Scaling, Pixel-Snapping) konfiguriert.
+- [x] **Ordnerstruktur & Referenzen sortiert (nichts gelöscht):** Aktive GDDs (`docs/gdd/`), Archiv (`docs/archive/`), Stilanker (`docs/references/style_anchors/`), Alt-Entwürfe (`docs/references/archive_drafts/`), neue Visions-Mockups (`docs/references/vision_mockups/`).
+- [x] **Lokales Git-Repository & Doku (strikt lokal, kein Push):** `.gitignore`, `.gitattributes`, `README.md`, `PROJECT_STATUS.md`, sauberer atomarer Commit-Verlauf.
+- [x] **Toolchain vollständig verifiziert:**
+  - Godot `4.7.2.stable` (Vulkan 1.4.312 / GTX 1080) + Ingame-Screenshot-Export (`F12` & CLI) + Computer-Use-Window-Driver (`tools/qa_window_driver.py`).
+  - **Blender `5.3.1` + offizielles Blender Lab MCP v1.0.3 (26 Tools)** gefixt, konfliktfrei eingerichtet (altes Community-Addon deaktiviert, nicht gelöscht) und live verbunden.
+  - **Firecrawl** & **Nano Banana (`image-generator`)** aktiv im Workflow.
+- [x] **Große Research-Datenbank / Wiki angelegt (`docs/research_wiki/`):**
+  - Empirische Formeln, Balancing-Kurven, Performance-Patterns und Anti-Patterns aus *Starsector*, *Ostranauts*, *Contraband Police*, *Prison Architect*, *Cosmoteer*, *Factorio (FFF #421)*, *Caves of Qud*, *Cyberpunk 2077 (2.0/2.1)* und *Supreme Commander*.
+- [x] **Erweiterte Design- & Architektur-Specs erstellt:**
+  - [character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md) (Charakter-Generator mit Geschlecht/Divers/Aliens/2–4 Armen, 6 transparenten Kernskills, Cyberpunk-2077-inspiriertem Ripperdoc-/Cyberware-System).
+  - [art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md) (Rev. 2: Native 1080p–4K via `canvas_items`, 3-Stufen Semantic Zoom mit sensor-gebundenem Fog-of-War, kostensparender Low-End-Cyberpunk-×-90er-Anime-Stil).
 
 ---
 
-## 2. Toolchain-Verifikation (Live-Ergebnisse)
+## 2. Toolchain-Verifikation (Aktueller Stand)
 
-| Komponente | Status | Version / Pfad | Verifizierter Minimal-Check |
+| Komponente | Status | Version / Pfad | Stand |
 | :--- | :---: | :--- | :--- |
-| **Git** | OK | `2.56.0.windows.2` (`C:\Program Files\Git\cmd\git.exe`) | Lokales Repo `main`, sauberer Commit-Verlauf, kein Remote. |
-| **Godot 4.x** | OK | `4.7.2.stable.official` (`C:\Godot\godot.cmd`) | Headless-Boot, Vulkan 1.4.312 (GTX 1080), `640×360` Nearest-Neighbor, JSON-Paletten-Load. |
-| **Ingame-Screenshot-Export** | OK | `godot_project/scripts/dev/toolchain_smoke.gd` | CLI (`--qa-screenshot=... --qa-quit`) & Hotkey (`F12`) schreiben `640×360` PNG nach `qa/screenshots/`. |
-| **Computer Use & Window-Capture** | OK | `tools/qa_window_driver.py` (Python 3.15 + `pywin32` + `Pillow` + `SendInput`) | Live-Test: Godot-Fenster gezielt per Win32-Klasse `Engine` gefunden, `SPACE` & `F12` gesendet, Vorher-/Nachher-PNGs visuell geprüft. |
-| **Blender CLI** | OK | `Blender 5.3.1` (`G:\Tools\Blender\blender.exe`) | Headless Python-Skript `check_blender_pipeline.py` exportiert `_smoke_crate.glb` (glTF 2.0 + Draco/MeshOpt) in `0,02 s` ohne Warnungen. |
-| **Blender MCP** | OK | Offizielles **Blender Lab MCP** v1.0.3 (Extension `bl_ext.user_default.mcp` + Venv `~/.blender-mcp`) | End-to-End verifiziert: Auto-Start in Blender 5.3.1, 26 MCP-Tools geladen, Live-Roundtrip (`get_objects_summary`) erfolgreich. Altes Community-Addon (`MCP for Blender` v2.11) konfliktfrei deaktiviert (Datei erhalten). |
-| **Python / Bild- & Test-Tools** | OK | `Python 3.15.2` (`Pillow 13.0`, `numpy 2.5.4`, `pywin32`, `pytest 9.2.0`) | Paletten-Extraktion, Swatch-Generator und Computer-Use-Driver laufen ohne Zusatz-Installs. |
-| **Nano Banana (2D-Konzepte/Sprites)** | OK | Eingebauter `image-generator`-Subagent | Freigegeben für Portraits, Sprite-Sheets, Planeten, Texturen und gelegentliche Visions-Mockups. |
-| **ImageMagick / FFmpeg / Aseprite** | Nicht im PATH | — | Nicht zwingend nötig (Pillow + NumPy decken Palette-Quantizing, Sprite-Packing und Trim-Sheets vollständig ab). |
+| **Git** | OK | `2.56.0.windows.2` | Lokales Repo `main`, kein Remote. |
+| **Godot 4.x** | OK | `4.7.2.stable.official` (`C:\Godot\godot.cmd`) | Vulkan 1.4.312, Screenshot-Export & Computer-Use verifiziert. |
+| **Blender Lab MCP + CLI** | OK | `Blender 5.3.1` + `v1.0.3` (26 Tools) | In Antigravity verbunden (`blender_blender`), Auto-Start aktiv, CLI-Export getestet. |
+| **Firecrawl Research** | OK | MCP (`firecrawl_firecrawl`) | Wikis, Reviews, Dev-Blogs & Reddit-Threads über Search/Scrape/Alexandria ausgewertet. |
+| **Nano Banana** | OK | `image-generator`-Subagent | Aktiv für Portraits, Planeten, Texturen & Visions-Mockups. |
+| **Python / QA** | OK | `Python 3.15.2` (`Pillow`, `numpy`, `pywin32`, `pytest`) | Palette-Tools, Smoke-Tests & Window-Driver bereit. |
 
 ---
 
-## 3. Roadmap & Meilenstein-Status
+## 3. Aktualisierte Roadmap & Todo-Liste
 
-- [x] **Phase 0:** Projektstruktur, Referenzen, Lokales Git, Palette, Toolchain- & QA-Smoke-Check
-- [ ] **Meilenstein 1 (Nächster Schritt – wartet auf „Go“):** Daten-Kern (`DataRegistry` + Mod-Override + `EventBus` + `GameState` + `QaCapture`), `ShipGrid` (inkl. Geheimwand, Doppelboden, Außen-Hardpoints, Volumen-Metrik), Fracht-Drag-&-Drop, 4 autonome Wusel-Bots mit Job-Queue, Programm-Slots (inkl. `PROTOCOL`) & mindestens 2 witzige Fehlbesetzungs-Ereignisse + 16-Bit-Placeholder-Trim-Sheet & Pixel-Font
-- [ ] **Meilenstein 2:** Zoll-Inspektion (`InspectorAI`, Volumen-Abgleich, Scan-Balken & Verdacht), Passagiere (Crowd-Cover, Abschnallen/Knöpfe drücken, Protokolldroiden, Undercover-Piraten), Köder-Fach, Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder*) & erste Amiga-/Comic-Detail-Panels (inkl. Trägheitsdämpfer-Schub-Trick)
-- [ ] **Meilenstein 3:** 2D-Sektorflug (*Kestrel-Rand*, 4 Orte), Masse-/Schwerpunkt-Drift (`CoM`) + RCS/Nav-KI-Ausgleich, Außen-Container mit Scan-Schatten & Zero-Docking-Jettison, Transponder AN/AUS, Patrouillen-Sichtkegel, manuelles *Ports-of-Call*-Docking & Tug-Schlepper
-- [ ] **Meilenstein 4:** WC2-Funk-Overlay mit transparenter Skillcheck-Aufschlüsselung, GTA-Fahndungsstufen 1–4 (inkl. Cold Running), Enterkampf durch die Luftschleuse, Schiffs-Kaperei & Frankenstein-Zusammenschweißen
-- [ ] **Meilenstein 5:** Alle 4 Hubs spielbar (*Vespera-IV* Bar *Rostige Düse*, Schrott-Werft, Untergrundclub *Keller 7* mit dynamischem `PointLight2D`, *Kestrel-Hub*, *Die Drift* Wrack-Salvage, *M.S. Fortuna Rex*), 5-stufige Vertical-Slice-Mission & `docs/modding_guide.md`
-- [ ] **Meilenstein 6:** 3D-`SubViewport`-Cinematics via Blender CLI (Hyperraum, *Vespera-IV*-Anflug, Tug, Side-by-Side-Abfang im retro-quantisierten 16-Bit-Look) + finaler Sprite-/Portrait-/CRT-Shader-Pass
+- [x] **Phase 0 & 0.5:** Setup, Git, Toolchain/Blender-MCP-Fix, Research-Wiki, Zoom-/Charakter-/Cyberware-Specs & Visions-Mockups
+- [ ] **Meilenstein 1 – Daten-Kern, 1080p–4K Semantic Zoom, Charakter-Start, `ShipGrid` & Wusel-Bots:**
+  - `project.godot` auf `1920×1080` (`canvas_items`, `expand`) + 3-Stufen-`Camera2D`-Zoom + Sensor-Blasen-Vorschau umstellen.
+  - Autoloads: `EventBus`, `GameState`, `DataRegistry` (inkl. `user://mods/` Override + `pytest`-Validierung), `QaCapture`.
+  - Kompakter **Charakter-Generator zum Start** (Name, Pronomen `m/w/divers/custom`, Spezies inkl. Aliens, 2–4 Arme mit Point-Buy-Tradeoff, 6 Kernskills aus `data/species.json`, `data/skills.json`, `data/morphology.json`; `data/cyberware.json` als Schema bereits angelegt).
+  - `ShipGrid` (*MV Kestrel-7* aus `ships.json`, Geheimwand, Doppelboden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen-Anzeige), Fracht-Drag-&-Drop (inkl. Arm-Traglast-Effekt beim Captain!).
+  - 4+ autonome Wusel-Bots (geteiltes `AStarGrid2D`, distanzgewichtete Event-Pull-Queue, Sleep-When-Idle, Programm-Slots inkl. `PROTOCOL` & 3 witzige Fehlbesetzungs-Ereignisse).
+- [ ] **Meilenstein 2 – Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels:**
+  - `InspectorAI` (deterministische Versteck-Tiers, Volumen-Abgleich `> 15 %`, Deckfracht-Zeitverdünnung, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagiere (Crowd-Cover, Abschnallen/Knöpfe drücken, Protokolldroiden, Undercover-Piraten), Köder-Fach, Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder*) & Amiga-/Cyberpunk-Detail-Panels (inkl. Trägheitsdämpfer-Schub-Trick).
+- [ ] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking:**
+  - Sektor *Kestrel-Rand* mit weitem **Strategic Zoom** + sensor-gebundenem Fog-of-War (kleines Schiff = enger Sensor-Radius, größere Schiffe/Sensor-Upgrades = volle Sektor-Übersicht), *Cosmoteer*-`T/m`-Kurve (`linear -> ^0.24`), `CoM`-Drift + RCS-Ausgleich, Außen-Container-Scan-Schatten & Zero-Docking-Jettison, Transponder AN/AUS, manuelles *Ports-of-Call*-Docking & Tug-Schlepper.
+- [ ] **Meilenstein 4 – Wing-Commander-Comms, GTA-Sterne & Kaperei:**
+  - WC2-Funk-Overlay mit transparenter Skillcheck-Aufschlüsselung (`CHARISMA`, `SUBTERFUGE`, Spezies/Arm-Auffälligkeit!), GTA-Fahndungsstufen 1–4 (inkl. Cold Running), Enterkampf durch die Luftschleuse, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.
+- [ ] **Meilenstein 5 – Hubs, Ripperdoc-/Cyberware-Upgrades, Multi-Stage-Mission & Modding-Guide:**
+  - Alle 4 Orte (*Vespera-IV* Bar *Rostige Düse*, Werft, Untergrundclub *Keller 7* mit dynamischem `PointLight2D`, *Kestrel-Hub*, *Die Drift*, *M.S. Fortuna Rex*).
+  - **TODO (Cyberpunk-2077-inspiriert):** Ripperdoc-Kliniken in *Keller 7* (Schwarzmarkt-Chrom & Overclock-Zone) und *M.S. Fortuna Rex* (High-End-Implantate: Optik, Nervensystem, Hydraulik-/Extra-Arme, Schmuggel-Torso, Trägheits-Skelett, Cyberdeck/Bot-Uplink).
+  - Vollständige 5-stufige Vertical-Slice-Mission & `docs/modding_guide.md`.
+- [ ] **Meilenstein 6 – 3D-Cinematic- & Art-Polish (Blender Lab MCP + Nano Banana):**
+  - 3D-`SubViewport`-Anflüge, Tug & Side-by-Side-Abfang via Blender 5.3 MCP/CLI; finale Nano-Banana-Portraits, Planeten-Texturen, Hub-Artworks & CRT-/Scanline-Shader.

@@ -29,3 +29,12 @@ Diese Bilder stammen aus der Phase vor dem finalen 16-Bit-Pixel-Art-Stilwechsel.
 ## 4. Kuratierte Master-Palette (`palette/`)
 
 Die feste 16-Bit-Farbpalette wurde direkt aus den drei Stilankern (`style_anchors/`) abgeleitet und liegt unter `palette/` als JSON, GIMP/Aseprite `.gpl` und visuelle Swatch-PNG vor (siehe `tools/extract_palette.py` und `docs/architecture/art_and_asset_pipeline.md`).
+
+## 5. Neue Visions-Mockups – Form Follows Function & Char-Gen (`vision_mockups/`)
+
+Per Nano Banana erzeugte Weiterentwicklungen (Low-End Tactical Cyberpunk × 90er-Anime, 1080p–4K-HUD & weites Strategic Zooming):
+
+| Datei | Zweck & dargestellte Features |
+| :--- | :--- |
+| `vision_mockups/vision_01_tactical_zoom_cyberpunk_style.jpg` | **Strategic Zoom + Sensor-Blase + Wusel-Farbcodierung:** Zeigt ein Cutaway-Schiff mit farbcodierten Wusel-Bots, Außen-Containern, scharfer Cyan-Sensor-Blase (`MK-I / 1.4 km`) vs. dunklem Fog-of-War mit Bernstein-Kontakten außen sowie abgeschrägten Cyberpunk-CRT-HUD-Leisten. |
+| `vision_mockups/vision_02_char_generator_multi_arm_cyberware.jpg` | **Charakter-Generator & Cyberware-Loadout:** Zeigt Spezies-Auswahl (Mensch, Keth 4-Arm, Veylan, Silt, Synth), inklusive Pronomen (`M / F / DIVERS / CUSTOM`), 4-Arm-Tradeoff (`-4 Skill Pts / +100% Lift / +15% Heat`), 6 Cyberware-Slots, Kapazitäts-Leiste inkl. `OVERCLOCK`-Zone und die 6 Kernskills mit Live-Bonus-Vorschau. |
