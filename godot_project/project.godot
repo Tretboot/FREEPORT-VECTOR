@@ -1,0 +1,28 @@
+; Engine configuration file.
+; Minimal Godot 4.7 project bootstrap for FREEPORT VECTOR (16-bit pixel-perfect setup)
+
+config_version=5
+
+[application]
+
+config/name="FREEPORT VECTOR"
+config/description="2D/2.5D Retro-Sci-Fi Smuggling Sim, Wusel-Crew-Management & Space-GTA"
+run/main_scene="res://scenes/dev/toolchain_smoke.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+window/stretch/scale_mode="integer"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true
+environment/defaults/default_clear_color=Color(0.0431373, 0.0627451, 0.0941176, 1)
