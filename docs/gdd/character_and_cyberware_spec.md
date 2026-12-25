@@ -10,15 +10,20 @@
 
 Spieler erstellen zum Spielstart ihren eigenen Captain (statt fixem Charakter) – alle Optionen liegen in externen JSON-Katalogen, sodass Mods jederzeit neue Spezies, Portraits, Hintergründe oder Implantate hinzufügen können:
 
-* **Name & Rufzeichen (Callsign):** Frei wählbar (z. B. *Capt. Rook*, *Vex*, *Kestrel-Actual*) + Zufallsgenerator.
-* **Geschlecht / Pronomen (`pronoun_profile`):**
-  * `männlich (er/ihm)`, `weiblich (sie/ihr)`, `divers (xier/dey/neutral)` sowie **frei anpassbare Pronomen** – wird dynamisch in Funkdialogen, Bar-Gesprächen und Fahndungs-Steckbriefen genutzt (`{captain_title}`, `{pronoun_nom}`, `{pronoun_dat}`).
-* **Spezies / Herkunft (`data/species.json`, copyright-frei):**
+* **Vollständig entkoppelte Identität (*Baldur's Gate 3*-Vorbild – KEINE Zwangsbindung wie in *Cyberpunk 2077*!):**
+  * **Name & Rufzeichen (Callsign):** Frei wählbar (z. B. *Capt. Nova*, *Kestrel-Actual*, *Unit-7*) + Zufallsgenerator.
+  * **Körpertyp / Silhouette:** `Typ A`, `Typ B`, `Androgyn`, `Schwer/Alien`, `Robotisch` (frei kombinierbar mit allen Frisuren, Farben & Outfits – z. B. blauhaariger Femboy-Pilot, klassischer Schmuggler, Alien oder Voll-Maschine).
+  * **Stimme / Audio-Profil:** `Weich`, `Neutral`, `Tief`, `Synth-Vocoder`, `Terminal-Beep` (100 % unabhängig von Pronomen & Körper!).
+  * **Pronomen / Anrede (`pronoun_profile`):** `er/ihm`, `sie/ihr`, `dey/deren`, `neutral (nur Name/Rang)` sowie **komplett frei definierbar** (`{nom}`, `{acc}`, `{dat}`, `{poss}`, `{title}`) für alle Funk-, Bar- und Fahndungstexte.
+* **Spezies / Chassis (`data/species.json`, copyright-frei):**
   1. **Mensch (Randsektor-Siedler):** Ausgewogen, `+1` Bonus-Skillpunkt, niedrigste Basis-Zoll-Auffälligkeit (`0 %`), Standard-Cyberware-Kapazität (`24`).
   2. **Keth (Industrie-Schwerlaster-Alien):** Biologisch stämmig, von Natur aus kompatibel mit **4-Arm-Morphologie** (rabattierte Arm-Kosten `-2` statt `-4`!), `+20 kg` Grund-Traglast, leicht erhöhte Zoll-Auffälligkeit (`+5 %`), etwas weniger Basis-Charisma-Startbonus.
   3. **Veylan (Sensoren-Nomade):** Hochspezialisierte Bio-Wahrnehmung (`+15 %` eigene Sensor-Klarheit beim Rauszoomen, `+1` Start-`PILOTING`/`ENGINEERING`), geringere Basis-HP (`-10 %`).
   4. **Silt (Chamäleon-Schmuggler):** Meister der Mimikry (`+1` Start-`SUBTERFUGE`, `-10 %` Verdachts-Aufbau bei Zöllner-Sichtkontakt), geringere Grund-Traglast (`-15 kg`).
-  5. **Synth-Hybride (Alt-Konzern-Umbau):** Höhere Start-Cyberware-Kapazität (`+10` Cap, Start-Optik-Slot frei), immun gegen Betrunkenheits-/Gift-Effekte, aber **`+12 %` EM-Zoll-Signatur** bei Körper-Scans.
+  5. **Synth-Hybride (Alt-Konzern-Umbau):** Höhere Start-Cyberware-Kapazität (`+10` Cap, Start-Optik-Slot frei), immun gegen Gift/Betrunkenheit, aber **`+12 %` EM-Zoll-Signatur** bei Körper-Scans.
+  6. **Voll-Roboter / Autonome Einheit (`autonomous_robot`):** Spieler spielt komplett als freier Droide!
+     * **Stärken:** **`+20` Modul-/Cyberware-Kapazität**, direkte Schiff-Terminal-Schnittstelle (`+1` Start-`ENGINEERING`, schnelleres Konsole-Bedienen), **immun gegen Trägheitsdämpfer-Stolpern** (Magnetfüße!) und biologische Effekte, kann eigene Programm-Chips an der Bot-Werkbank tauschen.
+     * **Tradeoffs:** **`-3 CHARISMA`** (sozialer Charme deutlich eingeschränkt – menschliche Zöllner, Bar-Gäste & Bürokraten misstrauen unregistrierten freien Droiden; höhere Funk-Bluff-Hürden, außer mit speziellem *Empathie-/Stimm-Modul*!), heilt über **Reparatur-Kits / Schweiß-Bots** statt Medizin, höhere Basis-EM-Signatur (`+15 %`).
 
 ---
 

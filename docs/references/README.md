@@ -36,5 +36,8 @@ Per Nano Banana erzeugte Weiterentwicklungen (Low-End Tactical Cyberpunk × 90er
 
 | Datei | Zweck & dargestellte Features |
 | :--- | :--- |
-| `vision_mockups/vision_01_tactical_zoom_cyberpunk_style.jpg` | **Strategic Zoom + Sensor-Blase + Wusel-Farbcodierung:** Zeigt ein Cutaway-Schiff mit farbcodierten Wusel-Bots, Außen-Containern, scharfer Cyan-Sensor-Blase (`MK-I / 1.4 km`) vs. dunklem Fog-of-War mit Bernstein-Kontakten außen sowie abgeschrägten Cyberpunk-CRT-HUD-Leisten. |
-| `vision_mockups/vision_02_char_generator_multi_arm_cyberware.jpg` | **Charakter-Generator & Cyberware-Loadout:** Zeigt Spezies-Auswahl (Mensch, Keth 4-Arm, Veylan, Silt, Synth), inklusive Pronomen (`M / F / DIVERS / CUSTOM`), 4-Arm-Tradeoff (`-4 Skill Pts / +100% Lift / +15% Heat`), 6 Cyberware-Slots, Kapazitäts-Leiste inkl. `OVERCLOCK`-Zone und die 6 Kernskills mit Live-Bonus-Vorschau. |
+| `vision_mockups/style_a_clean_neo_anime_roof_zoom.jpg` | **Stil-Option A (Clean Neo-Tokyo Cel-Anime):** Keine Brauntöne! Titan-Weiß-Hülle mit Cyan-Holo-Scanline-Dach-Übergang, kühle Schieferblau-Decks, farbcodierte Bots, Pilot-Bot-Kurslinie & Frosted-Indigo-HUD. |
+| `vision_mockups/style_b_minimal_vector_tactical_zoom.jpg` | **Stil-Option B (Minimal Vector-Blueprint Tactical):** Maximal „Form Follows Function“ (*Mini Motorways* × *Heat Signature* × *FTL*): eisweiße Architektur-Decks, halbtransparente Dach-Silhouette beim Rauszoomen, minimalistische bunte Bots, gestochen scharfe 4K-Vektoren & rote Scan-Kegel. |
+| `vision_mockups/style_c_clean_chargen_femboy_robot.jpg` | **Clean Neo-Anime Charakter-Generator:** Blauhaariger Femboy-Captain im cleanen Frosted-Navy/Cyan-UI, komplett entkoppelte BG3-Identität (`Body`, `Pronouns`, `Voice`, `Arms`), plus `AUTONOMOUS ROBOT`-Chassis-Toggle (`-3 CHARISMA / +20 MOD CAP`). |
+| `vision_mockups/vision_01_tactical_zoom_cyberpunk_style.jpg` | *(Früherer Entwurf – brauner/dreckiger)* Tactical Zoom & Sensor-Blase im dunklen Rost-Cyberpunk-Stil. |
+| `vision_mockups/vision_02_char_generator_multi_arm_cyberware.jpg` | *(Früherer Entwurf – brauner/dreckiger)* Charakter-Generator mit 4-Arm-Keth & Cyberware-Loadout. |

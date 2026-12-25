@@ -14,7 +14,8 @@
 | [02_ship_physics_salvage_docking.md](02_ship_physics_salvage_docking.md) | Schub/Masse-Kurven, Schwerpunkt-Drift (`CoM`), Salvage-Ökonomie & UI-Frust-Fallen | **Cosmoteer**, **Ostranauts**, **Ports of Call** |
 | [03_wuselfaktor_ai_performance.md](03_wuselfaktor_ai_performance.md) | Wuselfaktor-Skalierung (50–200+ Bots), Job-Prioritäten, Sleep-When-Idle, Godot-4-Performance | **Factorio (FFF #421)**, **Cosmoteer**, **RimWorld**, **Die Siedler** |
 | [04_character_morphology_cyberware.md](04_character_morphology_cyberware.md) | Point-Buy-Balance für Extra-Arme/Aliens, Cyberware-Kapazitäts-Formeln & Overclock-Risiko | **Caves of Qud**, **Cyberpunk 2077 (2.0/2.1)** |
-| [05_strategic_zoom_and_form_follows_function.md](05_strategic_zoom_and_form_follows_function.md) | Weites Herauszoomen (1080p–4K), Sensor-Fog-of-War, Semantic Zoom LOD & kostensparender Low-End-Cyberpunk-Stil | **Supreme Commander**, **Cosmoteer**, **Heat Signature**, **Godot 4** |
+| [05_strategic_zoom_and_form_follows_function.md](05_strategic_zoom_and_form_follows_function.md) | Weites Herauszoomen (1080p–4K), Sensor-Fog-of-War, Semantic Zoom LOD & kostensparender Stil | **Supreme Commander**, **Cosmoteer**, **Heat Signature**, **Godot 4** |
+| [06_dual_control_roof_zoom_and_identity_ux.md](06_dual_control_roof_zoom_and_identity_ux.md) | Nahtloser Dach-Übergang (Innenraum ↔ Flug), Pilot-Bot vs. Handsteuerung & entkoppelte BG3-Identität/Pronomen | **Heat Signature**, **Starsector**, **Cosmoteer**, **Baldur's Gate 3**, **Cyberpunk 2077** |
 
 ---
 

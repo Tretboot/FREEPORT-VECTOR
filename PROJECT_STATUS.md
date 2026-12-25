@@ -16,8 +16,9 @@
 - [x] **Große Research-Datenbank / Wiki angelegt (`docs/research_wiki/`):**
   - Empirische Formeln, Balancing-Kurven, Performance-Patterns und Anti-Patterns aus *Starsector*, *Ostranauts*, *Contraband Police*, *Prison Architect*, *Cosmoteer*, *Factorio (FFF #421)*, *Caves of Qud*, *Cyberpunk 2077 (2.0/2.1)* und *Supreme Commander*.
 - [x] **Erweiterte Design- & Architektur-Specs erstellt:**
-  - [character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md) (Charakter-Generator mit Geschlecht/Divers/Aliens/2–4 Armen, 6 transparenten Kernskills, Cyberpunk-2077-inspiriertem Ripperdoc-/Cyberware-System).
-  - [art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md) (Rev. 2: Native 1080p–4K via `canvas_items`, 3-Stufen Semantic Zoom mit sensor-gebundenem Fog-of-War, kostensparender Low-End-Cyberpunk-×-90er-Anime-Stil).
+  - [character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md) (Charakter-Generator nach BG3-Vorbild mit komplett entkoppelten Body/Voice/Pronomen, inkl. **Voll-Roboter-Chassis**, Aliens, 2–4 Armen, 6 transparenten Kernskills & Cyberware-Roadmap).
+  - [06_dual_control_roof_zoom_and_identity_ux.md](docs/research_wiki/06_dual_control_roof_zoom_and_identity_ux.md) (Nahtloser Dach-Übergang beim Rauszoomen, Dual-Steuerung Innenraum ↔ Flug, Pilot-Bot-Autopilot vs. Handsteuerung).
+  - [art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md) (Native 1080p–4K via `canvas_items`, 3-Stufen Semantic Zoom; Stil-Entscheidung zwischen Clean Neo-Anime A, Minimal Vector-Blueprint B oder Hybrid ausstehend).
 
 ---
 
