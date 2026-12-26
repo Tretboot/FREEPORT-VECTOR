@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
 **Stand:** 2026-12-26  
-**Aktuelle Phase:** **Meilenstein 1 abgeschlossen & verifiziert** — bereit für Review & Start von **Meilenstein 2** (siehe auch [HANDOFF.md](HANDOFF.md))
+**Aktuelle Phase:** **Meilenstein 2 + Großer Grafik-/Font-/Tileset-/Paperdoll-Sprung abgeschlossen & verifiziert** — bereit für Review & Start von **Meilenstein 3** (siehe auch [HANDOFF.md](HANDOFF.md))
 
 ---
 
@@ -44,9 +44,10 @@
   - **Interaktiver Charakter-Generator** (eingelockter Clean-Neo-Anime-Look: Frisur/Haarfarbe/Gesicht/Körperbau, BG3-entkoppelte Pronomen, 6 Spezies inkl. Aliens & *GitS*-Voll-Roboter, 2–4 Arme Point-Buy, 6 Kernskills, Live-Portrait + 1×/3× Wusel-Vorschau) + prozeduraler `NpcGenerator`.
   - Asymmetrisches 2D-Top-Down-Startschiff (*MV Kestrel-7* mit Zelda-3/4-Nordwand-Tiefe, 5 Live-Lackierungen *Futuron / WC4 / M:Tron / Space Police / Keller-7*, persistente Schäden inkl. Einschusslöcher/Brandflecken/defekte Bots, Geheimwand, Doppelböden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen, Fracht-Drag-&-Drop mit Arm-Traglast-Check).
   - Nahtloser **Dach-Zoom** (Innenraum ↔ geschlossene Außenhülle + Cyan-Sensor-Blase & Fog-of-War, Pilot-Bot-Autopilot `RMB` vs. Handsteuerung `WASD`/Controller) + **RTS-/Syndicate-Squad-Steuerung** (Box-Select, `Strg+1..4`, Stances, `IPA-Overdrive`, Bot-Slot-Editor & datengetriebene Fehlbesetzungs-Ereignisse).
-- [ ] **Meilenstein 2 – Playtest-UX-Polish, Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels:**
-  - **Aus M1-Playtest:** Mouseover-Highlights & Tooltips auf allen klickbaren Objekten/Konsolen/Türen; HUD entschlacken (Lackierung & Verwaltungs-Optionen in aufklappbare Untermenüs statt dauerhaft am Rand; späteres Lackieren im Raumdock / nach Landung in M5).
-  - `InspectorAI` (deterministische Versteck-Tiers, Volumen-Abgleich `> 15 %`, Deckfracht-Zeitverdünnung, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagiere (Crowd-Cover, Abschnallen/Knöpfe drücken, Protokolldroiden, Undercover-Piraten), Köder-Fach, Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder*) & taktile Detail-Panels (inkl. Trägheitsdämpfer-Schub-Trick).
+- [x] **Meilenstein 2 – Grafik-/Font-/Tileset-Sprung, Playtest-UX-Polish, Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels (ABGESCHLOSSEN):**
+  - **Visueller & Typografie-Sprung:** Gebündelte SIL-OFL-Sci-Fi-Fonts (`Orbitron`, `Chakra Petch`, `Rajdhani`, `Share Tech Mono`), `default_texture_filter=1`, Chroma-Key-Slicer (`tools/process_assets.py`), echte Nano-Banana-Wusel-Sprites (12), echte Sektor-Schiffe (Korvette, Station, Wrack, Fortuna Rex), 15 modulare Außenhüllen-Panzerplatten (2×2-Makroplatten + Live-Livery- & Cyan-Holo-Sweep-Shader), 20 Innenraum-Tiles + 7 Fracht-Props, sowie ein vollständig überarbeiteter `style_c`-Charakter-Generator mit **modularem Paperdoll-Compositor** & Live-Cel-Tint-Shader.
+  - **Playtest-UX-Fixes:** Live-Mouseover-Highlights + schwebende Tooltips auf allen klickbaren Konsolen, Türen, Kisten, Hardpoints & Units; rechtes HUD komplett entschlackt (Lackierung, Bot-Slots & M2-Szenarien im kompakten `☰ MENÜ / VERWALTUNG`-Drawer).
+  - **Vollständiges M2-Gameplay:** `data/passengers.json` & `data/interactables.json` (19/19 `pytest`-Tests grün), `InspectorUnit` (Volumen-Check `> 15 %`, Sichtkegel `-45 %` bei Licht aus, Fortschritt-/Verdacht-Banner, Deckfracht-Zeitverdünnung, Köder-Geständnis, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagier-Chaos (`SEATED/WANDERING/TAMPERING/PANICKING/HOSTILE/DETAINED`, Protokolldroiden, Undercover-Pirat + Kopfgeld, Crowd-Cover), zentrierte Taktile Detail-Panels mit Zeitstopp (inkl. Trägheitsdämpfer-Schub-Trick 1×/2×/3×) & alle 3 Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder* inkl. Trinkgeld-Dialog).
 - [ ] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking:**
   - Sektor *Kestrel-Rand* mit weitem **Strategic Zoom** + sensor-gebundenem Fog-of-War (kleines Schiff = enger Sensor-Radius, größere Schiffe/Sensor-Upgrades = volle Sektor-Übersicht), *Cosmoteer*-`T/m`-Kurve (`linear -> ^0.24`), `CoM`-Drift + RCS-Ausgleich, Außen-Container-Scan-Schatten & Zero-Docking-Jettison, Transponder AN/AUS, manuelles *Ports-of-Call*-Docking & Tug-Schlepper.
 - [ ] **Meilenstein 4 – Wing-Commander-Comms, GTA-Sterne & Kaperei:**

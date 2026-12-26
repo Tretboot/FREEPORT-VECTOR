@@ -131,5 +131,5 @@ squad_4={
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=1
 environment/defaults/default_clear_color=Color(0.0431373, 0.0705882, 0.12549, 1)

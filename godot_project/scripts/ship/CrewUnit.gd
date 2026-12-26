@@ -1,11 +1,12 @@
 class_name CrewUnit
 extends Node2D
-## Unified deck agent for Captain, Wusel Bots, and Procedural NPCs/Passengers.
-## Uses Sleep-When-Idle (Factorio FFF #421), shared AStarGrid2D paths (no PhysicsServer2D
-## jams), 4-layer recognizable Top-Down rendering, RTS selection & Syndicate squad badges,
-## persistent broken-bot state (lies sparking on deck until repaired!), and mishap bubbles.
+## Unified deck agent for Captain, Wusel Bots, Procedural Passengers (with M2 Chaos
+## State Machine: SEATED / WANDERING / TAMPERING / PANICKING / HOSTILE / DETAINED),
+## and the frantic Rost-Marder space critter!
+## Renders using real transparent Nano Banana Top-Down Wusel Sprites (locked Style E).
 
-enum Kind { CAPTAIN, BOT, PASSENGER }
+enum Kind { CAPTAIN, BOT, PASSENGER, CRITTER }
+enum PassengerState { SEATED, WANDERING, TAMPERING, PANICKING, HOSTILE, DETAINED }
 
 var unit_id: String = ""
 var display_name: String = ""
@@ -19,6 +20,14 @@ var program_slots: int = 2
 var programs: Array = []
 var home_tile: Vector2i = Vector2i(6, 7)
 
+# Passenger M2 Chaos fields
+var passenger_state: PassengerState = PassengerState.SEATED
+var passenger_archetype: Dictionary = {}
+var is_wanted_vip: bool = false
+var is_undercover_pirate: bool = false
+var id_checked: bool = false
+var bounty_credits: int = 0
+
 # Runtime state
 var grid_data: ShipGridData
 var job_board: JobBoard
@@ -29,11 +38,13 @@ var energy: float = 100.0
 var move_speed: float = 120.0
 var is_disabled: bool = false
 var selected: bool = false
-var squad_group: int = 0 # 0 = none, 1..4 = RTS control group
-var stance: String = "AUTO" # "AUTO" | "GUARD" | "BREACH"
+var hovered: bool = false
+var squad_group: int = 0
+var stance: String = "AUTO"
 var overdrive_timer: float = 0.0
+var stumble_timer: float = 0.0
 
-# Active navigation / job
+# Active navigation / job / chaos timers
 var _path_world: Array[Vector2] = []
 var _active_job: Dictionary = {}
 var _work_timer: float = 0.0
@@ -42,8 +53,14 @@ var _bubble_text: String = ""
 var _bubble_timer: float = 0.0
 var _spark_timer: float = 0.0
 var _idle_poll_timer: float = 0.0
+var _chaos_timer: float = 0.0
 var _bob_phase: float = 0.0
-var _carrying_cargo_uid: String = ""
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_chaos_timer = _rng.randf_range(5.0, 12.0)
 
 
 func setup_captain(p_grid: ShipGridData, p_board: JobBoard, prof: Dictionary, start_tile: Vector2i) -> void:
@@ -89,6 +106,7 @@ func setup_bot(p_grid: ShipGridData, p_board: JobBoard, bot_def: Dictionary) -> 
 
 	if str(bot_def.get("visual_style", "")) == "synth_shell":
 		visual_profile = {
+			"wusel_key": "unit09",
 			"body_type_id": "synth_shell",
 			"hairstyle_id": "sleek_bob",
 			"hair_color_hex": str(bot_def.get("hair_color", "#E6F0FA")),
@@ -98,23 +116,76 @@ func setup_bot(p_grid: ShipGridData, p_board: JobBoard, bot_def: Dictionary) -> 
 			"morphology_id": "arms_2",
 			"face_id": "calm_focused",
 		}
+	else:
+		visual_profile = {
+			"wusel_key": _pick_bot_wusel_key(),
+			"body_type_id": "industrial_bot",
+			"outfit_trim_hex": "#" + accent_color.to_html(false),
+		}
 	queue_redraw()
 
 
-func setup_npc_passenger(p_grid: ShipGridData, p_board: JobBoard, uid: String, prof: Dictionary, seat_tile: Vector2i) -> void:
+func _pick_bot_wusel_key() -> String:
+	if "PILOT" in programs:
+		return "bot_pilot"
+	if "LOGISTICS" in programs:
+		return "bot_haul"
+	if "REPAIR" in programs:
+		return "bot_repair"
+	return "bot_service"
+
+
+func setup_npc_passenger(
+	p_grid: ShipGridData,
+	p_board: JobBoard,
+	uid: String,
+	prof: Dictionary,
+	seat_tile: Vector2i,
+	archetype: Dictionary = {}
+) -> void:
 	unit_id = uid
 	display_name = str(prof.get("name", "Gast"))
 	kind = Kind.PASSENGER
 	visual_profile = prof.duplicate(true)
+	visual_profile["role"] = "passenger"
+	visual_profile["wusel_key"] = "passenger_neutral"
 	accent_color = Color(str(prof.get("hair_color_hex", "#FF3E8A")))
 	grid_data = p_grid
 	job_board = p_board
 	home_tile = seat_tile
 	current_tile = seat_tile
 	position = grid_data.tile_to_local_center(seat_tile)
-	move_speed = 92.0
+	move_speed = 88.0
 	max_hp = 80.0
-	hp = 80.0
+	hp = max_hp
+
+	passenger_archetype = archetype.duplicate(true)
+	var tr := str(archetype.get("trait", "calm"))
+	is_wanted_vip = (tr == "vip_wanted")
+	is_undercover_pirate = (tr == "undercover_pirate")
+	bounty_credits = int(archetype.get("bounty_credits", 1200 if is_undercover_pirate else 0))
+	if is_wanted_vip:
+		display_name += " [VIP]"
+		visual_profile["wusel_key"] = "rogue"
+	passenger_state = PassengerState.SEATED
+	queue_redraw()
+
+
+func setup_critter(p_grid: ShipGridData, p_board: JobBoard, start_tile: Vector2i) -> void:
+	unit_id = "rost_marder"
+	display_name = "Rost-Marder"
+	kind = Kind.CRITTER
+	visual_profile = {"wusel_key": "rost_marder"}
+	accent_color = Color("#F2B134")
+	grid_data = p_grid
+	job_board = p_board
+	home_tile = start_tile
+	current_tile = start_tile
+	position = grid_data.tile_to_local_center(start_tile)
+	move_speed = 165.0
+	max_hp = 40.0
+	hp = 40.0
+	show_bubble("*QUIEK!* FREIHEIT!!", 3.2)
 	queue_redraw()
 
 
@@ -126,12 +197,27 @@ func _find_chassis(cid: String) -> Dictionary:
 
 
 func is_idle_for_job() -> bool:
-	return kind == Kind.BOT and not is_disabled and _active_job.is_empty() and _path_world.is_empty() and stance == "AUTO"
+	return kind == Kind.BOT and not is_disabled and stumble_timer <= 0.0 and _active_job.is_empty() and _path_world.is_empty() and stance == "AUTO"
+
+
+func get_passenger_state_name() -> String:
+	match passenger_state:
+		PassengerState.SEATED: return "SITZT"
+		PassengerState.WANDERING: return "WANDERT!"
+		PassengerState.TAMPERING: return "DRÜCKT KNÖPFE!"
+		PassengerState.PANICKING: return "PANIK!"
+		PassengerState.HOSTILE: return "PIRAT (FEINDLICH)!"
+		PassengerState.DETAINED: return "FESTGESETZT"
+	return ""
 
 
 func get_status_label() -> String:
 	if is_disabled:
 		return "DEFEKT!"
+	if stumble_timer > 0.0:
+		return "GESTOLPERT!"
+	if kind == Kind.PASSENGER:
+		return get_passenger_state_name()
 	if not _active_job.is_empty():
 		var jt := str(_active_job.get("job_type", "WORK"))
 		return "MISHAP!" if bool(_active_job.get("is_mishap", false)) else jt
@@ -140,6 +226,70 @@ func get_status_label() -> String:
 	if kind == Kind.BOT and "PILOT" in programs and current_tile == grid_data.find_tile_of_type("COCKPIT_HELM"):
 		return "AM STEUER"
 	return "BEREIT"
+
+
+func apply_dampener_stumble(duration_s: float = 3.5) -> void:
+	# Autonomous Robots / Magnet-Feet Captains resist inertial dampener jolts!
+	if kind == Kind.CAPTAIN:
+		var traits: Array = GameState.get_species().get("traits", [])
+		if "MAGNET_FEET" in traits:
+			show_bubble("Magnetfüße aktiv — kein Stolpern!", 2.4)
+			return
+		var phys := int(GameState.captain.get("skills", {}).get("physique", 2))
+		duration_s = maxf(1.0, duration_s - float(phys) * 0.25)
+	elif kind == Kind.BOT:
+		show_bubble("Gyro-Stabilisator aktiv!", 1.8)
+		return
+	elif kind == Kind.PASSENGER and passenger_state == PassengerState.SEATED:
+		show_bubble("Uff! Gut dass ich angeschnallt bin!", 2.2)
+		return
+
+	stumble_timer = maxf(stumble_timer, duration_s)
+	_path_world.clear()
+	show_bubble("WHOA!! *STOLPERT*", duration_s)
+	queue_redraw()
+
+
+func escort_passenger_to_seat(by_label: String = "Captain") -> void:
+	if kind != Kind.PASSENGER:
+		return
+	if passenger_state == PassengerState.HOSTILE or passenger_state == PassengerState.DETAINED:
+		return
+	passenger_state = PassengerState.SEATED
+	command_move_to(home_tile, true)
+	show_bubble("Schon gut, %s — geh ja zurück!" % by_label, 2.8)
+	EventBus.passenger_event.emit(unit_id, "SEATED", "%s wurde von %s zurück zum Platz eskortiert." % [display_name, by_label])
+	queue_redraw()
+
+
+func trigger_pirate_reveal() -> void:
+	if kind != Kind.PASSENGER or passenger_state == PassengerState.DETAINED:
+		return
+	is_undercover_pirate = true
+	passenger_state = PassengerState.HOSTILE
+	visual_profile["wusel_key"] = "pirate"
+	show_bubble("HÄNDE HOCH! DAS SCHIFF GEHÖRT MIR!", 4.5)
+	var helm := grid_data.find_tile_of_type("COCKPIT_HELM")
+	if helm != Vector2i(-1, -1):
+		command_move_to(helm, true)
+	job_board.post_job("SUBDUE_HOSTILE", current_tile, 26.0, {"hostile_unit_id": unit_id})
+	EventBus.passenger_event.emit(unit_id, "HOSTILE", "ALARM! Undercover-Pirat %s versucht das Cockpit zu kapern!" % display_name)
+	EventBus.log_message.emit("ALARM", "Undercover-Pirat %s enttarnt! Sicherheits-Bots rücken aus!" % display_name)
+	queue_redraw()
+
+
+func detain_pirate() -> void:
+	if kind != Kind.PASSENGER:
+		return
+	passenger_state = PassengerState.DETAINED
+	_path_world.clear()
+	show_bubble("Verdammt... festgesetzt!", 4.0)
+	if bounty_credits > 0:
+		GameState.credits += bounty_credits
+		EventBus.log_message.emit("KOPFGELD", "Pirat %s festgesetzt! +%d Cr Kopfgeld verbucht." % [display_name, bounty_credits])
+		bounty_credits = 0
+	EventBus.passenger_event.emit(unit_id, "DETAINED", "%s wurde überwältigt und festgesetzt." % display_name)
+	queue_redraw()
 
 
 func trigger_overdrive(duration_s: float = 12.0) -> void:
@@ -158,7 +308,6 @@ func disable_bot(reason: String = "Kurzschluss!") -> void:
 		job_board.release_job(str(_active_job["id"]))
 		_active_job = {}
 	show_bubble("SYSTEMAUSFALL! " + reason, 4.0)
-	# Post persistent repair job so a Repair bot (or mishap bot!) comes fix this bot!
 	job_board.post_job("REPAIR_BOT", current_tile, 16.0, {"broken_bot_id": unit_id})
 	queue_redraw()
 
@@ -177,7 +326,7 @@ func show_bubble(text: String, duration_s: float = 3.5) -> void:
 
 
 func command_move_to(target_tile: Vector2i, cancel_job: bool = true) -> bool:
-	if is_disabled:
+	if is_disabled or stumble_timer > 0.0:
 		return false
 	if cancel_job and not _active_job.is_empty():
 		job_board.release_job(str(_active_job["id"]))
@@ -197,12 +346,11 @@ func assign_job(job: Dictionary) -> void:
 	_active_job = job
 	var target: Vector2i = job["target_tile"]
 	if not command_move_to(target, false):
-		# Already standing next to/on target or unreachable
 		if absi(target.x - current_tile.x) + absi(target.y - current_tile.y) > 1:
 			job_board.release_job(str(job["id"]))
 			_active_job = {}
 			return
-	_work_duration = 2.6 if bool(job.get("is_mishap", false)) else 1.5
+	_work_duration = 2.6 if bool(job.get("is_mishap", false)) else 1.4
 	_work_timer = 0.0
 	if bool(job.get("is_mishap", false)):
 		var m := job_board.find_mishap_entry(programs, str(job["job_type"]))
@@ -223,6 +371,8 @@ func cycle_program_slot(slot_idx: int) -> void:
 	var cur := str(programs[slot_idx])
 	var pos := all_progs.find(cur)
 	programs[slot_idx] = all_progs[(pos + 1) % all_progs.size()]
+	if str(visual_profile.get("body_type_id", "")) == "industrial_bot":
+		visual_profile["wusel_key"] = _pick_bot_wusel_key()
 	show_bubble("Slot %d -> %s" % [slot_idx + 1, str(programs[slot_idx])], 2.0)
 	queue_redraw()
 
@@ -232,6 +382,9 @@ func _process(delta: float) -> void:
 		return
 
 	var need_redraw := false
+	if stumble_timer > 0.0:
+		stumble_timer = maxf(0.0, stumble_timer - delta)
+		need_redraw = true
 	if overdrive_timer > 0.0:
 		overdrive_timer = maxf(0.0, overdrive_timer - delta)
 		need_redraw = true
@@ -251,6 +404,11 @@ func _process(delta: float) -> void:
 			need_redraw = true
 		return
 
+	if stumble_timer > 0.0:
+		if need_redraw:
+			queue_redraw()
+		return
+
 	# Path movement
 	if not _path_world.is_empty():
 		var spd := move_speed * (1.45 if overdrive_timer > 0.0 else 1.0)
@@ -263,8 +421,17 @@ func _process(delta: float) -> void:
 			_path_world.remove_at(0)
 			current_tile = grid_data.local_to_tile(position)
 		need_redraw = true
+	elif kind == Kind.CRITTER:
+		# Rost-Marder darts frantically across cargo & corridors!
+		_chaos_timer -= delta
+		if _chaos_timer <= 0.0:
+			_chaos_timer = _rng.randf_range(0.4, 1.1)
+			var floors := grid_data.find_all_tiles_of_type("FLOOR")
+			if not floors.is_empty():
+				command_move_to(floors[_rng.randi_range(0, floors.size() - 1)], true)
+	elif kind == Kind.PASSENGER:
+		_step_passenger_chaos(delta)
 	elif not _active_job.is_empty():
-		# Working at target tile!
 		var eng_bonus := 1.0 + float(GameState.captain.get("skills", {}).get("engineering", 2)) * 0.08
 		var speed_mult := eng_bonus * (1.45 if overdrive_timer > 0.0 else 1.0)
 		_work_timer += delta * speed_mult
@@ -272,9 +439,8 @@ func _process(delta: float) -> void:
 		if _work_timer >= _work_duration:
 			_finish_active_job()
 	elif kind == Kind.BOT and stance == "AUTO":
-		# Sleep-when-idle: low-frequency staggered check only every 0.8s
 		_idle_poll_timer += delta
-		if _idle_poll_timer >= 0.8:
+		if _idle_poll_timer >= 0.7:
 			_idle_poll_timer = 0.0
 			var claimed := job_board.claim_best_job_for_bot(unit_id, current_tile, programs, true)
 			if not claimed.is_empty():
@@ -288,6 +454,74 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+func _step_passenger_chaos(delta: float) -> void:
+	if passenger_state == PassengerState.DETAINED:
+		return
+	_chaos_timer -= delta
+	if _chaos_timer > 0.0:
+		return
+
+	if passenger_state == PassengerState.SEATED:
+		_chaos_timer = _rng.randf_range(9.0, 16.0)
+		var unbuckle := float(passenger_archetype.get("unbuckle_chance", 0.05))
+		if _rng.randf() < unbuckle:
+			# Pick a target from archetype priorities!
+			var targets: Array = passenger_archetype.get("target_priority", ["CONSOLE"])
+			var picked_tile := Vector2i(-1, -1)
+			for ttype in targets:
+				var cand := grid_data.find_tile_of_type(str(ttype))
+				if cand != Vector2i(-1, -1) and not grid_data.find_path_tiles(current_tile, cand).is_empty():
+					picked_tile = cand
+					break
+			if picked_tile != Vector2i(-1, -1):
+				passenger_state = PassengerState.WANDERING
+				command_move_to(picked_tile, true)
+				var bubbles: Array = passenger_archetype.get("bubbles", ["Mal umschauen..."])
+				show_bubble(str(bubbles[_rng.randi_range(0, bubbles.size() - 1)]), 3.4)
+				# Automatically post ESCORT_PASSENGER job for Protocol Droids!
+				job_board.post_job("ESCORT_PASSENGER", picked_tile, 15.0, {"passenger_unit_id": unit_id})
+				EventBus.passenger_event.emit(unit_id, "WANDERING", "%s hat sich abgeschnallt und wandert herum!" % display_name)
+	elif passenger_state == PassengerState.WANDERING:
+		# Reached destination -> tamper or reveal undercover pirate!
+		_chaos_timer = 5.5
+		if is_undercover_pirate:
+			trigger_pirate_reveal()
+			return
+		var t_chance := float(passenger_archetype.get("tamper_chance", 0.4))
+		if _rng.randf() < t_chance:
+			passenger_state = PassengerState.TAMPERING
+			_execute_passenger_tamper()
+		else:
+			escort_passenger_to_seat("Selbst")
+	elif passenger_state == PassengerState.TAMPERING:
+		_chaos_timer = 6.0
+		escort_passenger_to_seat("Crew")
+	elif passenger_state == PassengerState.HOSTILE:
+		_chaos_timer = 4.0
+		# Re-post subdue job if no security bot has claimed it
+		job_board.post_job("SUBDUE_HOSTILE", current_tile, 26.0, {"hostile_unit_id": unit_id})
+
+
+func _execute_passenger_tamper() -> void:
+	var tt := grid_data.get_tile(current_tile)
+	if tt == "CONSOLE" or tt == "COCKPIT_HELM":
+		GameState.set_transponder(not GameState.transponder_active)
+		show_bubble("Ups! Hab den Transponder gedrückt!", 3.5)
+		EventBus.log_message.emit("PASSAGIER", "%s hat an der Konsole den Transponder umgeschaltet!" % display_name)
+	elif tt == "ANIMAL_CAGE":
+		if not grid_data.marder_released:
+			show_bubble("Ohhh, süßes Tierchen! *KLICK*", 3.5)
+			EventBus.distraction_triggered.emit("ROST_MARDER", current_tile)
+	elif tt == "DOOR":
+		if grid_data.is_door_locked(current_tile):
+			grid_data.toggle_door_lock(current_tile)
+			show_bubble("Tür geht doch auf!", 3.2)
+			EventBus.log_message.emit("PASSAGIER", "%s hat ein gesperrtes Schott geöffnet!" % display_name)
+	else:
+		show_bubble("Was macht dieser Schalter?", 3.0)
+	EventBus.passenger_event.emit(unit_id, "TAMPERING", "%s drückt Knöpfe bei (%d,%d)!" % [display_name, current_tile.x, current_tile.y])
+
+
 func _finish_active_job() -> void:
 	var j := _active_job.duplicate(true)
 	_active_job = {}
@@ -298,7 +532,6 @@ func _finish_active_job() -> void:
 
 	if jtype == "REPAIR_TILE":
 		if is_mishap:
-			# Hilarious mishap: service bot sprayed glass cleaner -> reduces severity briefly, sparks!
 			var m := job_board.find_mishap_entry(programs, jtype)
 			show_bubble(str(m.get("bubble", "Funkt noch etwas!")), 3.8)
 			EventBus.log_message.emit("MISHAP", "%s: %s (%s)" % [display_name, str(m["bubble"]), str(m["effect_note"])])
@@ -308,105 +541,125 @@ func _finish_active_job() -> void:
 			EventBus.log_message.emit("BOT", "%s hat Schaden bei (%d,%d) repariert." % [display_name, target.x, target.y])
 	elif jtype == "REPAIR_BOT":
 		var broken_id := str(extra.get("broken_bot_id", ""))
-		var parent_node := get_parent()
-		if parent_node != null:
-			for ch in parent_node.get_children():
-				if ch is CrewUnit and ch.unit_id == broken_id:
-					ch.repair_this_bot()
-					break
+		var p_unit := _find_sibling_unit(broken_id)
+		if p_unit != null:
+			p_unit.repair_this_bot()
 		show_bubble("Bot wieder online!", 2.4)
+	elif jtype == "ESCORT_PASSENGER":
+		var pid := str(extra.get("passenger_unit_id", ""))
+		var pu := _find_sibling_unit(pid)
+		if pu != null and pu.kind == Kind.PASSENGER:
+			if is_mishap:
+				var m := job_board.find_mishap_entry(programs, jtype)
+				show_bubble(str(m.get("bubble", "ZURÜCK AUF DEN PLATZ!")), 3.6)
+			else:
+				show_bubble("Darf ich Sie zurückbegleiten?", 2.8)
+			pu.escort_passenger_to_seat(display_name)
+	elif jtype == "SUBDUE_HOSTILE":
+		var hid := str(extra.get("hostile_unit_id", ""))
+		var hu := _find_sibling_unit(hid)
+		if hu != null and hu.kind == Kind.PASSENGER:
+			if is_mishap:
+				var m := job_board.find_mishap_entry(programs, jtype)
+				show_bubble(str(m.get("bubble", "Kiste im Anflug!")), 3.6)
+				EventBus.log_message.emit("MISHAP", "%s: %s" % [display_name, str(m.get("bubble", ""))])
+			else:
+				show_bubble("Ziel neutralisiert!", 2.6)
+			hu.detain_pirate()
 	elif jtype == "HAUL_CRATE":
 		var cuid := str(extra.get("cargo_uid", ""))
 		var dest: Vector2i = extra.get("dest_tile", target)
 		if not cuid.is_empty():
 			grid_data.move_cargo(cuid, dest)
 			show_bubble("Kiste verstaut!", 2.0)
-	elif jtype == "HEAL_CREW" or jtype == "SUBDUE_HOSTILE" or jtype == "ESCORT_PASSENGER":
+	elif jtype == "HEAL_CREW":
 		if is_mishap:
 			var m := job_board.find_mishap_entry(programs, jtype)
 			show_bubble(str(m.get("bubble", "Improvisiert!")), 4.0)
 			EventBus.log_message.emit("MISHAP", "%s: %s (%s)" % [display_name, str(m["bubble"]), str(m["effect_note"])])
 		else:
-			show_bubble("Erledigt!", 2.0)
+			show_bubble("Geheilt!", 2.0)
 
 	job_board.complete_job(str(j["id"]), unit_id, is_mishap)
 	queue_redraw()
 
 
+func _find_sibling_unit(uid: String) -> CrewUnit:
+	var p := get_parent()
+	if p == null:
+		return null
+	for ch in p.get_children():
+		if ch is CrewUnit and ch.unit_id == uid:
+			return ch
+	return null
+
+
 func _draw() -> void:
-	var bob := sin(_bob_phase) * 1.4 if not _path_world.is_empty() else 0.0
+	var bob := sin(_bob_phase) * 1.6 if not _path_world.is_empty() else 0.0
 	var offset := Vector2(0, bob)
+
+	# Hover glow ring (Playtest UX!)
+	if hovered:
+		draw_arc(Vector2.ZERO, 19.0, 0.0, TAU, 28, Color("#FFFFFF"), 1.8)
+		draw_circle(Vector2.ZERO, 18.0, Color(1, 1, 1, 0.12))
 
 	# RTS Selection Ring (glowing Cyber-Cyan!)
 	if selected:
-		draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 28, Color("#22E3FF"), 2.2)
-		draw_circle(Vector2.ZERO, 15.0, Color(0.13, 0.89, 1.0, 0.14))
+		draw_arc(Vector2.ZERO, 17.5, 0.0, TAU, 28, Color("#22E3FF"), 2.4)
+		draw_circle(Vector2.ZERO, 16.5, Color(0.13, 0.89, 1.0, 0.16))
+
+	# Hostile Pirate crimson ring or VIP subtle magenta tag
+	if kind == Kind.PASSENGER:
+		if passenger_state == PassengerState.HOSTILE:
+			draw_arc(Vector2.ZERO, 18.0, 0.0, TAU, 24, Color("#E63956"), 2.5)
+		elif passenger_state == PassengerState.WANDERING or passenger_state == PassengerState.TAMPERING:
+			draw_arc(Vector2.ZERO, 16.5, 0.0, TAU, 20, Color("#F2B134"), 1.8)
+		elif passenger_state == PassengerState.DETAINED:
+			draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 16, Color("#8AA1BC"), 1.8)
+		elif is_wanted_vip:
+			draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 20, Color(1.0, 0.24, 0.54, 0.65), 1.6)
 
 	if overdrive_timer > 0.0:
-		draw_arc(Vector2.ZERO, 18.5, 0.0, TAU, 24, Color("#F2B134"), 1.6)
+		draw_arc(Vector2.ZERO, 20.5, 0.0, TAU, 24, Color("#F2B134"), 1.8)
 
 	if is_disabled:
 		# Broken bot lying sideways & sparking persistently until repaired!
-		draw_rect(Rect2(-11, -5, 22, 10), Color("#334763"))
-		draw_rect(Rect2(-11, -5, 22, 10), Color("#E63956"), false, 1.5)
-		draw_line(Vector2(-7, -3), Vector2(7, 3), Color("#0B1220"), 2.0)
-		draw_circle(Vector2(6, -4), 3.0, Color("#FFE066"))
-		draw_line(Vector2(6, -4), Vector2(11, -9), Color("#22E3FF"), 1.5)
-	elif not visual_profile.is_empty():
-		PortraitRenderer.draw_topdown_wusel(self, offset, 1.0, visual_profile)
+		draw_set_transform(Vector2.ZERO, 1.35, Vector2(0.95, 0.85))
+		PortraitRenderer.draw_topdown_wusel(self, Vector2.ZERO, 0.95, visual_profile)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 16, Color("#E63956"), 1.8)
+		draw_circle(Vector2(7, -5), 3.2, Color("#FFE066"))
+		draw_line(Vector2(7, -5), Vector2(13, -10), Color("#22E3FF"), 1.6)
 	else:
-		_draw_industrial_bot(offset)
+		var rot_wobble := sin(stumble_timer * 18.0) * 0.45 if stumble_timer > 0.0 else 0.0
+		if absf(rot_wobble) > 0.01:
+			draw_set_transform(Vector2.ZERO, rot_wobble, Vector2.ONE)
+		var sc := 0.88 if kind == Kind.CRITTER else 1.04
+		PortraitRenderer.draw_topdown_wusel(self, offset, sc, visual_profile)
+		if absf(rot_wobble) > 0.01:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# Work progress arc
 	if not _active_job.is_empty() and _path_world.is_empty() and _work_duration > 0.0:
 		var pct := clampf(_work_timer / _work_duration, 0.0, 1.0)
 		var bar_col := Color("#FF3E8A") if bool(_active_job.get("is_mishap", false)) else Color("#3CE89E")
-		draw_arc(Vector2.ZERO, 14.0, -PI * 0.5, -PI * 0.5 + TAU * pct, 20, bar_col, 2.5)
+		draw_arc(Vector2.ZERO, 16.0, -PI * 0.5, -PI * 0.5 + TAU * pct, 20, bar_col, 2.8)
 
-	# Floating Syndicate Squad Group Badge [1]..[4]
-	var font := ThemeDB.fallback_font
+	# Crisp bundled typography for Squad Badge, Name Tag & Speech Bubble!
+	var font := UiThemeFactory.get_mono_font()
 	if squad_group > 0:
-		var badge_pos := Vector2(10, -18)
-		draw_rect(Rect2(badge_pos, Vector2(13, 13)), Color("#0F192B"))
-		draw_rect(Rect2(badge_pos, Vector2(13, 13)), Color("#22E3FF") if selected else Color("#F2B134"), false, 1.2)
-		draw_string(font, badge_pos + Vector2(3, 11), str(squad_group), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#EAF2FA"))
+		var badge_pos := Vector2(11, -19)
+		draw_rect(Rect2(badge_pos, Vector2(14, 14)), Color("#0B1324"))
+		draw_rect(Rect2(badge_pos, Vector2(14, 14)), Color("#22E3FF") if selected else Color("#F2B134"), false, 1.3)
+		draw_string(font, badge_pos + Vector2(4, 11), str(squad_group), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#EAF2FA"))
 
-	# Name tag when selected or Captain
-	if selected or kind == Kind.CAPTAIN:
-		var tag_col := Color("#22E3FF") if kind == Kind.CAPTAIN else Color("#EAF2FA")
-		draw_string(font, Vector2(-26, 23), display_name, HORIZONTAL_ALIGNMENT_CENTER, 52, 9, tag_col)
+	if selected or kind == Kind.CAPTAIN or kind == Kind.CRITTER or (kind == Kind.PASSENGER and (is_wanted_vip or passenger_state == PassengerState.HOSTILE)):
+		var tag_col := Color("#22E3FF") if kind == Kind.CAPTAIN else (Color("#E63956") if passenger_state == PassengerState.HOSTILE else (Color("#FF3E8A") if is_wanted_vip else Color("#EAF2FA")))
+		draw_string(font, Vector2(-34, 24), display_name, HORIZONTAL_ALIGNMENT_CENTER, 68, 9, tag_col)
 
-	# Speech / Mishap Bubble
 	if not _bubble_text.is_empty():
-		var tw := minf(220.0, float(_bubble_text.length()) * 6.4 + 16.0)
-		var br := Rect2(-tw * 0.5, -42.0, tw, 20.0)
-		draw_rect(br, Color(0.06, 0.1, 0.18, 0.94))
-		draw_rect(br, Color("#F2B134"), false, 1.3)
-		draw_string(font, Vector2(br.position.x + 6, br.position.y + 14), _bubble_text, HORIZONTAL_ALIGNMENT_LEFT, int(tw - 10), 10, Color("#EAF2FA"))
-
-
-func _draw_industrial_bot(offset: Vector2) -> void:
-	var outline := Color("#0B1220")
-	draw_circle(offset + Vector2(0, 3), 10.0, Color(0, 0, 0, 0.30))
-	# Clean octagonal/rounded industrial robot chassis
-	var body := Rect2(offset + Vector2(-8, -8), Vector2(16, 16))
-	draw_rect(body, Color("#DCE6F0"))
-	draw_rect(Rect2(offset + Vector2(-6, -6), Vector2(12, 12)), accent_color)
-	draw_rect(body, outline, false, 1.6)
-	# Functional tool silhouette (immediately distinguishes role!)
-	if "LOGISTICS" in programs:
-		# Forklift prongs!
-		draw_line(offset + Vector2(-5, -8), offset + Vector2(-5, -13), Color("#F2B134"), 2.2)
-		draw_line(offset + Vector2(5, -8), offset + Vector2(5, -13), Color("#F2B134"), 2.2)
-	elif "REPAIR" in programs:
-		# Welding torch tip
-		draw_line(offset + Vector2(7, -3), offset + Vector2(12, -7), Color("#22E3FF"), 2.2)
-		draw_circle(offset + Vector2(12, -7), 2.2, Color("#FFE066"))
-	elif "PILOT" in programs:
-		# Dual sensor visor
-		draw_rect(Rect2(offset + Vector2(-5, -4), Vector2(10, 4)), Color("#0B1220"))
-		draw_circle(offset + Vector2(-2, -2), 1.5, Color("#22E3FF"))
-		draw_circle(offset + Vector2(2, -2), 1.5, Color("#22E3FF"))
-	else:
-		# Service / Protocol beacon
-		draw_circle(offset, 3.0, Color("#FFFFFF"))
+		var tw := minf(240.0, float(_bubble_text.length()) * 6.5 + 18.0)
+		var br := Rect2(-tw * 0.5, -44.0, tw, 22.0)
+		draw_rect(br, Color(0.05, 0.09, 0.17, 0.94))
+		draw_rect(br, Color("#E63956") if passenger_state == PassengerState.HOSTILE else Color("#F2B134"), false, 1.4)
+		draw_string(font, Vector2(br.position.x + 8, br.position.y + 15), _bubble_text, HORIZONTAL_ALIGNMENT_LEFT, int(tw - 12), 10, Color("#EAF2FA"))

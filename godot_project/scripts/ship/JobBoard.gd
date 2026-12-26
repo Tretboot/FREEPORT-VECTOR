@@ -65,8 +65,8 @@ func claim_best_job_for_bot(bot_id: String, bot_tile: Vector2i, bot_programs: Ar
 		var matched := _bot_handles_job(bot_programs, jtype)
 		var competence := 1.0 if matched else 0.25
 		if not matched:
-			# Allow non-specialist mishap ONLY for urgent jobs or when explicitly permitted
-			if not allow_mishap or float(j["priority"]) < 12.0:
+			# Allow non-specialist mishap ONLY for urgent emergencies (prio >= 18) so normal jobs go to specialists!
+			if not allow_mishap or float(j["priority"]) < 18.0:
 				continue
 		var tpos: Vector2i = j["target_tile"]
 		var dist := float(absi(tpos.x - bot_tile.x) + absi(tpos.y - bot_tile.y))

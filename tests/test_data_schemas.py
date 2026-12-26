@@ -19,6 +19,8 @@ EXPECTED_CATALOGS = [
     "bots",
     "bot_mishaps",
     "ships",
+    "passengers",
+    "interactables",
 ]
 
 
@@ -103,6 +105,40 @@ def test_cyberware_slots_valid() -> None:
     for item in cw["items"]:
         assert item["slot"] in slots
         assert item["capacity_cost"] > 0
+
+
+def test_passengers_and_interactables_schemas() -> None:
+    pax = load_catalog("passengers")
+    traits = {a["trait"] for a in pax["archetypes"]}
+    assert {"calm", "curious", "drunk", "vip_wanted", "undercover_pirate"}.issubset(traits)
+
+    inter = load_catalog("interactables")
+    tile_types = {e["tile_type"] for e in inter["items"]}
+    assert {"COCKPIT_HELM", "CONSOLE", "DOOR", "SECRET_WALL", "BOT_DOCK", "ANIMAL_CAGE"}.issubset(tile_types)
+    for entry in inter["items"]:
+        assert entry["display_name"].strip() != ""
+        assert entry["hover_hint"].strip() != ""
+        assert len(entry["actions"]) >= 1
+
+
+def test_bundled_fonts_and_core_assets_exist() -> None:
+    assets_dir = DATA_DIR.parent / "assets"
+    for font_name in ["ChakraPetch-SemiBold.ttf", "Orbitron-Variable.ttf", "ShareTechMono-Regular.ttf"]:
+        assert (assets_dir / "fonts" / font_name).exists(), f"Missing font {font_name}"
+    for rel in [
+        "sprites/wusel/nova.png",
+        "sprites/wusel/inspector.png",
+        "sprites/wusel/rost_marder.png",
+        "sprites/sector/patrol_corvette.png",
+        "sprites/sector/station_kestrel_hub.png",
+        "sprites/sector/fortuna_rex.png",
+        "tilesets/hull/flat.png",
+        "tilesets/hull/nose_mandible.png",
+        "tilesets/interior/floor_standard.png",
+        "portraits/layers/hair_tousled_anime.png",
+        "portraits/bases/body_nova_bald.png",
+    ]:
+        assert (assets_dir / rel).exists(), f"Missing asset {rel}"
 
 
 def test_no_external_ip_names_in_game_data_or_ui() -> None:

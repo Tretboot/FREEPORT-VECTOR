@@ -3,11 +3,13 @@ extends RefCounted
 ## Unified data-driven ShipGrid model loaded from `data/ships.json`.
 ## Manages walkable tiles, shared AStarGrid2D pathfinding, physical cargo crates,
 ## hidden floor hatches / secret bulkheads, external Mag-Clamp hardpoints,
-## persistent visual damage, and Cosmoteer/Starsector-inspired physics & volume metrics.
+## persistent visual damage, locked bulkheads, room lights, interactables,
+## and Cosmoteer/Starsector-inspired physics & volume metrics.
 
 const WALKABLE_TYPES := [
 	"FLOOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
-	"COCKPIT_HELM", "PASSENGER_SEAT", "AIRLOCK", "BOT_DOCK", "CONSOLE", "SECRET_WALL"
+	"COCKPIT_HELM", "PASSENGER_SEAT", "AIRLOCK", "BOT_DOCK", "CONSOLE",
+	"SECRET_WALL", "ANIMAL_CAGE"
 ]
 const SOLID_VISUAL_TYPES := ["WALL", "REACTOR", "THRUSTER"]
 
@@ -34,6 +36,12 @@ var hardpoints: Dictionary = {}
 var cargo: Dictionary = {}
 # Persistent damage: Vector2i -> {grid_pos, damage_type, severity, label}
 var damage_map: Dictionary = {}
+# Milestone 2 Ship Interactive State
+var locked_doors: Dictionary = {} # Vector2i -> bool
+var lights_off: bool = false
+var cameras_looped: bool = false
+var marder_released: bool = false
+var dampener_abuse_count: int = 0
 
 var _next_cargo_seq: int = 1
 
@@ -73,6 +81,11 @@ func load_from_catalog(id: String) -> bool:
 	hardpoints.clear()
 	cargo.clear()
 	damage_map.clear()
+	locked_doors.clear()
+	lights_off = false
+	cameras_looped = false
+	marder_released = false
+	dampener_abuse_count = 0
 	_next_cargo_seq = 1
 
 	for hp in def.get("external_hardpoints", []):
@@ -111,8 +124,32 @@ func rebuild_astar() -> void:
 	astar.update()
 	for y in range(height):
 		for x in range(width):
-			var t := get_tile(Vector2i(x, y))
-			astar.set_point_solid(Vector2i(x, y), not is_walkable_tile_type(t))
+			var gp := Vector2i(x, y)
+			var t := get_tile(gp)
+			var is_locked := bool(locked_doors.get(gp, false))
+			astar.set_point_solid(gp, (not is_walkable_tile_type(t)) or is_locked)
+
+
+func toggle_door_lock(gp: Vector2i) -> bool:
+	var tt := get_tile(gp)
+	if tt != "DOOR" and tt != "SECRET_WALL":
+		return false
+	var next_state := not bool(locked_doors.get(gp, false))
+	locked_doors[gp] = next_state
+	rebuild_astar()
+	return next_state
+
+
+func is_door_locked(gp: Vector2i) -> bool:
+	return bool(locked_doors.get(gp, false))
+
+
+func get_interactable_at(gp: Vector2i) -> Dictionary:
+	var tt := get_tile(gp)
+	for entry in DataRegistry.get_list("interactables"):
+		if str(entry.get("tile_type", "")) == tt:
+			return entry
+	return {}
 
 
 func is_in_bounds(gp: Vector2i) -> bool:
@@ -130,7 +167,7 @@ func is_walkable_tile_type(t: String) -> bool:
 
 
 func is_walkable(gp: Vector2i) -> bool:
-	return is_walkable_tile_type(get_tile(gp))
+	return is_walkable_tile_type(get_tile(gp)) and not is_door_locked(gp)
 
 
 func tile_to_local_center(gp: Vector2i) -> Vector2:
@@ -152,7 +189,6 @@ func find_path_tiles(from_gp: Vector2i, to_gp: Vector2i) -> Array[Vector2i]:
 		return out
 	var target := to_gp
 	if astar.is_point_solid(target):
-		# Pick nearest walkable neighbor (e.g. repairing a damaged console/wall)
 		var best_dist := 9999
 		for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var n: Vector2i = to_gp + dir
@@ -181,6 +217,35 @@ func spawn_cargo(item_id: String, gp: Vector2i, is_ext: bool, hp_id: String) -> 
 		"carried_by": "",
 	}
 	return uid
+
+
+func count_item_on_ship(item_id: String) -> int:
+	var n := 0
+	for c in cargo.values():
+		if str(c.get("item_id", "")) == item_id:
+			n += 1
+	return n
+
+
+func consume_item_on_ship(item_id: String) -> bool:
+	for uid in cargo.keys():
+		if str(cargo[uid].get("item_id", "")) == item_id:
+			_clear_cargo_from_hardpoint(str(uid))
+			cargo.erase(uid)
+			return true
+	return false
+
+
+func jettison_one_external_pod() -> String:
+	for hp in hardpoints.values():
+		var cuid := str(hp.get("cargo_uid", ""))
+		if not cuid.is_empty() and cargo.has(cuid):
+			var item_def := DataRegistry.get_by_id("items", str(cargo[cuid]["item_id"]))
+			var nm := str(item_def.get("name", "Außen-Pod"))
+			hp["cargo_uid"] = ""
+			cargo.erase(cuid)
+			return nm
+	return ""
 
 
 func get_cargo_at(gp: Vector2i) -> Dictionary:
@@ -223,7 +288,7 @@ func move_cargo(uid: String, target_gp: Vector2i) -> Dictionary:
 		return {"ok": false, "reason": "Große Außen-Pods passen nur an Mag-Clamp-Hardpoints!"}
 
 	var tt := get_tile(target_gp)
-	if tt in ["VOID", "WALL", "REACTOR", "THRUSTER", "SECRET_WALL", "COCKPIT_HELM"]:
+	if tt in ["VOID", "WALL", "REACTOR", "THRUSTER", "SECRET_WALL", "COCKPIT_HELM", "ANIMAL_CAGE"]:
 		return {"ok": false, "reason": "Hier kann keine Fracht abgelegt werden."}
 	var occ := get_cargo_at(target_gp)
 	if not occ.is_empty() and str(occ["uid"]) != uid:
@@ -277,6 +342,15 @@ func find_tile_of_type(tile_type: String) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+func find_all_tiles_of_type(tile_type: String) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	for y in range(height):
+		for x in range(width):
+			if get_tile(Vector2i(x, y)) == tile_type:
+				res.append(Vector2i(x, y))
+	return res
+
+
 func compute_metrics() -> Dictionary:
 	var hull_tiles := 0
 	var visible_interior := 0
@@ -284,7 +358,6 @@ func compute_metrics() -> Dictionary:
 	var weighted_pos := Vector2.ZERO
 	var total_mass := base_mass_t
 
-	# Structural mass distributed across non-void ship tiles
 	var non_void := 0
 	for y in range(height):
 		for x in range(width):
@@ -308,13 +381,13 @@ func compute_metrics() -> Dictionary:
 	var legal_count := 0
 	for c in cargo.values():
 		var item_def := DataRegistry.get_by_id("items", str(c["item_id"]))
-		var m_t := float(item_def.get("mass_kg", 25.0)) / 10.0 # gameplay-amplified mass weight for perceptible CoM!
+		var m_t := float(item_def.get("mass_kg", 25.0)) / 10.0
 		var gp: Vector2i = c["grid_pos"]
 		total_mass += m_t
 		weighted_pos += Vector2(float(gp.x) + 0.5, float(gp.y) + 0.5) * m_t
 		var illegal := bool(item_def.get("illegal", false))
 		var tile_t := get_tile(gp)
-		if illegal:
+		if illegal and not bool(item_def.get("decoy", false)):
 			if tile_t == "HIDDEN_HATCH" or tile_t == "SECRET_FLOOR":
 				hidden_contra += 1
 			else:
@@ -325,14 +398,12 @@ func compute_metrics() -> Dictionary:
 	var com_grid := weighted_pos / maxf(1.0, total_mass)
 	var geom_center := Vector2(float(width) * 0.5, float(height) * 0.5)
 	var com_offset := com_grid - geom_center
-	# Lateral (Y) offset relative to thrust axis (+X) produces torque drift!
 	var raw_drift_deg := com_offset.y * 2.4
 	var nav_comp := 0.40 if nav_ai_tier == 1 else (0.75 if nav_ai_tier == 2 else 1.0)
 	var pil_skill := int(GameState.captain.get("skills", {}).get("piloting", 2))
 	var total_comp := clampf(nav_comp + float(pil_skill) * 0.04, 0.0, 1.0)
 	var eff_drift_deg := raw_drift_deg * (1.0 - total_comp)
 
-	# Cosmoteer piecewise Thrust/Mass speed formula (Research Wiki 02!)
 	var tm_ratio := base_thrust_kn / maxf(1.0, total_mass)
 	var max_speed := 2.5 * tm_ratio
 	if max_speed >= 80.0:

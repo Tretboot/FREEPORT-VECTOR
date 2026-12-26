@@ -28,5 +28,18 @@ signal squad_selection_changed(unit_ids: Array)
 signal squad_stance_changed(stance: String)
 signal squad_overdrive_triggered(duration_s: float)
 
+# Milestone 2: Customs Inspection, Tactile Panels, Passenger Chaos & Distractions
+signal inspection_started(inspector_name: String, void_warning: bool)
+signal inspection_updated(progress_pct: float, suspicion_pct: float, status_text: String)
+signal inspection_emergency_window(reason: String, seconds_left: float, bribe_cost: int, bribe_chance: float)
+signal inspection_decoy_found(item_name: String, fine_credits: int)
+signal inspection_marder_caught(tip_credits: int)
+signal inspection_finished(passed: bool, summary: String)
+signal tactile_panel_requested(tile_pos: Vector2i, interactable_def: Dictionary)
+signal tactile_panel_closed()
+signal dampener_jolt_triggered(abuse_count: int)
+signal distraction_triggered(kind: String, grid_pos: Vector2i)
+signal passenger_event(unit_id: String, state_name: String, detail: String)
+
 # Toast / Log Feed
 signal log_message(category: String, text: String)

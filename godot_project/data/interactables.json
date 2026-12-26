@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "cockpit_helm",
+      "tile_type": "COCKPIT_HELM",
+      "panel_type": "DAMPENER_SWITCH",
+      "display_name": "Cockpit- & Antriebskonsole",
+      "hover_hint": "[LMB] Cockpit-Konsole öffnen (Transponder, Mag-Clamps & Trägheitsdämpfer)",
+      "pauses_game": true,
+      "accent_color": "#22E3FF",
+      "actions": [
+        {
+          "id": "TOGGLE_TRANSPONDER",
+          "label": "TRANSPONDER KIPPSCHALTER",
+          "desc": "Schaltet die offizielle Schiffskennung AN oder AUS (beeinflusst Sensor-Profil)."
+        },
+        {
+          "id": "PULSE_THRUSTERS_NO_DAMPENERS",
+          "label": "TRÄGHEITSDÄMPFER AUS + SCHUB-IMPULS!",
+          "desc": "Alle stehenden Personen stolpern (3.5s) & brechen Scans ab! Eskaliert beim 2./3. Mal!"
+        },
+        {
+          "id": "JETTISON_EXTERNAL_POD",
+          "label": "MAG-CLAMP NOT-ABWURF",
+          "desc": "Klinkt einen angebrachten Außen-Container ab (sofort leichter & wendiger)."
+        }
+      ]
+    },
+    {
+      "id": "room_terminal",
+      "tile_type": "CONSOLE",
+      "panel_type": "TERMINAL",
+      "display_name": "Raum- & Sicherheits-Terminal",
+      "hover_hint": "[LMB] Raum-Terminal öffnen (Licht, Fehlalarm, Kamera-Loop)",
+      "pauses_game": true,
+      "accent_color": "#22E3FF",
+      "actions": [
+        {
+          "id": "TOGGLE_LIGHTS",
+          "label": "RAUMLICHT AUSSCHALTEN / ANSCHALTEN",
+          "desc": "Im Dunkeln schrumpft der Sichtkegel von Zöllnern um 45 % (Taschenlampe nötig)."
+        },
+        {
+          "id": "TRIGGER_FALSE_ALARM",
+          "label": "FEHLALARM IM MASCHINENRAUM AUSLÖSEN",
+          "desc": "Lenkt Zöllner für 8 Sek. zum Reaktor ab (1× pro Inspektion ohne Extra-Verdacht)."
+        },
+        {
+          "id": "LOOP_CAMERAS",
+          "label": "KAMERA-FEED LOOPEN (SUBTERFUGE)",
+          "desc": "Verlangsamt den Verdachts-Aufbau um 30 % (erfordert Subterfuge oder Hack)."
+        },
+        {
+          "id": "TRIGGER_SHORT_CIRCUIT",
+          "label": "KLEINSTFEUER / KURZSCHLUSS ZÜNDEN",
+          "desc": "Chaos-Ablenkung: Zöllner untersucht Funkenflug, eigener Schweiß-Bot repariert danach."
+        }
+      ]
+    },
+    {
+      "id": "door_keypad",
+      "tile_type": "DOOR",
+      "panel_type": "KEYPAD",
+      "display_name": "Schott-Keypad & Biometrie",
+      "hover_hint": "[LMB] Schott-Panel öffnen (Sperren, Code-Keypad, Bypass)",
+      "pauses_game": true,
+      "accent_color": "#F2B134",
+      "default_pin": "7409",
+      "actions": [
+        {
+          "id": "LOCK_DOOR",
+          "label": "SCHOTT MECHANISCH SPERREN / ENTSPERREN",
+          "desc": "Blockiert neugierige Passagiere & verzögert Zöllner/Piraten."
+        },
+        {
+          "id": "BYPASS_HACK",
+          "label": "SUBTERFUGE-BYPASS (CODE-OVERRIDE)",
+          "desc": "Umgeht Biometrie-Sperren & verriegelt Geheimschotts geräuschlos."
+        }
+      ]
+    },
+    {
+      "id": "secret_bulkhead",
+      "tile_type": "SECRET_WALL",
+      "panel_type": "KEYPAD",
+      "display_name": "Geheimschott-Verriegelung",
+      "hover_hint": "[LMB] Geheimschott-Panel öffnen (Tarnverriegelung / Durchgang)",
+      "pauses_game": true,
+      "accent_color": "#FF3E8A",
+      "default_pin": "0451",
+      "actions": [
+        {
+          "id": "LOCK_DOOR",
+          "label": "TARN-SCHOTT VERRIEGELN / ÖFFNEN",
+          "desc": "Verriegelt das Geheimfach komplett gegen zufälliges Öffnen."
+        }
+      ]
+    },
+    {
+      "id": "bot_bench",
+      "tile_type": "BOT_DOCK",
+      "panel_type": "BOT_BENCH",
+      "display_name": "Bot-Werkbank & Ablenkungs-Dock",
+      "hover_hint": "[LMB] Bot-Werkbank öffnen (Chips tauschen & Explosionskopf zünden)",
+      "pauses_game": true,
+      "accent_color": "#3CE89E",
+      "actions": [
+        {
+          "id": "TRIGGER_EXPLODING_HEAD",
+          "label": "EXPLOSIONSKOPF-BOT ZÜNDEN (-1 ERSATZKOPF)",
+          "desc": "Kopf platzt spektakulär mit Funken! Zöllner 10s geschockt abgelenkt, Timer läuft weiter."
+        },
+        {
+          "id": "REPAIR_ALL_BOTS",
+          "label": "NOT-DIAGNOSE AN DOCK SENDEN",
+          "desc": "Ruft defekte/beschädigte Crew-Bots zur Reparatur-Priorität auf."
+        }
+      ]
+    },
+    {
+      "id": "marder_cage",
+      "tile_type": "ANIMAL_CAGE",
+      "panel_type": "ANIMAL_CAGE",
+      "display_name": "Rost-Marder Transportkäfig",
+      "hover_hint": "[LMB] Rost-Marder-Käfig öffnen (Chaos-Ablenkung & Trinkgeld-Trick!)",
+      "pauses_game": true,
+      "accent_color": "#F2B134",
+      "actions": [
+        {
+          "id": "RELEASE_ROST_MARDER",
+          "label": "ROST-MARDER FREILASSEN!",
+          "desc": "Rennt panisch durchs Deck! Zöllner hilft beim Fangen -> Trinkgeld (-25% Verdacht, +20% Fortschritt)."
+        }
+      ]
+    }
+  ]
+}

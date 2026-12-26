@@ -18,6 +18,9 @@ var cli_quit: bool = false
 var cli_zoom: float = -1.0
 var cli_livery: String = ""
 var cli_trigger_damage: bool = false
+var cli_start_inspection: bool = false
+var cli_open_panel: String = ""
+var cli_preset: String = ""
 
 var _frames: int = 0
 var _captured: bool = false
@@ -39,6 +42,12 @@ func _ready() -> void:
 			cli_livery = arg.substr("--qa-livery=".length()).strip_edges()
 		elif arg == "--qa-trigger-damage":
 			cli_trigger_damage = true
+		elif arg == "--qa-start-inspection":
+			cli_start_inspection = true
+		elif arg.begins_with("--qa-open-panel="):
+			cli_open_panel = arg.substr("--qa-open-panel=".length()).strip_edges()
+		elif arg.begins_with("--qa-preset="):
+			cli_preset = arg.substr("--qa-preset=".length()).strip_edges()
 		elif arg == "--qa-quit":
 			cli_quit = true
 

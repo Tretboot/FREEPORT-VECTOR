@@ -29,7 +29,8 @@
         "P": "PASSENGER_SEAT",
         "A": "AIRLOCK",
         "B": "BOT_DOCK",
-        "N": "CONSOLE"
+        "N": "CONSOLE",
+        "M": "ANIMAL_CAGE"
       },
       "layout": [
         "......................",
@@ -40,7 +41,7 @@
         "..#FFN######FFFFF#....",
         "..#FFFFFFFFDFFFFF###..",
         "..#FFHFFFFFDFFFFFFC##.",
-        "..#TFFFFFFF#FFFFFNCN#.",
+        "..#TFFFFFMF#FFFFFNCN#.",
         "..###S###H##FFFFF###..",
         "...#KKK#..#A#####.....",
         "...#KKK#..###.........",

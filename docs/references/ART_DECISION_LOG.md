@@ -26,5 +26,15 @@
 | `style_a_clean_neo_anime_roof_zoom.jpg` | `docs/references/vision_mockups/` | **Gute Richtung (Teil 1 des Ziel-Mixes):** Viel cleaner, keine Brauntöne, toller Holo-Scanline-Dach-Übergang & klares Titan-Dach. | Bildet die **Detail- & Material-Basis** für unseren A+B-Hybrid. |
 | `style_b_minimal_vector_tactical_zoom.jpg` | `docs/references/vision_mockups/` | **Etwas zu abstrakt allein (Teil 2 des Ziel-Mixes):** Super sauber, extrem 4K-lesbar & performant, aber pur zu minimalistisch/kühl. | Bildet die **Taktik-Overlay-, Sensor-Ring- & Performance-Basis**; im Innenraum aber mehr greifbare Struktur wie in Stil A. |
 | `style_c_clean_chargen_femboy_robot.jpg` | `docs/references/vision_mockups/` | **SEHR GUT – EINGELOCKT!** Charakter (blauhaariger Femboy), cleaner Look & BG3-entkoppelte Optionen überzeugen voll. | **Verbindliche Vorlage** für Charakter-Generator, Portraits & UI-Rahmen (erweitert um volle Frisur-/Haar-/Gesichts-/Körper-Anpassung & *Ghost-in-the-Shell*-Androiden). |
-| `style_d_asymmetric_wc4_lego_syndicate_ship.jpg` | `docs/references/vision_mockups/` | *Neu erstellt (2026-12-26) – wartet auf Bewertung.* | Testet den **A+B-Hybrid** auf einem **asymmetrischen LEGO-Space × Wing-Commander-3/4-Schiff** inkl. **RTS/Syndicate-Squad-Auswahl**. |
-| `style_e_crew_portrait_to_wusel.jpg` | `docs/references/vision_mockups/` | *Neu erstellt (2026-12-26) – wartet auf Bewertung.* | Zeigt den 1:1-Übergang von **charmanten Neo-Anime-Portraits** (Femboy, *GitS*-Android, 4-Arm-Keth, *Shadowrun*-Fixer) zu sofort erkennbaren **Top-Down-Wusel-Sprites**. |
+| `style_d_asymmetric_wc4_lego_syndicate_ship.jpg` | `docs/references/vision_mockups/` | **EINGELOCKT (Design & HUD-Komposition, NICHT schräge Iso-Kamera):** Asymmetrische Schiffs-Architektur, Squadron-Lackierung & linksseitige Squad-Karten übernommen – gerendert in sauberer **2D-Top-Down-Perspektive wie Stil A**. | Verbindliche Form- & HUD-Referenz für asymmetrische Schiffe & RTS-Squad-Karten im Top-Down-Mix A+D. |
+| `style_e_crew_portrait_to_wusel.jpg` | `docs/references/vision_mockups/` | **EINGELOCKT!** Exakte 1:1-Wiedererkennbarkeit zwischen Clean-Neo-Anime-Portraits und 1×/3×-Top-Down-Wusel-Sprites bestätigt. | Verbindliche Vorlage für unser modulares Paperdoll-Portrait- & Wusel-Sprite-System ab Meilenstein 2. |
+
+---
+
+## 3. Verbindliche Asset- & Technik-Locks (ab Meilenstein 2, 2026-12-26)
+
+| Bereich | Status | Verbindliche Pipeline |
+| :--- | :---: | :--- |
+| **Typografie / Fonts** | **EINGELOCKT** | SIL-OFL Geometrische Sci-Fi-Fonts (`Chakra Petch` Display/UI + `Rajdhani` Condensed + `JetBrains Mono` Telemetrie) gebündelt in `godot_project/assets/fonts/` mit sauberem Linear/Antialiased-Rendering (`default_texture_filter=1`). |
+| **Schiffe & Tilesets** | **EINGELOCKT** | **Hybrid-Tileset + Hero-Sektor-Sprites:** Modulare Nano-Banana-Tiles (Deck, Zelda-3/4-Wände, 45°-Außenhüllen-Panzerplatten, Triebwerke, Props) + Echtzeit-Livery-Shader & Cyan-Holo-Roof-Sweep-Shader für beliebige/Frankenstein-Schiffe + freigestellte Sektor-Sprites (Korvette, Station, Wrack, Fortuna Rex). |
+| **Charakter-Portraits** | **EINGELOCKT** | **Modulares Paperdoll-Layering:** Freigestellte transparente Nano-Banana-Layer (Körper/Spezies + austauschbare neutral-schattierte Frisuren + Visiere/Cyber-Augen/Extra-Arme) mit Echtzeit-Cel-Tint-Shader für Haar- & Outfit-Farben + echte Top-Down-Wusel-Sprites. |

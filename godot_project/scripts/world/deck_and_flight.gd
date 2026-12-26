@@ -1,13 +1,13 @@
 extends Node2D
-## Milestone 1 Playable Sandbox: Seamless Interior Deck <-> Roof-Closed Flight Sector!
-## Features:
-##   - Smooth 1080p-4K Strategic Zoom (0.22x Sector <-> 1.0x Roof Sweep <-> 2.6x Interior)
-##   - Sensor-Gated Visibility Bubble (sharp contacts inside sensor_strength, noisy blips outside)
-##   - RTS / Syndicate Crew Selection (Box-Select, Ctrl+1..4 / 1..4, RMB move/orders, Stances & Overdrive)
-##   - Cargo Drag-&-Drop (Deck, Hidden Hatch, Secret Room, External Mag-Clamps) with Arm-Carry Check
-##   - Live Ship Paint Livery Switcher (Futuron, WC4, M:Tron, Space Police, Keller-7)
-##   - Persistent Damage & Bot Mishap Demo Triggers + Bot Program-Slot Editor
-##   - Full Keyboard/Mouse + Gamepad Controller Settings Panel (F1)
+## Milestone 2 Playable Vertical-Slice Sandbox:
+##   - Seamless Interior Deck <-> Cyan Holo Roof-Sweep <-> Armored Exterior Flight Sector!
+##   - Real Nano Banana Sector Ships & Stations (CPC Korvette, Station Kestrel-Hub, Wrack, Fortuna Rex)
+##   - Playtest UX Polish: Live Mouseover Highlights + Floating Tooltips on ALL clickable objects
+##     AND Decluttered HUD (Livery, Bot-Slot Editor & Scenario Controls tucked in collapsible Menu!)
+##   - Full M2 Systems: Tactile Console/Door/Cockpit/Cage Panels (with Tactical Time-Stop),
+##     InspectorAI (Volume Check, Vision Cone, Progress/Suspicion HUD, Decoy Confession, 7s Emergency),
+##     Passenger Chaos (Wandering, Tampering, Protocol Droid Escort, Undercover Pirate, Crowd-Cover),
+##     and all 3 Active Chaos Distractions (Exploding-Head Bot, Short-Circuit Fire, Rost-Marder + Tip)!
 
 var ship: ShipEntity
 var cam: Camera2D
@@ -15,8 +15,8 @@ var world_backdrop: Node2D
 var selection_overlay: Node2D
 
 # Camera & Zoom
-var target_zoom: float = 1.95
-var current_zoom: float = 1.95
+var target_zoom: float = 1.90
+var current_zoom: float = 1.90
 var cam_pan_offset: Vector2 = Vector2.ZERO
 var _mid_panning: bool = false
 var _last_mouse_screen: Vector2 = Vector2.ZERO
@@ -27,32 +27,52 @@ var _box_start_world: Vector2 = Vector2.ZERO
 var _box_end_world: Vector2 = Vector2.ZERO
 var _active_stance: String = "AUTO"
 
-# Sector contacts (to demonstrate Sensor-Gated Visibility when zooming out!)
+# Sector contacts rendered with REAL transparent Nano Banana Sprites!
 var _sector_contacts: Array = [
-	{"name": "STATION: KESTREL-HUB", "pos": Vector2(1150, -520), "type": "station", "color": "#22E3FF", "profile_m": 1200.0},
-	{"name": "CPC ZOLL-KORVETTE", "pos": Vector2(540, -340), "type": "patrol", "color": "#E63956", "profile_m": 600.0, "angle": 2.4},
-	{"name": "WRACK: DRIFT-04", "pos": Vector2(-760, 420), "type": "wreck", "color": "#F2B134", "profile_m": 300.0},
-	{"name": "M.S. FORTUNA REX", "pos": Vector2(1850, 920), "type": "casino", "color": "#FF3E8A", "profile_m": 1600.0},
+	{"name": "STATION: KESTREL-HUB", "pos": Vector2(1120, -460), "type": "station", "tex_key": "station_kestrel_hub", "size": 240.0, "color": "#22E3FF", "profile_m": 1200.0},
+	{"name": "CPC ZOLL-KORVETTE", "pos": Vector2(540, -300), "type": "patrol", "tex_key": "patrol_corvette", "size": 156.0, "color": "#E63956", "profile_m": 600.0, "angle": 2.4},
+	{"name": "WRACK: DRIFT-04", "pos": Vector2(-720, 380), "type": "wreck", "tex_key": "wreck_drift_04", "size": 180.0, "color": "#F2B134", "profile_m": 300.0, "angle": -0.35},
+	{"name": "M.S. FORTUNA REX", "pos": Vector2(1680, 780), "type": "casino", "tex_key": "fortuna_rex", "size": 310.0, "color": "#FF3E8A", "profile_m": 1600.0, "angle": 0.15},
 ]
+var _sector_tex: Dictionary = {}
+var _stars: Array = []
 
 # UI references
 var _hud_layer: CanvasLayer
 var _top_status_lbl: Label
 var _zoom_mode_lbl: Label
-var _metrics_lbl: Label
+var _telemetry_pill_lbl: Label
 var _log_lbl: Label
 var _squad_vbox: VBoxContainer
 var _livery_btns: Dictionary = {}
 var _stance_btns: Dictionary = {}
 var _transponder_btn: Button
+var _drawer_panel: PanelContainer
+var _drawer_toggle_btn: Button
 var _controls_modal: PanelContainer
 var _bot_slot_box: VBoxContainer
+var _hover_tooltip_panel: PanelContainer
+var _hover_tooltip_lbl: Label
+var _tactile_overlay: TactilePanelOverlay
+
+# Dynamic Inspection HUD Banner (only visible when Inspector is on board!)
+var _insp_banner: PanelContainer
+var _insp_prog_meter: SegmentedMeter
+var _insp_sus_meter: SegmentedMeter
+var _insp_status_lbl: Label
+var _insp_vals_lbl: Label
+
 var _log_lines: Array[String] = []
 var _hud_refresh_timer: float = 0.0
 var _patrol_phase: float = 0.0
+var _station_rot: float = 0.0
+var _hovered_unit: CrewUnit = null
 
 
 func _ready() -> void:
+	_load_sector_textures()
+	_generate_starfield()
+
 	world_backdrop = Node2D.new()
 	world_backdrop.z_index = -50
 	world_backdrop.draw.connect(_draw_sector_space)
@@ -79,22 +99,53 @@ func _ready() -> void:
 		ship.set_roof_alpha_from_zoom(current_zoom)
 
 	_build_hud()
+	_tactile_overlay.bind_ship(ship)
 
 	EventBus.ship_metrics_updated.connect(_on_metrics_updated)
 	EventBus.log_message.connect(_push_log)
 	EventBus.flight_status_changed.connect(func(txt: String): _top_status_lbl.text = txt)
 	EventBus.bot_mishap_triggered.connect(func(_id, txt, _gp): _push_log("MISHAP", txt))
+	EventBus.inspection_started.connect(_on_inspection_started)
+	EventBus.inspection_updated.connect(_on_inspection_updated)
+	EventBus.inspection_decoy_found.connect(func(nm, fine): _tactile_overlay.open_decoy_dialog(nm, fine))
+	EventBus.inspection_marder_caught.connect(func(tip): _tactile_overlay.open_marder_tip_dialog(tip))
+	EventBus.inspection_emergency_window.connect(func(rsn, sec, cost, ch): _tactile_overlay.open_emergency_window(rsn, sec, cost, ch))
+	EventBus.inspection_finished.connect(_on_inspection_finished)
 
 	_on_metrics_updated(ship.metrics)
 	_update_dynamic_hud()
 	_rebuild_squad_hud()
-	_push_log("SYSTEM", "Willkommen an Bord der %s, %s! Mausrad = Zoom/Dach, LMB = Box-Select/Drag, RMB = Befehl/Kurs." % [
-		ship.grid.ship_name, ship.captain_unit.display_name
-	])
+	_push_log("SYSTEM", "Willkommen an Bord der %s! Mouseover zeigt alle klickbaren Konsolen/Türen/Kisten; [MENÜ] oben rechts öffnet Lackierung & M2-Szenarien." % ship.grid.ship_name)
 
 	if QaCapture.cli_trigger_damage:
 		ship.trigger_test_explosion_and_damage()
 		ship.trigger_test_mishap_emergency()
+	if QaCapture.cli_start_inspection:
+		ship.start_customs_inspection()
+	if not QaCapture.cli_open_panel.is_empty():
+		var idef := DataRegistry.get_by_id("interactables", QaCapture.cli_open_panel)
+		if not idef.is_empty():
+			var gp := ship.grid.find_tile_of_type(str(idef["tile_type"]))
+			_tactile_overlay.open_tactile_panel(gp, idef)
+
+
+func _load_sector_textures() -> void:
+	for k in ["patrol_corvette", "station_kestrel_hub", "wreck_drift_04", "fortuna_rex"]:
+		var t := PortraitRenderer.load_tex("res://assets/sprites/sector/%s.png" % k)
+		if t != null:
+			_sector_tex[k] = t
+
+
+func _generate_starfield() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424299
+	for _i in range(280):
+		_stars.append({
+			"pos": Vector2(rng.randf_range(-3800, 3800), rng.randf_range(-2800, 2800)),
+			"r": rng.randf_range(0.9, 2.4),
+			"col": [Color("#CFE6FF"), Color("#7CC4FF"), Color("#FFE5B4"), Color("#8EA8C9")][rng.randi_range(0, 3)],
+			"alpha": rng.randf_range(0.28, 0.85),
+		})
 
 
 func _is_flight_mode() -> bool:
@@ -102,13 +153,12 @@ func _is_flight_mode() -> bool:
 
 
 func _process(delta: float) -> void:
-	# Animate patrol corvette gently in sector so sensor cone feels alive
 	if not GameState.game_paused:
-		_patrol_phase += delta * 0.25
-		_sector_contacts[1]["pos"] = Vector2(560.0 + cos(_patrol_phase) * 260.0, -340.0 + sin(_patrol_phase) * 180.0)
+		_patrol_phase += delta * 0.22
+		_station_rot += delta * 0.08
+		_sector_contacts[1]["pos"] = Vector2(540.0 + cos(_patrol_phase) * 230.0, -300.0 + sin(_patrol_phase) * 165.0)
 		_sector_contacts[1]["angle"] = _patrol_phase + PI * 0.5
 
-	# Zoom controls (Keyboard +/- and Gamepad LB/RB)
 	if Input.is_action_pressed("zoom_in"):
 		target_zoom = clampf(target_zoom * (1.0 + delta * 1.8), 0.22, 2.8)
 	if Input.is_action_pressed("zoom_out"):
@@ -118,12 +168,10 @@ func _process(delta: float) -> void:
 	cam.zoom = Vector2(current_zoom, current_zoom)
 	ship.set_roof_alpha_from_zoom(current_zoom)
 
-	# Anti-motion-sickness camera alignment: aligned with ship when inside, north-up in sector!
 	var align_inside := bool(GameState.controls_config.get("auto_align_interior_camera", true))
 	var desired_rot := ship.rotation if (align_inside and current_zoom >= 1.15) else 0.0
 	cam.rotation = lerp_angle(cam.rotation, desired_rot, clampf(delta * 6.0, 0.0, 1.0))
 
-	# Interior WASD / Left Stick Captain control (when zoomed IN!)
 	if not _is_flight_mode() and not GameState.game_paused:
 		var mv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if mv.length() > 0.2:
@@ -139,10 +187,10 @@ func _process(delta: float) -> void:
 	else:
 		cam_pan_offset = cam_pan_offset.lerp(Vector2.ZERO, clampf(delta * 5.0, 0.0, 1.0))
 
-	# Step ship physics / autopilot
 	ship.step_flight(delta, _is_flight_mode(), get_global_mouse_position())
 	cam.global_position = ship.global_position + cam_pan_offset
 
+	_update_hover_feedback()
 	world_backdrop.queue_redraw()
 	selection_overlay.queue_redraw()
 
@@ -150,6 +198,111 @@ func _process(delta: float) -> void:
 	if _hud_refresh_timer >= 0.25:
 		_hud_refresh_timer = 0.0
 		_update_dynamic_hud()
+
+
+func _update_hover_feedback() -> void:
+	## Playtest UX Fix #1: Clear Mouseover Highlights + Floating Tooltips on ALL interactive objects!
+	if _tactile_overlay.visible or _controls_modal.visible or _is_flight_mode():
+		_clear_hover()
+		return
+
+	var mouse_world := get_global_mouse_position()
+	var mouse_screen := get_viewport().get_mouse_position()
+	var local_p := ship.to_local(mouse_world)
+	var gp := ship.grid.local_to_tile(local_p)
+
+	# 1. Check Crew / Bots / Passengers / Inspector under cursor
+	var hit_unit: CrewUnit = null
+	for u in ship.units:
+		if u.global_position.distance_to(mouse_world) <= 20.0:
+			hit_unit = u
+			break
+
+	if _hovered_unit != hit_unit:
+		if _hovered_unit != null and is_instance_valid(_hovered_unit):
+			_hovered_unit.hovered = false
+			_hovered_unit.queue_redraw()
+		_hovered_unit = hit_unit
+		if _hovered_unit != null:
+			_hovered_unit.hovered = true
+			_hovered_unit.queue_redraw()
+
+	if hit_unit != null:
+		ship.hover_tile = Vector2i(-1, -1)
+		var hint := ""
+		if hit_unit.kind == CrewUnit.Kind.PASSENGER:
+			if hit_unit.passenger_state == CrewUnit.PassengerState.WANDERING or hit_unit.passenger_state == CrewUnit.PassengerState.TAMPERING:
+				hint = "%s (%s)\n[LMB] Zurück zum Platz schicken!" % [hit_unit.display_name, hit_unit.get_passenger_state_name()]
+			elif hit_unit.passenger_state == CrewUnit.PassengerState.HOSTILE:
+				hint = "%s [FEINDLICHER PIRAT!]\nSicherheits-Bots greifen ein!" % hit_unit.display_name
+			else:
+				hint = "%s (%s)%s" % [hit_unit.display_name, hit_unit.get_passenger_state_name(), "  •  GESUCHTER VIP (CROWD-COVER)" if hit_unit.is_wanted_vip else ""]
+		elif hit_unit.kind == CrewUnit.Kind.BOT:
+			hint = "%s [%s]\nProgramme: %s  |  [LMB] Auswählen" % [hit_unit.display_name, hit_unit.get_status_label(), ", ".join(hit_unit.programs)]
+		elif hit_unit.kind == CrewUnit.Kind.CRITTER:
+			hint = "Rost-Marder (FREI!)\nLenkt den Zoll-Inspektor ab!"
+		else:
+			hint = "%s [CAPTAIN]\n[WASD] Bewegen  |  [LMB] Auswählen" % hit_unit.display_name
+		_show_tooltip(hint, mouse_screen, "#22E3FF")
+		return
+
+	# 2. Check Cargo Crate under cursor
+	var crate := ship.grid.get_cargo_at(gp)
+	if not crate.is_empty():
+		var idef := DataRegistry.get_by_id("items", str(crate["item_id"]))
+		var tag := "ILLEGAL!" if bool(idef.get("illegal", false)) else "LEGAL"
+		if bool(idef.get("decoy", false)):
+			tag = "KÖDER-WARE"
+		var col := "#E63956" if tag == "ILLEGAL!" else ("#F2B134" if tag == "KÖDER-WARE" else "#3CE89E")
+		ship.hover_tile = gp
+		ship.hover_accent = Color(col)
+		ship.queue_redraw()
+		_show_tooltip("%s  [%s | %.0f kg]\n[LMB Ziehen] Umsetzen (Doppelboden / Geheimraum / Hardpoint)" % [str(idef.get("name", "Fracht")), tag, float(idef.get("mass_kg", 20))], mouse_screen, col)
+		return
+
+	# 3. Check Interactive Console / Door / Secret Wall / Cockpit / Bot Dock / Animal Cage!
+	var inter := ship.grid.get_interactable_at(gp)
+	if not inter.is_empty():
+		var col := str(inter.get("accent_color", "#22E3FF"))
+		ship.hover_tile = gp
+		ship.hover_accent = Color(col)
+		ship.queue_redraw()
+		_show_tooltip("%s\n%s" % [str(inter.get("display_name", "Konsole")), str(inter.get("hover_hint", "[LMB] Öffnen"))], mouse_screen, col)
+		return
+
+	# 4. Check External Mag-Clamp Hardpoint
+	var hp := ship.grid.get_hardpoint_at(gp)
+	if not hp.is_empty():
+		ship.hover_tile = gp
+		ship.hover_accent = Color("#F2B134")
+		ship.queue_redraw()
+		_show_tooltip("Mag-Clamp Außen-Hardpoint (%s)\nSchwere Außen-Pods hierher ziehen (Scan-Schatten!)" % str(hp.get("side", "")).to_upper(), mouse_screen, "#F2B134")
+		return
+
+	_clear_hover()
+
+
+func _clear_hover() -> void:
+	if ship.hover_tile != Vector2i(-1, -1):
+		ship.hover_tile = Vector2i(-1, -1)
+		ship.queue_redraw()
+	if _hovered_unit != null and is_instance_valid(_hovered_unit):
+		_hovered_unit.hovered = false
+		_hovered_unit.queue_redraw()
+		_hovered_unit = null
+	if _hover_tooltip_panel != null:
+		_hover_tooltip_panel.visible = false
+
+
+func _show_tooltip(text: String, screen_pos: Vector2, accent_hex: String) -> void:
+	_hover_tooltip_lbl.text = text
+	_hover_tooltip_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091324", accent_hex, 1, 5, 0.94, accent_hex))
+	_hover_tooltip_panel.visible = true
+	var vp := get_viewport_rect().size
+	var pos := screen_pos + Vector2(18, 18)
+	pos.x = minf(pos.x, vp.x - 360.0)
+	pos.y = minf(pos.y, vp.y - 84.0)
+	_hover_tooltip_panel.position = pos
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -161,11 +314,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_pan_offset = Vector2.ZERO
 			return
 		if event.keycode == KEY_ESCAPE:
-			if _controls_modal.visible:
+			if _tactile_overlay.visible:
+				_tactile_overlay.close_panel()
+			elif _controls_modal.visible:
 				_controls_modal.visible = false
+			elif _drawer_panel.visible:
+				_drawer_panel.visible = false
 			else:
 				get_tree().quit(0)
 			return
+
+	if _tactile_overlay.visible:
+		return
 
 	if event.is_action_pressed("toggle_pause"):
 		GameState.game_paused = not GameState.game_paused
@@ -186,7 +346,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			ship.set_autopilot_waypoint(ship.autopilot_target)
 		return
 
-	# RTS / Syndicate Control Groups (Ctrl+1..4 assigns, 1..4 selects!)
 	for g in range(1, 5):
 		if event.is_action_pressed("squad_%d" % g):
 			if Input.is_key_pressed(KEY_CTRL):
@@ -195,7 +354,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_select_group(g)
 			return
 
-	# Mouse Wheel Zoom + Drag-&-Drop + RTS Box Select + RMB Orders
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			target_zoom = clampf(target_zoom * 1.15, 0.22, 2.8)
@@ -231,14 +389,21 @@ func _on_lmb_down() -> void:
 	var local_p := ship.to_local(mouse_world)
 	var gp := ship.grid.local_to_tile(local_p)
 
-	# 1. Check if clicking a cargo crate for Drag-&-Drop!
+	# 1. Clicking a wandering/tampering passenger sends them straight back to their seat!
+	for u in ship.units:
+		if u.kind == CrewUnit.Kind.PASSENGER and u.global_position.distance_to(mouse_world) <= 20.0:
+			if u.passenger_state == CrewUnit.PassengerState.WANDERING or u.passenger_state == CrewUnit.PassengerState.TAMPERING:
+				u.escort_passenger_to_seat(ship.captain_unit.display_name)
+				_push_log("PASSAGIER", "%s wurde direkt zurück auf den Platz geschickt." % u.display_name)
+				return
+
+	# 2. Check Cargo Crate Drag-&-Drop
 	var crate := ship.grid.get_cargo_at(gp)
 	if not crate.is_empty():
 		var item_def := DataRegistry.get_by_id("items", str(crate["item_id"]))
 		var mass_kg := float(item_def.get("mass_kg", 25.0))
 		var max_carry := GameState.get_captain_max_carry_kg()
-		var has_hauler_selected := _has_logistics_bot_selected()
-		if mass_kg > max_carry and not has_hauler_selected:
+		if mass_kg > max_carry and not _has_logistics_bot_selected():
 			_push_log("TRAGLAST", "Zu schwer für Captain (%.0f kg > %.0f kg Max)! Wähle Logistik-Bot oder nutze 4 Arme." % [mass_kg, max_carry])
 			ship.captain_unit.show_bubble("Zu schwer (%.0f kg)!" % mass_kg, 2.5)
 			return
@@ -247,7 +412,21 @@ func _on_lmb_down() -> void:
 		ship.queue_redraw()
 		return
 
-	# 2. Otherwise start RTS Box-Select (or single click unit)
+	# 3. Check Interactive Console / Door / Secret Wall / Cockpit / Bot Dock / Cage -> Open Tactile Panel!
+	var inter := ship.grid.get_interactable_at(gp)
+	if not inter.is_empty():
+		# Only open if not clicking directly on top of a crew unit to select it
+		var clicked_crew := false
+		for u in ship.units:
+			if u.kind != CrewUnit.Kind.PASSENGER and u.global_position.distance_to(mouse_world) <= 14.0:
+				clicked_crew = true
+				break
+		if not clicked_crew:
+			_tactile_overlay.open_tactile_panel(gp, inter)
+			EventBus.tactile_panel_requested.emit(gp, inter)
+			return
+
+	# 4. Otherwise start RTS Box-Select
 	_box_selecting = true
 	_box_start_world = mouse_world
 	_box_end_world = mouse_world
@@ -269,7 +448,7 @@ func _on_lmb_up() -> void:
 		var rect := Rect2(_box_start_world, _box_end_world - _box_start_world).abs()
 		var any_hit := false
 		for u in ship.units:
-			if u.kind == CrewUnit.Kind.PASSENGER:
+			if u.kind == CrewUnit.Kind.PASSENGER or u.kind == CrewUnit.Kind.CRITTER:
 				continue
 			var hit := false
 			if drag_dist < 10.0:
@@ -289,12 +468,10 @@ func _on_lmb_up() -> void:
 func _on_rmb_down() -> void:
 	var mouse_world := get_global_mouse_position()
 	if _is_flight_mode():
-		# Flight Mode: RMB sets Pilot-Bot Autopilot waypoint!
 		ship.set_autopilot_waypoint(mouse_world)
 		_push_log("FLUG", "Pilot-Bot-Kurs gesetzt! Du kannst zuschauen oder reinzoomen und an Bord arbeiten.")
 		return
 
-	# Interior Mode: RMB sends selected RTS/Syndicate squad in formation or repairs clicked damage!
 	var local_p := ship.to_local(mouse_world)
 	var target_gp := ship.grid.local_to_tile(local_p)
 	if not ship.grid.is_in_bounds(target_gp):
@@ -307,7 +484,6 @@ func _on_rmb_down() -> void:
 	if selected_units.is_empty():
 		selected_units.append(ship.captain_unit)
 
-	# Formation offsets so squads don't stack on 1 pixel
 	var offsets := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	for i in range(selected_units.size()):
 		var u := selected_units[i]
@@ -318,7 +494,7 @@ func _on_rmb_down() -> void:
 				dest = cand
 		u.command_move_to(dest, true)
 		if ship.grid.damage_map.has(target_gp) and u.kind == CrewUnit.Kind.BOT:
-			var jid := ship.job_board.post_job("REPAIR_TILE", target_gp, 18.0, {"grid_pos": target_gp})
+			ship.job_board.post_job("REPAIR_TILE", target_gp, 18.0, {"grid_pos": target_gp})
 			var claimed := ship.job_board.claim_best_job_for_bot(u.unit_id, u.current_tile, u.programs, true)
 			if not claimed.is_empty():
 				u.assign_job(claimed)
@@ -335,7 +511,7 @@ func _has_logistics_bot_selected() -> bool:
 func _assign_selected_to_group(g: int) -> void:
 	var count := 0
 	for u in ship.units:
-		if u.selected and u.kind != CrewUnit.Kind.PASSENGER:
+		if u.selected and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
 			u.squad_group = g
 			u.queue_redraw()
 			count += 1
@@ -346,7 +522,7 @@ func _assign_selected_to_group(g: int) -> void:
 func _select_group(g: int) -> void:
 	var found := 0
 	for u in ship.units:
-		u.selected = (u.squad_group == g and u.kind != CrewUnit.Kind.PASSENGER)
+		u.selected = (u.squad_group == g and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER)
 		if u.selected:
 			found += 1
 		u.queue_redraw()
@@ -358,7 +534,7 @@ func _select_group(g: int) -> void:
 func _set_selected_stance(stance: String) -> void:
 	_active_stance = stance
 	for u in ship.units:
-		if u.selected and u.kind != CrewUnit.Kind.PASSENGER:
+		if u.selected and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
 			u.stance = stance
 			u.show_bubble("Haltung: " + stance, 1.8)
 	for st in _stance_btns.keys():
@@ -380,13 +556,26 @@ func _trigger_squad_overdrive() -> void:
 
 
 func _draw_sector_space() -> void:
-	## Deep Midnight-Blue Sector Grid + Glowing Cyan Sensor Bubble + Fog-of-War Contacts!
+	## Deep Midnight-Blue Sector Starfield + Subtle Neo-Noir Nebula + Sensor Bubble + REAL Sector Ship Sprites!
 	var center := ship.global_position
+
+	# 1. Subtle deep-space cosmic nebula halos (NO brown/mud — pure midnight cyan/indigo!)
+	world_backdrop.draw_circle(Vector2(600, -400), 900.0, Color(0.06, 0.22, 0.38, 0.14))
+	world_backdrop.draw_circle(Vector2(-850, 500), 820.0, Color(0.14, 0.10, 0.30, 0.14))
+	world_backdrop.draw_circle(Vector2(1650, 750), 960.0, Color(0.30, 0.08, 0.26, 0.10))
+
+	# 2. Crisp Starfield
+	for st in _stars:
+		var c: Color = st["col"]
+		c.a = float(st["alpha"])
+		world_backdrop.draw_circle(st["pos"], float(st["r"]), c)
+
+	# 3. Clean Tactical Coordinate Grid
 	var grid_step := 256.0
 	var extent := 4200.0
 	var start_x: float = floorf((center.x - extent) / grid_step) * grid_step
 	var start_y: float = floorf((center.y - extent) / grid_step) * grid_step
-	var grid_col := DataRegistry.get_color("space_grid", Color("#132036"))
+	var grid_col := Color(0.09, 0.16, 0.28, 0.55)
 
 	var x: float = start_x
 	while x <= center.x + extent:
@@ -397,52 +586,53 @@ func _draw_sector_space() -> void:
 		world_backdrop.draw_line(Vector2(center.x - extent, y), Vector2(center.x + extent, y), grid_col, 1.0)
 		y += grid_step
 
-	# Sensor-Gated Visibility Bubble (exact radius scales with ship sensor_strength_m!)
+	# 4. Sensor-Gated Visibility Bubble (dashed/crisp cyan ring like Style A!)
 	var sensor_r := float(ship.metrics.get("sensor_strength_m", 1200.0))
 	world_backdrop.draw_circle(center, sensor_r, Color(0.13, 0.89, 1.0, 0.045))
-	world_backdrop.draw_arc(center, sensor_r, 0.0, TAU, 96, Color(0.13, 0.89, 1.0, 0.55), 2.5)
-	world_backdrop.draw_arc(center, sensor_r * 1.8, 0.0, TAU, 96, Color(0.95, 0.69, 0.2, 0.20), 1.5)
+	world_backdrop.draw_arc(center, sensor_r, 0.0, TAU, 96, Color(0.13, 0.89, 1.0, 0.60), 2.5)
+	world_backdrop.draw_arc(center, sensor_r * 1.75, 0.0, TAU, 96, Color(0.95, 0.69, 0.2, 0.22), 1.5)
 
-	var font := ThemeDB.fallback_font
-	var lbl_sz := int(clampf(13.0 / maxf(0.2, current_zoom), 13.0, 28.0))
-	world_backdrop.draw_string(font, center + Vector2(sensor_r * 0.52, -sensor_r * 0.72), "SENSOR-RADIUS: %.0f m (MK-I)" % sensor_r, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#22E3FF"))
+	var font := UiThemeFactory.get_mono_font()
+	var lbl_sz := int(clampf(13.0 / maxf(0.24, current_zoom), 13.0, 28.0))
+	world_backdrop.draw_string(font, center + Vector2(sensor_r * 0.48, -sensor_r * 0.72), "SENSOR-RADIUS: %.0f m (MK-I)" % sensor_r, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#22E3FF"))
 
-	# Autopilot Waypoint Curve (Cyan dashed flight arc!)
+	# 5. Autopilot Waypoint Curve
 	if ship.autopilot_active:
-		world_backdrop.draw_line(center, ship.autopilot_target, Color(0.13, 0.89, 1.0, 0.78), 2.5)
-		world_backdrop.draw_arc(ship.autopilot_target, 18.0, 0, TAU, 24, Color("#22E3FF"), 2.5)
-		world_backdrop.draw_string(font, ship.autopilot_target + Vector2(24, 6), "PILOT-BOT ZIEL", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#22E3FF"))
+		world_backdrop.draw_line(center, ship.autopilot_target, Color(0.13, 0.89, 1.0, 0.82), 2.8)
+		world_backdrop.draw_arc(ship.autopilot_target, 22.0, 0, TAU, 24, Color("#22E3FF"), 2.6)
+		world_backdrop.draw_string(font, ship.autopilot_target + Vector2(28, 6), "PILOT-BOT ZIEL", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#22E3FF"))
 
-	# Sector Contacts: SHARP inside Sensor Radius, NOISY AMBER BLIPS outside in Fog of War!
+	# 6. Sector Contacts: REAL Nano Banana Ship/Station Sprites inside Sensor Bubble, Amber Radar Blips outside!
 	for ct in _sector_contacts:
 		var pos: Vector2 = ct["pos"]
 		var dist := center.distance_to(pos)
 		var col := Color(str(ct["color"]))
 		if dist <= sensor_r:
-			# Sharp Identified Contact!
+			var ang := float(ct.get("angle", 0.0))
+			if str(ct["type"]) == "station":
+				ang = _station_rot
 			if str(ct["type"]) == "patrol":
-				var ang := float(ct.get("angle", 0.0))
 				var cone := PackedVector2Array([
 					pos,
 					pos + Vector2(360, 0).rotated(ang - 0.35),
 					pos + Vector2(360, 0).rotated(ang + 0.35),
 				])
-				world_backdrop.draw_colored_polygon(cone, Color(0.9, 0.22, 0.34, 0.22))
-				var ship_tri := PackedVector2Array([
-					pos + Vector2(28, 0).rotated(ang),
-					pos + Vector2(-18, -14).rotated(ang),
-					pos + Vector2(-18, 14).rotated(ang),
-				])
-				world_backdrop.draw_colored_polygon(ship_tri, col)
+				world_backdrop.draw_colored_polygon(cone, Color(0.9, 0.22, 0.34, 0.20))
+				world_backdrop.draw_polyline(PackedVector2Array([cone[0], cone[1], cone[2], cone[0]]), Color(0.9, 0.22, 0.34, 0.55), 1.5)
+
+			var tex: Texture2D = _sector_tex.get(str(ct.get("tex_key", "")))
+			var sz := float(ct.get("size", 160.0))
+			if tex != null:
+				world_backdrop.draw_set_transform(pos, ang, Vector2.ONE)
+				world_backdrop.draw_texture_rect(tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false)
+				world_backdrop.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				world_backdrop.draw_arc(pos, 26.0, 0, TAU, 24, col, 2.5)
-				world_backdrop.draw_circle(pos, 10.0, col)
-			world_backdrop.draw_string(font, pos + Vector2(34, 6), "%s (%.0fm)" % [str(ct["name"]), dist], HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, col)
+			world_backdrop.draw_string(font, pos + Vector2(sz * 0.45, -sz * 0.25), "%s (%.0fm)" % [str(ct["name"]), dist], HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, col)
 		elif dist <= sensor_r * 2.1:
-			# Outside sharp sensor bubble: noisy amber radar ping!
-			world_backdrop.draw_arc(pos, 24.0, 0, TAU, 20, Color(0.95, 0.69, 0.2, 0.55), 2.0)
-			world_backdrop.draw_circle(pos, 7.0, Color("#F2B134"))
-			world_backdrop.draw_string(font, pos + Vector2(30, 6), "UNBEKANNTER KONTAKT (%.0fm)" % dist, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color(0.95, 0.69, 0.2, 0.85))
+			world_backdrop.draw_arc(pos, 26.0, 0, TAU, 20, Color(0.95, 0.69, 0.2, 0.62), 2.2)
+			world_backdrop.draw_circle(pos, 8.0, Color("#F2B134"))
+			world_backdrop.draw_string(font, pos + Vector2(32, 6), "UNBEKANNTER KONTAKT (%.0fm)" % dist, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color(0.95, 0.69, 0.2, 0.88))
 
 
 func _draw_selection_overlay() -> void:
@@ -459,86 +649,133 @@ func _build_hud() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiThemeFactory.build_global_theme()
 	_hud_layer.add_child(root)
 
-	# --- TOP BAR ---
+	# --- COMPACT SLEEK TOP BAR (Playtest UX Fix #2: Clean & Uncluttered!) ---
 	var top := PanelContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 14
 	top.offset_right = -14
 	top.offset_top = 10
-	top.offset_bottom = 58
-	top.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0F192B", "#22E3FF", 1, 4, 0.92))
+	top.offset_bottom = 56
+	top.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#22E3FF", 1, 5, 0.92))
 	root.add_child(top)
 
 	var thbox := HBoxContainer.new()
-	thbox.add_theme_constant_override("separation", 12)
+	thbox.add_theme_constant_override("separation", 14)
 	top.add_child(thbox)
 
 	var brand := Label.new()
-	brand.text = "FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
-	brand.add_theme_font_size_override("font_size", 15)
-	brand.add_theme_color_override("font_color", Color("#22E3FF"))
+	brand.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
+	UiThemeFactory.style_header_label(brand, 14, "#22E3FF")
 	thbox.add_child(brand)
 
 	_zoom_mode_lbl = Label.new()
-	_zoom_mode_lbl.add_theme_color_override("font_color", Color("#F2B134"))
+	UiThemeFactory.style_mono_label(_zoom_mode_lbl, 12, "#F2B134")
 	thbox.add_child(_zoom_mode_lbl)
 
 	_top_status_lbl = Label.new()
 	_top_status_lbl.text = "STANDBY (IM SEKTOR)"
-	_top_status_lbl.add_theme_color_override("font_color", Color("#3CE89E"))
+	UiThemeFactory.style_mono_label(_top_status_lbl, 12, "#3CE89E")
 	thbox.add_child(_top_status_lbl)
 
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	thbox.add_child(sp)
 
+	_telemetry_pill_lbl = Label.new()
+	UiThemeFactory.style_mono_label(_telemetry_pill_lbl, 12, "#CFE2F5")
+	thbox.add_child(_telemetry_pill_lbl)
+
 	_transponder_btn = Button.new()
 	_transponder_btn.pressed.connect(func(): GameState.set_transponder(not GameState.transponder_active); _update_dynamic_hud())
 	thbox.add_child(_transponder_btn)
 
-	var dmg_btn := Button.new()
-	dmg_btn.text = "Test: Explosion/Schaden"
-	UiThemeFactory.style_button(dmg_btn, false, "#E63956")
-	dmg_btn.pressed.connect(func(): ship.trigger_test_explosion_and_damage())
-	thbox.add_child(dmg_btn)
-
-	var mishap_btn := Button.new()
-	mishap_btn.text = "Test: Bot-Fehlbesetzung"
-	UiThemeFactory.style_button(mishap_btn, false, "#FF3E8A")
-	mishap_btn.pressed.connect(func(): ship.trigger_test_mishap_emergency())
-	thbox.add_child(mishap_btn)
+	_drawer_toggle_btn = Button.new()
+	_drawer_toggle_btn.text = "☰ MENÜ / VERWALTUNG"
+	UiThemeFactory.style_button(_drawer_toggle_btn, false, "#22E3FF")
+	_drawer_toggle_btn.pressed.connect(func():
+		_drawer_panel.visible = not _drawer_panel.visible
+		UiThemeFactory.style_button(_drawer_toggle_btn, _drawer_panel.visible, "#22E3FF")
+	)
+	thbox.add_child(_drawer_toggle_btn)
 
 	var ctrl_btn := Button.new()
-	ctrl_btn.text = "[F1] Steuerung/Gamepad"
-	UiThemeFactory.style_button(ctrl_btn, false, "#22E3FF")
+	ctrl_btn.text = "[F1] STEUERUNG"
+	UiThemeFactory.style_button(ctrl_btn, false, "#8AA1BC")
 	ctrl_btn.pressed.connect(func(): _controls_modal.visible = not _controls_modal.visible)
 	thbox.add_child(ctrl_btn)
 
-	var cg_btn := Button.new()
-	cg_btn.text = "Char-Gen"
-	UiThemeFactory.style_button(cg_btn, false, "#8AA1BC")
-	cg_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/char_gen.tscn"))
-	thbox.add_child(cg_btn)
+	# --- DYNAMIC CUSTOMS INSPECTION BANNER (Visible ONLY when Inspector is active!) ---
+	_insp_banner = PanelContainer.new()
+	_insp_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_insp_banner.offset_left = -280
+	_insp_banner.offset_right = 280
+	_insp_banner.offset_top = 64
+	_insp_banner.offset_bottom = 148
+	_insp_banner.visible = false
+	_insp_banner.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#1A1324", "#F2B134", 2, 6, 0.94, "#F2B134"))
+	root.add_child(_insp_banner)
 
-	# --- LEFT SYNDICATE-STYLE RTS SQUAD & BOT PANEL ---
+	var ivb := VBoxContainer.new()
+	ivb.add_theme_constant_override("separation", 5)
+	_insp_banner.add_child(ivb)
+
+	var ih := HBoxContainer.new()
+	_insp_status_lbl = Label.new()
+	_insp_status_lbl.text = "ZOLL-INSPEKTION AKTIV"
+	UiThemeFactory.style_header_label(_insp_status_lbl, 13, "#F2B134")
+	ih.add_child(_insp_status_lbl)
+	var isp := Control.new()
+	isp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ih.add_child(isp)
+	_insp_vals_lbl = Label.new()
+	UiThemeFactory.style_mono_label(_insp_vals_lbl, 12, "#EAF2FA")
+	ih.add_child(_insp_vals_lbl)
+	ivb.add_child(ih)
+
+	var m_row1 := HBoxContainer.new()
+	var l1 := Label.new()
+	l1.text = "FORTSCHRITT"
+	l1.custom_minimum_size = Vector2(96, 0)
+	UiThemeFactory.style_mono_label(l1, 11, "#22E3FF")
+	m_row1.add_child(l1)
+	_insp_prog_meter = SegmentedMeter.new()
+	_insp_prog_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insp_prog_meter.custom_minimum_size = Vector2(0, 14)
+	m_row1.add_child(_insp_prog_meter)
+	ivb.add_child(m_row1)
+
+	var m_row2 := HBoxContainer.new()
+	var l2 := Label.new()
+	l2.text = "VERDACHT"
+	l2.custom_minimum_size = Vector2(96, 0)
+	UiThemeFactory.style_mono_label(l2, 11, "#E63956")
+	m_row2.add_child(l2)
+	_insp_sus_meter = SegmentedMeter.new()
+	_insp_sus_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insp_sus_meter.custom_minimum_size = Vector2(0, 14)
+	m_row2.add_child(_insp_sus_meter)
+	ivb.add_child(m_row2)
+
+	# --- LEFT SLEEK SQUAD HUD (Matching Locked Style D Card Aesthetics!) ---
 	var left_panel := PanelContainer.new()
 	left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	left_panel.offset_left = 14
-	left_panel.offset_right = 280
-	left_panel.offset_top = 70
-	left_panel.offset_bottom = -96
-	left_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0F192B", "#2A4163", 1, 4, 0.90))
+	left_panel.offset_right = 292
+	left_panel.offset_top = 68
+	left_panel.offset_bottom = -86
+	left_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#234166", 1, 6, 0.86))
 	root.add_child(left_panel)
 
 	var lvbox := VBoxContainer.new()
-	lvbox.add_theme_constant_override("separation", 8)
+	lvbox.add_theme_constant_override("separation", 7)
 	left_panel.add_child(lvbox)
 
 	var sq_title := Label.new()
-	sq_title.text = "[CREW-SQUAD // GRUPPEN 1-4]"
-	sq_title.add_theme_color_override("font_color", Color("#22E3FF"))
+	sq_title.text = "CREW-SQUAD // GRUPPEN 1-4"
+	UiThemeFactory.style_header_label(sq_title, 12, "#22E3FF")
 	lvbox.add_child(sq_title)
 
 	var st_row := HBoxContainer.new()
@@ -554,7 +791,7 @@ func _build_hud() -> void:
 	lvbox.add_child(st_row)
 
 	var od_btn := Button.new()
-	od_btn.text = "STIM-OVERDRIVE (+45% TEMPO / 12s)"
+	od_btn.text = "STIM-OVERDRIVE (+45%)"
 	UiThemeFactory.style_button(od_btn, true, "#F2B134")
 	od_btn.pressed.connect(_trigger_squad_overdrive)
 	lvbox.add_child(od_btn)
@@ -567,40 +804,78 @@ func _build_hud() -> void:
 	_squad_vbox.add_theme_constant_override("separation", 6)
 	sq_scroll.add_child(_squad_vbox)
 
+	# --- COLLAPSIBLE RIGHT DRAWER (Playtest UX Fix #2: Livery, Bot Slots & M2 Scenarios Tucked Away!) ---
+	_drawer_panel = PanelContainer.new()
+	_drawer_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_drawer_panel.offset_left = -326
+	_drawer_panel.offset_right = -14
+	_drawer_panel.offset_top = 64
+	_drawer_panel.offset_bottom = 620
+	_drawer_panel.visible = false # HIDDEN BY DEFAULT so screen stays crystal clear!
+	_drawer_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#22E3FF", 1, 6, 0.95, "#22E3FF"))
+	root.add_child(_drawer_panel)
+
+	var dscroll := ScrollContainer.new()
+	dscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_drawer_panel.add_child(dscroll)
+
+	var dvbox := VBoxContainer.new()
+	dvbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dvbox.add_theme_constant_override("separation", 8)
+	dscroll.add_child(dvbox)
+
+	var dt_lbl := Label.new()
+	dt_lbl.text = "VERWALTUNG & M2-SZENARIEN"
+	UiThemeFactory.style_header_label(dt_lbl, 13, "#22E3FF")
+	dvbox.add_child(dt_lbl)
+
+	# M2 Live Gameplay Triggers
+	var insp_btn := Button.new()
+	insp_btn.text = "▶ ZOLL-INSPEKTION STARTEN (M2)"
+	UiThemeFactory.style_button(insp_btn, true, "#F2B134")
+	insp_btn.pressed.connect(func():
+		ship.start_customs_inspection()
+		_drawer_panel.visible = false
+	)
+	dvbox.add_child(insp_btn)
+
+	var pir_btn := Button.new()
+	pir_btn.text = "▶ UNDERCOVER-PIRAT ENTTARNEN"
+	UiThemeFactory.style_button(pir_btn, false, "#E63956")
+	pir_btn.pressed.connect(func():
+		ship.trigger_undercover_pirate_demo()
+		_drawer_panel.visible = false
+	)
+	dvbox.add_child(pir_btn)
+
+	var dmg_btn := Button.new()
+	dmg_btn.text = "▶ TEST: EXPLOSION / SCHADEN"
+	UiThemeFactory.style_button(dmg_btn, false, "#E63956")
+	dmg_btn.pressed.connect(func(): ship.trigger_test_explosion_and_damage())
+	dvbox.add_child(dmg_btn)
+
+	var mishap_btn := Button.new()
+	mishap_btn.text = "▶ TEST: BOT-FEHLBESETZUNG"
+	UiThemeFactory.style_button(mishap_btn, false, "#FF3E8A")
+	mishap_btn.pressed.connect(func(): ship.trigger_test_mishap_emergency())
+	dvbox.add_child(mishap_btn)
+
+	var cg_btn := Button.new()
+	cg_btn.text = "ZURÜCK ZUM CHARAKTER-GENERATOR"
+	UiThemeFactory.style_button(cg_btn, false, "#8AA1BC")
+	cg_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/char_gen.tscn"))
+	dvbox.add_child(cg_btn)
+
+	# Bot Program-Slot Quick Editor (moved into drawer!)
 	_bot_slot_box = VBoxContainer.new()
-	_bot_slot_box.add_theme_constant_override("separation", 4)
-	lvbox.add_child(_bot_slot_box)
+	_bot_slot_box.add_theme_constant_override("separation", 5)
+	dvbox.add_child(_bot_slot_box)
 
-	# --- RIGHT PANEL: SHIP METRICS & LIVE PAINT LIVERY SWITCHER ---
-	var right_panel := PanelContainer.new()
-	right_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_panel.offset_left = -310
-	right_panel.offset_right = -14
-	right_panel.offset_top = 70
-	right_panel.offset_bottom = 395
-	right_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0F192B", "#2A4163", 1, 4, 0.90))
-	root.add_child(right_panel)
-
-	var rvbox := VBoxContainer.new()
-	rvbox.add_theme_constant_override("separation", 8)
-	right_panel.add_child(rvbox)
-
-	var rt_lbl := Label.new()
-	rt_lbl.text = "[SCHIFF-TELEMETRIE & LACKIERUNG]"
-	rt_lbl.add_theme_color_override("font_color", Color("#22E3FF"))
-	rvbox.add_child(rt_lbl)
-
-	_metrics_lbl = Label.new()
-	_metrics_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_metrics_lbl.add_theme_font_size_override("font_size", 12)
-	_metrics_lbl.add_theme_color_override("font_color", Color("#EAF2FA"))
-	rvbox.add_child(_metrics_lbl)
-
+	# Ship Paint Livery Switcher (moved out of main HUD into collapsible Dock/Menu drawer!)
 	var liv_title := Label.new()
-	liv_title.text = "SCHIFFS-LACKIERUNG (LIVE):"
-	liv_title.add_theme_font_size_override("font_size", 11)
-	liv_title.add_theme_color_override("font_color", Color("#8AA1BC"))
-	rvbox.add_child(liv_title)
+	liv_title.text = "SCHIFFS-LACKIERUNG (RAUMDOCK-VORSCHAU):"
+	UiThemeFactory.style_mono_label(liv_title, 11, "#7EA6C9")
+	dvbox.add_child(liv_title)
 
 	for liv in DataRegistry.get_list("palette_clean", "liveries"):
 		var lid := str(liv["id"])
@@ -610,32 +885,45 @@ func _build_hud() -> void:
 			GameState.set_livery(lid)
 			_refresh_livery_buttons()
 		)
-		rvbox.add_child(lb)
+		dvbox.add_child(lb)
 		_livery_btns[lid] = lb
 	_refresh_livery_buttons()
 
-	# --- BOTTOM COMPACT LOG & SHORTCUTS BAR ---
+	# --- COMPACT BOTTOM STATUS & LOG BAR ---
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 14
 	bottom.offset_right = -14
-	bottom.offset_top = -84
+	bottom.offset_top = -74
 	bottom.offset_bottom = -10
-	bottom.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0F192B", "#2A4163", 1, 4, 0.92))
+	bottom.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#234166", 1, 5, 0.90))
 	root.add_child(bottom)
 
 	var bvbox := VBoxContainer.new()
+	bvbox.add_theme_constant_override("separation", 3)
 	bottom.add_child(bvbox)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "MAUSRAD / LB-RB: Zoom & Dach   |   LMB-Ziehen: RTS Box-Select / Fracht Drag-&-Drop   |   RMB: Squad-Befehl (Nah) / Pilot-Bot-Kurs (Fern)   |   H: Geheimfächer   |   TAB: Dach-Röntgen   |   SPACE: Pause   |   F12: Screenshot"
-	keys_lbl.add_theme_font_size_override("font_size", 11)
-	keys_lbl.add_theme_color_override("font_color", Color("#22E3FF"))
+	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen-Panel / Fracht ziehen / Box-Select   |   RMB: Squad / Pilot-Bot-Kurs   |   H: Geheimfächer   |   TAB: Dach-Röntgen   |   SPACE: Pause"
+	UiThemeFactory.style_mono_label(keys_lbl, 11, "#22E3FF")
 	bvbox.add_child(keys_lbl)
 
 	_log_lbl = Label.new()
-	_log_lbl.add_theme_font_size_override("font_size", 12)
-	_log_lbl.add_theme_color_override("font_color", Color("#EAF2FA"))
+	UiThemeFactory.style_mono_label(_log_lbl, 12, "#EAF2FA")
 	bvbox.add_child(_log_lbl)
+
+	# --- FLOATING MOUSEOVER TOOLTIP (Playtest UX Fix #1!) ---
+	_hover_tooltip_panel = PanelContainer.new()
+	_hover_tooltip_panel.visible = false
+	_hover_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tooltip_lbl = Label.new()
+	_hover_tooltip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.style_mono_label(_hover_tooltip_lbl, 12, "#EAF2FA")
+	_hover_tooltip_panel.add_child(_hover_tooltip_lbl)
+	root.add_child(_hover_tooltip_panel)
+
+	# --- TACTILE CONSOLE & INSPECTION DIALOG OVERLAY (M2!) ---
+	_tactile_overlay = TactilePanelOverlay.new()
+	root.add_child(_tactile_overlay)
 
 	# --- CONTROLS & GAMEPAD SETTINGS MODAL (F1) ---
 	_controls_modal = _build_controls_modal()
@@ -646,11 +934,11 @@ func _build_hud() -> void:
 func _build_controls_modal() -> PanelContainer:
 	var modal := PanelContainer.new()
 	modal.set_anchors_preset(Control.PRESET_CENTER)
-	modal.offset_left = -280
-	modal.offset_right = 280
-	modal.offset_top = -220
-	modal.offset_bottom = 220
-	modal.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1324", "#22E3FF", 2, 6, 0.97))
+	modal.offset_left = -290
+	modal.offset_right = 290
+	modal.offset_top = -230
+	modal.offset_bottom = 230
+	modal.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#22E3FF", 2, 7, 0.97, "#22E3FF"))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -658,8 +946,7 @@ func _build_controls_modal() -> PanelContainer:
 
 	var h := Label.new()
 	h.text = "STEUERUNG & CONTROLLER-EINSTELLUNGEN [F1]"
-	h.add_theme_font_size_override("font_size", 16)
-	h.add_theme_color_override("font_color", Color("#22E3FF"))
+	UiThemeFactory.style_header_label(h, 15, "#22E3FF")
 	vb.add_child(h)
 
 	var fl_btn := Button.new()
@@ -686,18 +973,17 @@ func _build_controls_modal() -> PanelContainer:
 
 	var gp_info := Label.new()
 	gp_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gp_info.add_theme_font_size_override("font_size", 12)
-	gp_info.add_theme_color_override("font_color", Color("#EAF2FA"))
-	gp_info.text = """GAMEPAD / CONTROLLER (BEREITS IM INPUTMAP AKTIV):
+	UiThemeFactory.style_mono_label(gp_info, 12, "#EAF2FA")
+	gp_info.text = """GAMEPAD / CONTROLLER (IM INPUTMAP AKTIV):
 • Linker Stick: Captain bewegen (Nah) / Schub & Strafen (Flug)
 • Rechter Stick / RT: RCS-Strafen & Hauptschub-Boost
-• LB / RB: Nahtlos Raus- & Reinzoomen (Dach automatisch!)
-• D-Pad (Hoch/Rechts/Runter/Links): RTS Squad-Gruppen 1–4
-• Start: Taktik-Pause  |  Select/Back: Dach-Röntgenblick  |  Y: Geheimfächer
+• LB / RB: Nahtlos Raus- & Reinzoomen (Holo-Dach automatisch!)
+• D-Pad: RTS Squad-Gruppen 1–4  |  Start: Taktik-Pause  |  Y: Geheimfächer
 
-MAUS & TASTATUR (CREW-SQUAD):
-• LMB-Ziehen: Box-Select für Crew & Bots  |  Strg+1..4: Gruppe speichern
-• RMB (Innen): Squad-Befehl / Reparieren  |  RMB (Fern): Pilot-Bot-Kurs"""
+MAUS & TASTATUR (M2 INTERAKTION):
+• Mouseover + LMB auf Konsole / Tür / Cockpit / Bot-Dock / Käfig: Taktiles Detail-Panel!
+• LMB auf wandernden Passagier: Zurück zum Platz schicken
+• LMB-Ziehen auf Fracht: Umladen in Doppelboden, Geheimraum oder Mag-Clamp"""
 	vb.add_child(gp_info)
 
 	var close_b := Button.new()
@@ -706,6 +992,31 @@ MAUS & TASTATUR (CREW-SQUAD):
 	close_b.pressed.connect(func(): modal.visible = false)
 	vb.add_child(close_b)
 	return modal
+
+
+func _on_inspection_started(insp_name: String, void_warning: bool) -> void:
+	_insp_banner.visible = true
+	_insp_status_lbl.text = "%s — %s" % [insp_name.to_upper(), "HOHLRAUM-ALARM!" if void_warning else "KONTROLLE LÄUFT"]
+
+
+func _on_inspection_updated(prog: float, sus: float, status_text: String) -> void:
+	if not _insp_banner.visible and prog < 100.0:
+		_insp_banner.visible = true
+	_insp_status_lbl.text = "ZOLL-INSPEKTION // " + status_text.to_upper()
+	_insp_vals_lbl.text = "PROG %3.0f%%  |  VERDACHT %3.0f%%" % [prog, sus]
+	_insp_prog_meter.set_values(roundi(prog / 5.0), 20, Color("#22E3FF"))
+	var scol := Color("#3CE89E") if sus < 35.0 else (Color("#F2B134") if sus < 70.0 else Color("#E63956"))
+	_insp_sus_meter.set_values(roundi(sus / 5.0), 20, scol)
+
+
+func _on_inspection_finished(passed: bool, summary: String) -> void:
+	_insp_status_lbl.text = ("INSPEKTION BESTANDEN!" if passed else "INSPEKTION GESCHEITERT!")
+	_insp_status_lbl.add_theme_color_override("font_color", Color("#3CE89E") if passed else Color("#E63956"))
+	_push_log("ZOLL", summary)
+	get_tree().create_timer(4.5).timeout.connect(func():
+		if is_instance_valid(_insp_banner) and not ship.inspector.is_active():
+			_insp_banner.visible = false
+	)
 
 
 func _refresh_livery_buttons() -> void:
@@ -722,41 +1033,47 @@ func _rebuild_squad_hud() -> void:
 
 	var first_selected_bot: CrewUnit = null
 	for u in ship.units:
-		if u.kind == CrewUnit.Kind.PASSENGER:
+		if u.kind == CrewUnit.Kind.PASSENGER or u.kind == CrewUnit.Kind.CRITTER:
 			continue
 		if u.selected and u.kind == CrewUnit.Kind.BOT and first_selected_bot == null:
 			first_selected_bot = u
 
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style(
-			"#162D47" if u.selected else "#101B2E",
-			"#22E3FF" if u.selected else ("#E63956" if u.is_disabled else "#2A4163"),
-			2 if u.selected else 1, 3, 0.95
+			"#132944" if u.selected else "#0E182B",
+			"#22E3FF" if u.selected else ("#E63956" if u.is_disabled else "#243D5E"),
+			2 if u.selected else 1, 5, 0.94
 		))
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 8)
 		card.add_child(hbox)
 
-		# Small crisp portrait badge or colored bot indicator
-		var thumb := PortraitRenderer.new()
-		thumb.compact_card_mode = true
-		thumb.show_wusel_preview = false
-		thumb.custom_minimum_size = Vector2(38, 38)
-		if not u.visual_profile.is_empty():
+		# Real crisp portrait badge or Nano Banana Wusel bot icon!
+		if u.kind == CrewUnit.Kind.CAPTAIN or str(u.visual_profile.get("body_type_id", "")) == "synth_shell":
+			var thumb := PortraitRenderer.new()
+			thumb.compact_card_mode = true
+			thumb.show_wusel_preview = false
+			thumb.custom_minimum_size = Vector2(44, 44)
 			thumb.set_profile(u.visual_profile)
+			hbox.add_child(thumb)
 		else:
-			thumb.set_profile({
-				"body_type_id": "industrial_bot",
-				"outfit_primary_hex": "#DCE6F0",
-				"outfit_trim_hex": "#" + u.accent_color.to_html(false),
-			})
-		hbox.add_child(thumb)
+			var icon_wrap := PanelContainer.new()
+			icon_wrap.custom_minimum_size = Vector2(44, 44)
+			icon_wrap.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091322", "#244369", 1, 4, 1.0))
+			var tr := TextureRect.new()
+			tr.texture = PortraitRenderer.get_wusel_texture_for_profile(u.visual_profile)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_wrap.add_child(tr)
+			hbox.add_child(icon_wrap)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 3)
 		var name_btn := Button.new()
 		name_btn.text = "[%s] %s" % [str(u.squad_group) if u.squad_group > 0 else "-", u.display_name]
 		name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_btn.clip_text = true
 		UiThemeFactory.style_button(name_btn, u.selected)
 		name_btn.pressed.connect(func():
 			for o in ship.units:
@@ -767,19 +1084,16 @@ func _rebuild_squad_hud() -> void:
 		info.add_child(name_btn)
 
 		var st := Label.new()
-		st.text = "%s | HP %.0f/%.0f" % [u.get_status_label(), u.hp, u.max_hp]
-		st.add_theme_font_size_override("font_size", 10)
-		st.add_theme_color_override("font_color", Color("#E63956") if u.is_disabled else Color("#8AA1BC"))
+		st.text = "%s  |  HP %.0f/%.0f" % [u.get_status_label(), u.hp, u.max_hp]
+		UiThemeFactory.style_mono_label(st, 10, "#E63956" if u.is_disabled else "#8AA1BC")
 		info.add_child(st)
 		hbox.add_child(info)
 		_squad_vbox.add_child(card)
 
-	# Program-Slot Quick Editor for selected Bot!
 	if first_selected_bot != null:
 		var lbl := Label.new()
 		lbl.text = "BOT-SLOTS (%s — Klick zum Wechseln):" % first_selected_bot.display_name
-		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", Color("#F2B134"))
+		UiThemeFactory.style_mono_label(lbl, 11, "#F2B134")
 		_bot_slot_box.add_child(lbl)
 		var slot_row := HBoxContainer.new()
 		slot_row.add_theme_constant_override("separation", 4)
@@ -798,41 +1112,30 @@ func _rebuild_squad_hud() -> void:
 
 
 func _on_metrics_updated(m: Dictionary) -> void:
+	if _telemetry_pill_lbl == null:
+		return
 	var void_pct := float(m.get("hidden_void_ratio", 0.0)) * 100.0
-	var void_note := "OK (<=15%)" if void_pct <= 15.0 else "ALARM (>15%!)"
-	_metrics_lbl.text = (
-		"MASSE: %.0f t  |  TOPSPEED: %.0f m/s\n" +
-		"CoM-DRIFT: %+.1f°  (RCS-AUSGLEICH: %d%%)\n" +
-		"HOHLRAUM-CHECK: %.1f%% [%s]\n" +
-		"SCHMUGGELWARE: %d VERSTECKT / %d OFFEN\n" +
-		"PERSISTENTE SCHÄDEN: %d AKTIV\n" +
-		"SENSOR: %.0f m  |  PROFIL: %.0f m\n" +
-		"CAPTAIN-TRAGLAST: %.0f kg"
-	) % [
+	var stars_str := "★".repeat(GameState.wanted_stars) if GameState.wanted_stars > 0 else "CLEAN"
+	_telemetry_pill_lbl.text = "%.0ft | %.0fm/s | HOHLRAUM %.1f%% | %d Cr | %s" % [
 		float(m.get("total_mass_t", 180.0)),
-		float(m.get("max_speed_ms", 80.0)),
-		float(m.get("effective_drift_deg", 0.0)),
-		int(m.get("rcs_compensation_pct", 40)),
-		void_pct, void_note,
-		int(m.get("hidden_contraband", 0)),
-		int(m.get("exposed_contraband", 0)),
-		int(m.get("active_damage_count", 0)),
-		float(m.get("sensor_strength_m", 1200.0)),
-		float(m.get("sensor_profile_m", 450.0)),
-		GameState.get_captain_max_carry_kg(),
+		float(m.get("max_speed_ms", 120.0)),
+		void_pct,
+		GameState.credits,
+		stars_str,
 	]
 
 
 func _update_dynamic_hud() -> void:
-	var mode := "FLUG-MODUS (DACH ZU)" if _is_flight_mode() else "DECK-MODUS (INNENRAUM)"
-	_zoom_mode_lbl.text = "ZOOM: %.2fx  [%s]" % [current_zoom, mode]
-	_transponder_btn.text = "TRANSPONDER: AN" if GameState.transponder_active else "TRANSPONDER: AUS (SILENT)"
-	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#E63956")
+	var mode_tag := "FLUG-MODUS (HÜLLE ZU)" if _is_flight_mode() else ("HOLO-SWEEP" if ship.roof_alpha > 0.05 else "DECK-MODUS (INNEN)")
+	_zoom_mode_lbl.text = "ZOOM %.2fx  [%s]" % [current_zoom, mode_tag]
+	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
+	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
+	_on_metrics_updated(ship.metrics)
 
 
-func _push_log(cat: String, text: String) -> void:
-	_log_lines.append("[%s] %s" % [cat, text])
+func _push_log(category: String, text: String) -> void:
+	_log_lines.append("[%s] %s" % [category, text])
 	if _log_lines.size() > 2:
 		_log_lines.remove_at(0)
 	if _log_lbl != null:
-		_log_lbl.text = "  •  ".join(_log_lines)
+		_log_lbl.text = "   •   ".join(_log_lines)

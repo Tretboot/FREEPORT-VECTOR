@@ -1,7 +1,7 @@
 # HANDOFF.md – FREEPORT VECTOR (Kontext-Übergabe für künftige Chats & Agenten)
 
 **Letzter Stand:** 2026-12-26  
-**Aktuelle Phase:** **Meilenstein 1 implementiert & lokal verifiziert** (nächster Schritt: **Meilenstein 2 – Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels**)  
+**Aktuelle Phase:** **Meilenstein 2 + Großer Grafik-/Font-/Tileset-/Paperdoll-Sprung abgeschlossen & lokal verifiziert** (nächster Schritt: **Meilenstein 3 – 2D-Sektorflug, CoM-Physik, Scan-Schatten, Zero-Docking-Jettison & Manuelles/Tug-Docking**)  
 **Git-Regel:** **STRIKT LOKAL arbeiten – NIEMALS online pushen!** (Kein Remote konfiguriert; sauberer lokaler Commit-Workflow auf `main`.)
 
 ---
@@ -29,71 +29,54 @@
 
 ---
 
-## 2. Aktueller Code-Stand (Meilenstein 1)
+## 2. Aktueller Code- & Asset-Stand (Meilenstein 2 abgeschlossen!)
 
-### Autoloads (`godot_project/autoload/`)
-- `EventBus.gd` — Zentrale typisierte Signale (Zoom, Dach, Flug, Fracht, Schäden, JobBoard, Mishaps, Squads, Log).
-- `DataRegistry.gd` — Lädt alle 10 JSON-Kataloge aus `res://data/*.json` + fehlertoleranten Override-Layer aus `user://mods/<mod_name>/data/*.json`.
-- `GameState.gd` — Captain-Profil (BG3-Pronomen, Spezies, Morphologie, Skills, Traglast-, Cyberware-Cap- & Zoll-Heat-Formeln), Livery, Transponder, Controls-Config.
-- `QaCapture.gd` — Globales `F12`-Screenshot-Export-System + CLI-Flags (`--qa-scene=`, `--qa-screenshot=`, `--qa-zoom=`, `--qa-livery=`, `--qa-trigger-damage`, `--qa-wait-frames=`, `--qa-quit`).
+### Typografie, Shader & Asset-Pipeline (`godot_project/assets/` + `tools/`)
+- **SIL-OFL Sci-Fi-Fonts (`assets/fonts/`):** `Orbitron-Variable.ttf`, `ChakraPetch-Regular/SemiBold/Bold.ttf`, `Rajdhani-SemiBold/Bold.ttf`, `ShareTechMono-Regular.ttf` + OFL-Lizenzen; Linear-Texture-Filter (`default_texture_filter=1`) für messerscharfe 1080p–4K-UI & Clean Neo-Anime-Art.
+- **Godot-2D-Shader (`assets/shaders/`):**
+  - `roof_holo_sweep.gdshader` — Echtzeit-Livery-Recoloring + schiffsweiter elektrischer Cyan-Holo-Scanline-Dach-Übergang (exakter `style_a`-Look!).
+  - `paperdoll_tint.gdshader` — 3-Ton-Cel-Shading-Umfärbung für modulare Frisuren (erhält scharfe `#0B1220`-Outlines!).
+- **Wiederverwendbare Asset-Pipeline (`tools/process_assets.py`, `tools/build_all_m2_assets.py`, `tools/extract_paperdoll_bases.py`, `tools/generate_interior_tileset.py`):**
+  - Automatische Border-Flood-Fill Chroma-Key-Freistellung (`#00FF00`) inkl. Green-Spill-Entfernung & QA-Kontaktbögen (`qa/asset_sheets/`).
+  - **Echte freigestellte Nano-Banana-Assets integriert:** 12 Top-Down-Wusel-Sprites (`assets/sprites/wusel/`), 4 Sektor-Schiffe/-Stationen (`assets/sprites/sector/`: Korvette, Station Kestrel-Hub, Wrack Drift-04, M.S. Fortuna Rex), 15 modulare Außenhüllen-Panzerplatten (`assets/tilesets/hull/`), 4 modulare färbbare Frisuren + 4 Accessoires (`assets/portraits/layers/`: Visier, Cyber-Auge, Headset, Extra-Arme) + transparente Neo-Anime-Paperdoll-Basen (`assets/portraits/bases/`).
+  - **4×-Supersampled Innenraum-Tileset & Fracht-Props (`assets/tilesets/interior/` & `assets/sprites/props/`):** 20 Deck-/Wand-/Konsolen-/Käfig-Tiles + 7 Fracht-Sprites (1:1 drop-in austauschbar durch optionale Nano-Banana-Sheets nach Quota-Reset!).
 
-### Daten-Kataloge (`godot_project/data/` — 100 % datengetrieben & modbar)
-`palette_clean.json`, `species.json`, `morphology.json`, `skills.json`, `cyberware.json`, `appearance_presets.json`, `items.json`, `bots.json`, `bot_mishaps.json`, `ships.json` (*MV Kestrel-7*).
+### Autoloads & Daten-Kataloge (`godot_project/autoload/` & `data/`)
+- `EventBus.gd` — Typisierte Signale inkl. M2 (`inspection_*`, `tactile_panel_*`, `dampener_jolt_triggered`, `distraction_triggered`, `passenger_event`).
+- `DataRegistry.gd` — Lädt alle **12 JSON-Kataloge** (`palette_clean`, `species`, `morphology`, `skills`, `cyberware`, `appearance_presets`, `items`, `bots`, `bot_mishaps`, `ships`, **`passengers`**, **`interactables`**) + fehlertoleranten `user://mods/`-Override-Layer (19/19 `pytest`-Tests inkl. strengem IP-Hygiene-Guard grün!).
+- `GameState.gd` & `QaCapture.gd` — Erweitert um `--qa-start-inspection`, `--qa-open-panel=`, `--qa-preset=`.
 
 ### Szenen & Kern-Skripte (`godot_project/scenes/` & `scripts/`)
-- `scenes/ui/char_gen.tscn` + `scripts/ui/char_gen.gd` — Interaktiver Charakter-Generator (3-Spalten Frosted-Navy-UI, 4 Presets + Zufall, BG3-entkoppelte Pronomen/Körper/Stimme, Arme 2/3/4 Point-Buy, 6 Skills, Live-Portrait + 1×/3× Wusel-Vorschau).
-- `scripts/ui/PortraitRenderer.gd` & `UiThemeFactory.gd` — Prozeduraler Neo-Anime-Portrait- & 4-Layer-Wusel-Renderer + Frosted-Navy-StyleBox-Factory.
-- `scripts/core/NpcGenerator.gd` — Prozeduraler Generator für charmante, klar unterscheidbare NPCs/Passagiere.
-- `scripts/ship/ShipGridData.gd` — `ShipGrid`, geteiltes `AStarGrid2D`, Cargo/Hardpoints, persistente Schäden, *Cosmoteer*-`T/m`-Formel, `CoM`-Drift, Volumen-Hohlraum-Check (`<= 15 %`).
-- `scripts/ship/JobBoard.gd` — Event-getriebene, distanzgewichtete Pull-Job-Queue (`prio * comp / (1 + 0.18 * d)`) + datengetriebene Fehlbesetzungs-Mishaps (`competence = 0.25`).
-- `scripts/ship/CrewUnit.gd` — Captain, Wusel-Bots (Program-Slots, defekter Zustand auf dem Boden, Sprechblasen, Sleep-When-Idle) & NPC-Passagiere.
-- `scripts/ship/ShipEntity.gd` — Schiffs-lokaler Szenenbaum, Zelda-3/4-Top-Down-Deck, Live-Lackierung, persistente Schäden, Geheimfach-X-Ray, nahtloser Dach-Crossfade mit Cyan-Holo-Sweep, Pilot-Bot-Autopilot & manuelle Handsteuerung.
-- `scenes/world/deck_and_flight.tscn` + `scripts/world/deck_and_flight.gd` — Spielbare M1-Sandbox inkl. Sensor-Blase & Fog-of-War, Fracht-Drag-&-Drop (mit Arm-Traglast-Check!), RTS-/Syndicate-Box-Select & Squad-HUD (`AUTO/GUARD/BREACH/OVERDRIVE`), Bot-Slot-Editor & `[F1]`-Steuerungs-/Controller-Menü.
+- `scenes/ui/char_gen.tscn` + `scripts/ui/char_gen.gd` + `PortraitRenderer.gd` + `SegmentedMeter.gd` + `UiThemeFactory.gd` — **Vollständig überarbeiteter `style_c`-Charakter-Generator:** Modularer Paperdoll-Compositor (freigestellte Neo-Anime-Basen + austauschbare live-gefärbte Frisuren + Visier/Cyber-Auge/Headset/Extra-Arme), schwebender `SWITCH TO: AUTONOMOUS ROBOT`-Toggle, 10-Segment-LED-Skillbalken, echte 1×/3× Wusel-Vorschau.
+- `scripts/ship/ShipGridData.gd` & `ShipEntity.gd` — Echtes Innenraum-Tileset mit durchgehender Außenhüllen-Fase, 2×2-Großpanzerplatten-Autotiling auf dem Dach + Cyan-Holo-Sweep, gesperrte Schotts (`AStarGrid2D`-Update), Raumlicht-AUS-Modus, Mouseover-Highlight.
+- `scripts/ship/CrewUnit.gd` — Echte Nano-Banana-Wusel-Sprites für Crew, Bots, 6 Passagiere (**Zustandsmaschine:** `SEATED`, `WANDERING`, `TAMPERING`, `PANICKING`, `HOSTILE`, `DETAINED`; Protokolldroiden-Eskorte; Undercover-Pirat + Kopfgeld; Crowd-Cover-VIP) & **Rost-Marder**-Critter.
+- `scripts/ship/InspectorUnit.gd` — Vollständige `InspectorAI` (Außen-Volumen-Check `> 15 %`, A*-Laufwege, Sichtkegel `-45 %` bei Licht aus, Fortschritt/Verdacht 0–100 %, Deckfracht-Zeitverdünnung, Köder-Geständnis, 7-Sekunden-Bestechungs-/Notfall-Fenster, Reaktion auf alle 3 Chaos-Ablenkungen & Trägheitsdämpfer-Ruckler 1×/2×/3×).
+- `scripts/ui/TactilePanelOverlay.gd` — Zentrierte Taktile Detail-Panels mit **Taktik-Zeitstopp** (Schott-Keypad mit 0-9-PIN & Subterfuge-Bypass, Raum-/Licht-Terminal, Cockpit-Konsole inkl. Trägheitsdämpfer-Schub-Trick, Bot-Werkbank inkl. Explosionskopf-Zündung, Rost-Marder-Käfig) sowie Köder-, Trinkgeld- & 7-Sekunden-Notfall-Dialoge.
+- `scenes/world/deck_and_flight.tscn` + `scripts/world/deck_and_flight.gd` — Aufgeräumtes HUD (Lackierung, Bot-Slots & M2-Szenarien im aufklappbaren `☰ MENÜ / VERWALTUNG`-Drawer), schwebende Mouseover-Tooltips auf allen interaktiven Objekten, dynamisches Zoll-Inspektions-Banner & Sektor-Sternenfeld mit echten Sektor-Schiff-Sprites.
 
 ---
 
 ## 3. Toolchain & Verifikations-Kommandos (Alle verifiziert!)
 
 ```powershell
-# 1. Komplette M1-QA-Suite (pytest + Godot Class-Import + Headless + 4 Ingame-Screenshots):
-powershell -ExecutionPolicy Bypass -File tools\run_m1_qa.ps1
+# 1. Komplette M2-QA-Suite (19/19 pytest + Godot Import + Headless + 7 Ingame-Screenshots):
+powershell -ExecutionPolicy Bypass -File tools\run_m2_qa.ps1
 
-# 2. Live Windows Computer-Use Test (steuert echtes Godot-Fenster via Win32 SendInput + Capture):
-python tools\qa_window_driver.py --smoke-test
+# 2. Asset-Slicer / Contact-Sheets neu generieren:
+python tools\build_all_m2_assets.py
+python tools\extract_paperdoll_bases.py
 
-# 3. Nur Schema-Tests:
+# 3. Nur Schema- & Asset-Tests:
 python -m pytest -v tests\test_data_schemas.py
-
-# 4. Blender 5.3.1 CLI Check (offizielles Blender Lab MCP v1.0.3 ist ebenfalls in Antigravity aktiv!):
-& "G:\Tools\Blender\blender.exe" --background --factory-startup --python blender_assets\scripts\check_blender_pipeline.py
 ```
 
-* **Godot:** `C:\Godot\godot.cmd` (`4.7.2.stable.official`, Vulkan 1.4.312 / GTX 1080).
-* **Blender Lab MCP (`blender_blender`, 26 Tools) & CLI:** `G:\Tools\Blender\blender.exe` (`5.3.1`, Auto-Start aktiv). **Aktiv nutzen** für 3D-Schiffe, Stationen, Container, Low-Poly-Cinematics und konsistente Top-Down-Hüllen-Renders!
-* **Nano Banana (`image-generator`-Subagent):** **Aktiv nutzen** für echte Spiel-Assets & Texturen (90er-Anime-Portraits im eingelockten Clean-Stil, Planeten-/Nebel-Texturen, Hub-Hintergründe, nahtlose Deck-/Hüllen-Texturen & gelegentliche Visions-Mockups — danach ggf. per Python/Pillow auf unsere saubere Farbpalette & Godot-Grid zuschneiden!).
-
 ---
 
-## 4. Playtest-Feedback zu Meilenstein 1 (User-Test 2026-12-26)
+## 4. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 3)
 
-* **Was richtig gut funktioniert (unbedingt bewahren!):**
-  * Der Kern-Loop **Rauszoomen → Dach schließt → Fliegen** und **Reinzoomen → Dach öffnet → Im Schiff herumlaufen & interagieren** funktioniert bereits super und macht Spaß.
-* **Konkrete UX- & UI-Verbesserungen für Meilenstein 2 (hohe Priorität):**
-  1. **Klares Mouseover-Hover-Feedback auf allen interaktiven Objekten:** Überall dort, wo man per **Linksklick** interagieren kann (Konsolen, Terminals, Tür-Panels, Frachtkisten, Hardpoints, Crew/Bots), muss ein deutliches **Mouseover-Highlight + kurzer Tooltip** (z. B. `[LMB] Konsole öffnen`) erscheinen, sodass direkt beim Klick das zugehörige Konsolen-/Detail-Panel aufgeht.
-  2. **Aufgeräumteres HUD – Lackieren & Verwaltung in Untermenüs auslagern:**
-     * Die **Schiffs-Lackierung** darf **nicht** dauerhaft rechts am Bildschirmrand im Flug-/Alltags-HUD stehen!
-     * Ziel-Design (ab Hub-/Stationen-Ausbau in M5): Lackieren erfolgt im **Raumdock**, an speziellen Stationen oder ggf. selbst, wenn man irgendwo gelandet ist (genaues Konzept später ausarbeiten).
-     * **Sofort für M2:** Alle Nicht-Echtzeit-Verwaltungs- und Dev-/Test-Funktionen (Lackierung, Bot-Slot-Verwaltung, Test-Buttons) in **aufklappbare Untermenüs / Menüleiste** packen, damit im normalen Spiel möglichst viel freie Sicht auf Schiff & Weltraum bleibt.
-
----
-
-## 5. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 2)
-
-Sobald der nächste Chat startet, direkt hier ansetzen (**Meilenstein 2 – Playtest-UX-Polish, Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels**):
-0. **Playtest-UX-Fixes aus Abschnitt 4 direkt zuerst umsetzen:** Mouseover-Highlights + Tooltips auf allen klickbaren Konsolen/Türen/Kisten + rechtes HUD entschlacken (Lackierung & Verwaltungsfunktionen in kompaktes Untermenü verschieben).
-1. `data/passengers.json` & `data/interactables.json` anlegen (`DataRegistry` erweitern + `pytest`-Tests ergänzen, IP-Hygiene-Guard beibehalten!).
-2. **Taktile Konsolen- & Tür-Detail-Panels (mit Taktik-Zeitstopp, direkt über Mouseover + Linksklick erreichbar!):** Tür-Keypad, Raum-/Licht-Terminal (`LICHT AUS`, `SCHOTT SPERREN`, `FEHLALARM`), Cockpit-Konsole inkl. **„Kaputte Trägheitsdämpfer“-Schub-Trick** (`dampener_abuse_count` 1×/2×/3× Eskalation!).
-3. **`InspectorAI`** implementieren: Außen-Volumen-Check (`void_ratio > 15 %` -> Verdacht-Spike), physische Laufwege mit Sichtkegel, `Inspektions-Fortschritt (0–100 %)` & `Verdacht (0–100 %)`, Deckfracht-Zeitverdünnung, Köder-Fach („Reumütiges Geständnis“-Dialog) und 7-Sekunden-Bestechungs-/Notfall-Fenster.
-4. **Passagier-Chaos:** Zustandsmaschine (`SEATED`, `WANDERING`, `TAMPERING`, `PANICKING`, `HOSTILE`), Knöpfe drücken (Transponder umschalten, Käfig öffnen, Schott öffnen), **Protokolldroide** eskortiert zurück, **Undercover-Pirat** schleicht zum Cockpit (Security-Bots rücken aus + Festsetzen gegen Kopfgeld) & Crowd-Cover für gesuchte VIPs.
-5. **3 Aktive Chaos-Ablenkungen:** Explosionskopf-Bot (verbraucht `spare_bot_head`), Kleinstfeuer/Kurzschluss (nutzt direkt unser persistentes Damage-System!) und *Rost-Marder* im Käfig (inkl. Trinkgeld-Dialog `-25 % Verdacht / +20 % Fortschritt`).
-6. **Echte Assets & Texturen parallel mitdenken:** Ab M2+ aktiv **Nano Banana** (cleane Portraits, Deck-/Hüllen-Texturen, Planeten) & **Blender Lab MCP** (3D-Props, Schiffe, konsistente Top-Down-Hüllen-Renders) nutzen; optional `/swarm` für klar getrennte parallele Module einsetzen.
+**Meilenstein 2 + großer Visual-Upgrade-Pass sind abgeschlossen.** Im nächsten Chat direkt mit **Meilenstein 3 – 2D-Sektorflug, CoM-Physik, Außen-Container-Scan-Schatten & Manuelles/Tug-Docking** starten:
+1. `data/locations.json` & `data/factions.json` anlegen (alle 4 Orte im Sektor *Kestrel-Rand*: *Vespera-IV*, *Kestrel-Hub*, *Die Drift*, *M.S. Fortuna Rex* + Fraktionen & Patrouillen-Routen).
+2. **Echte 2D-Sektor-Interaktion:** Beim Annähern an Stationen/Wracks Andock-Prompt öffnen → **Manuelles *Ports-of-Call*-Docking** (Schub, Winkel & Relativgeschwindigkeit angleichen) ODER bezahlter **Tug-Schlepper**!
+3. **Außen-Container-Scan-Schatten & Zero-Docking-Jettison:** Patrouillen-Scanner prüft Sichtlinie durch angebrachte Außen-Pods; im Flug abgeworfene Container driften physisch mit eigenem Impuls weiter (Dead Drops / Kurier-Übergabe / Verfolger-Köder).
+4. **Patrouillen-Abfang:** Wenn Transponder AUS im Patrouillen-Sichtkegel → fließender Übergang zu Abfang / Inspektion (Vorbereitung auf WC2-Comms in M4).
+5. *(Optional, sobald Nano-Banana-Quota wieder frei ist)*: Zusätzliche Paperdoll-Körperbasen (Typ A/B/Veylan) oder noch detailliertere Innenraum-Tiles direkt über `tools/process_assets.py` drop-in ergänzen.

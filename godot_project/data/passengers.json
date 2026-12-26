@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "crowd_cover_base_inspection_s": 48.0,
+  "id_check_duration_s": 4.5,
+  "archetypes": [
+    {
+      "id": "calm_commuter",
+      "name": "Ruhiger Reisender",
+      "trait": "calm",
+      "unbuckle_chance": 0.02,
+      "tamper_chance": 0.0,
+      "ticket_credits": 140,
+      "wanted": false,
+      "target_priority": ["PASSENGER_SEAT"],
+      "bubbles": [
+        "Wann docken wir an?",
+        "Nette Kabine hier.",
+        "Ich bleibe schön sitzen."
+      ]
+    },
+    {
+      "id": "curious_tourist",
+      "name": "Neugieriger Tourist",
+      "trait": "curious",
+      "unbuckle_chance": 0.24,
+      "tamper_chance": 0.55,
+      "ticket_credits": 180,
+      "wanted": false,
+      "target_priority": ["CONSOLE", "ANIMAL_CAGE", "DOOR", "COCKPIT_HELM"],
+      "bubbles": [
+        "Oooh, was macht dieser rote Knopf?",
+        "Darf ich mal kurz ins Cockpit schauen?",
+        "Süßes Tierchen da im Käfig!"
+      ]
+    },
+    {
+      "id": "drunk_gambler",
+      "name": "Angetrunkener Casino-Gast",
+      "trait": "drunk",
+      "unbuckle_chance": 0.34,
+      "tamper_chance": 0.65,
+      "ticket_credits": 240,
+      "wanted": false,
+      "target_priority": ["ANIMAL_CAGE", "CONSOLE", "DOOR", "AIRLOCK"],
+      "bubbles": [
+        "Wo ist hier die Bar?! *hicks*",
+        "Hey Blechbüchse, noch 'nen Drink!",
+        "Mal sehen ob das Schott aufgeht..."
+      ]
+    },
+    {
+      "id": "vip_wanted_courier",
+      "name": "Gesuchte Kurierin (VIP)",
+      "trait": "vip_wanted",
+      "unbuckle_chance": 0.04,
+      "tamper_chance": 0.0,
+      "ticket_credits": 1600,
+      "wanted": true,
+      "target_priority": ["PASSENGER_SEAT"],
+      "bubbles": [
+        "Halt den Zoll bloß von meinem Ausweis fern...",
+        "Je mehr Leute hier sitzen, desto sicherer bin ich.",
+        "Keine Aufmerksamkeit erregen."
+      ]
+    },
+    {
+      "id": "undercover_pirate",
+      "name": "Undercover-Pirat",
+      "trait": "undercover_pirate",
+      "unbuckle_chance": 0.32,
+      "tamper_chance": 0.85,
+      "ticket_credits": 90,
+      "bounty_credits": 1200,
+      "wanted": true,
+      "target_priority": ["COCKPIT_HELM", "AIRLOCK"],
+      "bubbles": [
+        "Schöne Brücke... gehört gleich mir!",
+        "Hände hoch! Das Schiff wird übernommen!",
+        "Verdammt, Wach-Bots!"
+      ]
+    }
+  ],
+  "tamper_events": [
+    {
+      "id": "flip_transponder",
+      "target_tile": "CONSOLE",
+      "log_text": "Neugieriger Passagier hat den Transponder umgeschaltet!"
+    },
+    {
+      "id": "open_marder_cage",
+      "target_tile": "ANIMAL_CAGE",
+      "log_text": "Passagier hat den Käfig des Rost-Marders geöffnet!"
+    },
+    {
+      "id": "unlock_bulkhead",
+      "target_tile": "DOOR",
+      "log_text": "Passagier hat ein gesperrtes Schott entriegelt!"
+    }
+  ]
+}
