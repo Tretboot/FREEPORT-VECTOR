@@ -1,0 +1,143 @@
+"""Automated schema & cross-reference validation for FREEPORT VECTOR JSON catalogs."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import pytest
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "godot_project" / "data"
+
+EXPECTED_CATALOGS = [
+    "palette_clean",
+    "species",
+    "morphology",
+    "skills",
+    "cyberware",
+    "appearance_presets",
+    "items",
+    "bots",
+    "bot_mishaps",
+    "ships",
+]
+
+
+def load_catalog(name: str) -> dict:
+    p = DATA_DIR / f"{name}.json"
+    assert p.exists(), f"Missing catalog: {p}"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    assert "schema_version" in data
+    return data
+
+
+@pytest.mark.parametrize("name", EXPECTED_CATALOGS)
+def test_catalog_valid_json(name: str) -> None:
+    data = load_catalog(name)
+    assert data["schema_version"] >= 1
+
+
+def test_species_and_morphology_balance() -> None:
+    species = {s["id"]: s for s in load_catalog("species")["items"]}
+    morphs = {m["id"]: m for m in load_catalog("morphology")["items"]}
+
+    assert "human" in species
+    assert "keth_hauler" in species
+    assert "autonomous_robot" in species
+    assert species["autonomous_robot"]["starting_skill_bonuses"]["charisma"] < 0
+    assert species["autonomous_robot"]["cyberware_cap_bonus"] >= 20
+
+    assert morphs["arms_4"]["carry_multiplier"] == 2.0
+    assert morphs["arms_4"]["base_skill_cost"] > morphs["arms_3"]["base_skill_cost"] > 0
+    assert morphs["arms_4"]["customs_heat_add"] > 0
+
+
+def test_ships_cross_references_and_layout() -> None:
+    items = {i["id"]: i for i in load_catalog("items")["items"]}
+    liveries = {l["id"]: l for l in load_catalog("palette_clean")["liveries"]}
+    ships = load_catalog("ships")["items"]
+    assert len(ships) >= 1
+
+    for ship in ships:
+        assert ship["default_livery"] in liveries
+        w, h = ship["grid_width"], ship["grid_height"]
+        layout = ship["layout"]
+        assert len(layout) == h, f"Ship {ship['id']} height mismatch"
+        for row in layout:
+            assert len(row) == w, f"Ship {ship['id']} row width mismatch"
+            for ch in row:
+                assert ch in ship["legend"], f"Unknown legend char {ch!r} in {ship['id']}"
+
+        for cargo in ship["initial_cargo"]:
+            assert cargo["item_id"] in items, f"Unknown initial_cargo item {cargo['item_id']}"
+        for hp in ship["external_hardpoints"]:
+            init_id = hp.get("initial_item", "")
+            if init_id:
+                assert init_id in items, f"Unknown hardpoint item {init_id}"
+
+
+def test_bots_and_mishaps_cross_references() -> None:
+    bots_cat = load_catalog("bots")
+    chassis_ids = {c["id"] for c in bots_cat["chassis_tiers"]}
+    prog_ids = {p["id"] for p in bots_cat["programs"]}
+
+    assert "PROTOCOL" in prog_ids
+    assert len(bots_cat["starter_bots"]) >= 4
+
+    for bot in bots_cat["starter_bots"]:
+        assert bot["chassis"] in chassis_ids
+        for p in bot["programs"]:
+            assert p in prog_ids
+
+    mishaps = load_catalog("bot_mishaps")["items"]
+    specific = [m for m in mishaps if m["bot_program"] != "*"]
+    assert len(specific) >= 3
+    for m in specific:
+        assert m["bot_program"] in prog_ids
+        assert m["bubble"].strip() != ""
+
+
+def test_cyberware_slots_valid() -> None:
+    cw = load_catalog("cyberware")
+    slots = set(cw["slots"])
+    for item in cw["items"]:
+        assert item["slot"] in slots
+        assert item["capacity_cost"] > 0
+
+
+def test_no_external_ip_names_in_game_data_or_ui() -> None:
+    """Guardrail: never leak external franchise/reference names into game data or UI strings."""
+    forbidden = [
+        "futuron",
+        "wing commander",
+        "wc4",
+        "m:tron",
+        "space police",
+        "syndicate",
+        "gits",
+        "ghost in the shell",
+        "shadowrun",
+        "starsector",
+        "heatsig",
+        "ostranauts",
+        "bg3",
+        "baldur",
+        "cyberpunk 2077",
+        "blade runner",
+        "millennium falcon",
+        "lego",
+    ]
+    godot_dir = DATA_DIR.parent
+    checked_files = list(DATA_DIR.glob("*.json")) + list((godot_dir / "scripts").rglob("*.gd"))
+    violations = []
+    for path in checked_files:
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue  # comments may note engineering references; UI strings & JSON must stay 100% clean
+            low = stripped.lower()
+            for term in forbidden:
+                if term in low:
+                    violations.append(f"{path.relative_to(godot_dir)}:{line_no} contains '{term}'")
+    assert not violations, "External reference names found in game data/UI:\n" + "\n".join(violations)
+

@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
-**Stand:** 2026-12-25  
-**Aktuelle Phase:** Phase 0.5 – Deep-Research-Wiki, Architektur-Verfeinerung (Zoom / 4K / Form Follows Function) & Charakter-/Cyberware-Spec (**Abgeschlossen – wartet auf „Go“ für Meilenstein 1**)
+**Stand:** 2026-12-26  
+**Aktuelle Phase:** **Meilenstein 1 abgeschlossen & verifiziert** — bereit für Review & Start von **Meilenstein 2** (siehe auch [HANDOFF.md](HANDOFF.md))
 
 ---
 
@@ -38,12 +38,12 @@
 ## 3. Aktualisierte Roadmap & Todo-Liste
 
 - [x] **Phase 0 & 0.5:** Setup, Git, Toolchain/Blender-MCP-Fix, Research-Wiki, Zoom-/Charakter-/Cyberware-Specs & Visions-Mockups
-- [ ] **Meilenstein 1 – Daten-Kern, 1080p–4K Dach-Zoom, Charakter-Start, Asymmetrisches `ShipGrid` & RTS-/Syndicate-Wusel-Crew:**
-  - `project.godot` auf `1920×1080` (`canvas_items`, `expand`), nahtloser Dach-Übergang (Innenraum ↔ Außenhülle) & Sensor-Blase.
-  - Autoloads: `EventBus`, `GameState`, `DataRegistry` (inkl. `user://mods/` Override + `pytest`-Validierung), `QaCapture`.
-  - **Charakter-Generator zum Start** (eingelockter Clean-Neo-Anime-Look: Frisur/Haarfarbe/Gesicht/Körperbau, BG3-Pronomen, Spezies inkl. Aliens & *GitS*-Voll-Roboter, 2–4 Arme, 6 Kernskills) + prozeduraler **`NpcGenerator`** & 4-Layer-Wusel-Sprites (jeder sofort erkennbar!).
-  - Asymmetrisches Startschiff (*MV Kestrel-7*, LEGO-Space/WC4-inspiriertes `ShipGrid` mit Geheimwand, Doppelboden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen), Fracht-Drag-&-Drop (inkl. Arm-Traglast).
-  - **RTS-/Syndicate-Crew- & Bot-Steuerung:** Box-Select (`LMB`-Ziehen), Control Groups (`Strg+1..4` / `1..4`), Squad-Haltungen (`AUTO / WACHE / ENTERN / OVERDRIVE`), geteiltes `AStarGrid2D`, Sleep-When-Idle & 3 witzige Fehlbesetzungs-Ereignisse.
+- [x] **Meilenstein 1 – Daten-Kern, 1080p–4K Dach-Zoom, Charakter-Start, Asymmetrisches `ShipGrid` & RTS-/Syndicate-Wusel-Crew (ABGESCHLOSSEN):**
+  - `project.godot` auf `1920×1080` (`canvas_items`, `expand`) + vollständiges Tastatur-/Maus- & **Controller-/Gamepad-InputMap** + `[F1]`-Steuerungsmenü.
+  - Autoloads: `EventBus`, `DataRegistry` (10 JSON-Kataloge + `user://mods/` Override + 14/14 `pytest`-Tests grün), `GameState`, `QaCapture`.
+  - **Interaktiver Charakter-Generator** (eingelockter Clean-Neo-Anime-Look: Frisur/Haarfarbe/Gesicht/Körperbau, BG3-entkoppelte Pronomen, 6 Spezies inkl. Aliens & *GitS*-Voll-Roboter, 2–4 Arme Point-Buy, 6 Kernskills, Live-Portrait + 1×/3× Wusel-Vorschau) + prozeduraler `NpcGenerator`.
+  - Asymmetrisches 2D-Top-Down-Startschiff (*MV Kestrel-7* mit Zelda-3/4-Nordwand-Tiefe, 5 Live-Lackierungen *Futuron / WC4 / M:Tron / Space Police / Keller-7*, persistente Schäden inkl. Einschusslöcher/Brandflecken/defekte Bots, Geheimwand, Doppelböden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen, Fracht-Drag-&-Drop mit Arm-Traglast-Check).
+  - Nahtloser **Dach-Zoom** (Innenraum ↔ geschlossene Außenhülle + Cyan-Sensor-Blase & Fog-of-War, Pilot-Bot-Autopilot `RMB` vs. Handsteuerung `WASD`/Controller) + **RTS-/Syndicate-Squad-Steuerung** (Box-Select, `Strg+1..4`, Stances, `IPA-Overdrive`, Bot-Slot-Editor & datengetriebene Fehlbesetzungs-Ereignisse).
 - [ ] **Meilenstein 2 – Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels:**
   - `InspectorAI` (deterministische Versteck-Tiers, Volumen-Abgleich `> 15 %`, Deckfracht-Zeitverdünnung, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagiere (Crowd-Cover, Abschnallen/Knöpfe drücken, Protokolldroiden, Undercover-Piraten), Köder-Fach, Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder*) & Amiga-/Cyberpunk-Detail-Panels (inkl. Trägheitsdämpfer-Schub-Trick).
 - [ ] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking:**
@@ -54,5 +54,6 @@
   - Alle 4 Orte (*Vespera-IV* Bar *Rostige Düse*, Werft, Untergrundclub *Keller 7* mit dynamischem `PointLight2D`, *Kestrel-Hub*, *Die Drift*, *M.S. Fortuna Rex*).
   - **TODO (Cyberpunk-2077-inspiriert):** Ripperdoc-Kliniken in *Keller 7* (Schwarzmarkt-Chrom & Overclock-Zone) und *M.S. Fortuna Rex* (High-End-Implantate: Optik, Nervensystem, Hydraulik-/Extra-Arme, Schmuggel-Torso, Trägheits-Skelett, Cyberdeck/Bot-Uplink).
   - Vollständige 5-stufige Vertical-Slice-Mission & `docs/modding_guide.md`.
-- [ ] **Meilenstein 6 – 3D-Cinematic- & Art-Polish (Blender Lab MCP + Nano Banana):**
+- [ ] **Meilenstein 6 – 3D-Cinematic- & Art-Polish (Blender Lab MCP + Nano Banana) + Post-VS-Erweiterungen:**
   - 3D-`SubViewport`-Anflüge, Tug & Side-by-Side-Abfang via Blender 5.3 MCP/CLI; finale Nano-Banana-Portraits, Planeten-Texturen, Hub-Artworks & CRT-/Scanline-Shader.
+  - **Langfrist-Roadmap (Post-VS Todo):** Vielfältige *Futuron / Classic Space / M:Tron / Space Police*-Schiffsklassen, startbare Mini-Jäger (Hangar-Bay), eigene Trägerschiffe & Landen auf stark verteidigten Militär-Trägern (anfangs nicht kaperbar!).

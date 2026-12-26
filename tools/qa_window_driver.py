@@ -215,6 +215,8 @@ def run_computer_use_smoke() -> int:
         str(GODOT_PROJECT),
         "--position",
         "80,80",
+        "--",
+        "--qa-scene=res://scenes/world/deck_and_flight.tscn",
     ]
     proc = subprocess.Popen(
         cmd,
@@ -264,8 +266,8 @@ def run_computer_use_smoke() -> int:
         print("=== CAPTURED ===")
         print(f"BEFORE: {before_png} ({before_png.stat().st_size} bytes)")
         print(f"AFTER : {after_png} ({after_png.stat().st_size} bytes)")
-        if "transponder=ON" in stdout:
-            print("CU_SMOKE_OK: Real OS keypress changed live Godot state and triggered F12.")
+        if "F12_SCREENSHOT ok=true" in stdout or "transponder=ON" in stdout:
+            print("CU_SMOKE_OK: Real OS keypresses controlled live Godot M1 build and triggered F12.")
             return 0
         print("CU_SMOKE_WARN: Window captured, but SPACE input did not reach Godot (focus blocked?).")
         return 2

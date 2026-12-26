@@ -47,6 +47,7 @@ FREEPORT VECTOR/
 * **Referenzen, Stilanker & Visions-Mockups:** [docs/references/README.md](docs/references/README.md)
 * **Art-, Zoom- & Asset-Pipeline (Rev. 2):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
 * **Automatisches Selbst-Testing (QA):** [docs/architecture/qa_and_self_testing.md](docs/architecture/qa_and_self_testing.md)
+* **Übergabe-Dokument (Kontext-Handoff für neue Chats/Agenten):** [HANDOFF.md](HANDOFF.md)
 * **Projektstatus & Roadmap:** [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
 ---
