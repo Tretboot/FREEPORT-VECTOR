@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "base_capacity": 20,
+  "engineering_per_point": 3,
+  "max_overclock": 20,
+  "overclock_hp_penalty_per_pt": 0.01,
+  "overclock_em_heat_per_pt": 0.012,
+  "slots": ["optics", "nervous_system", "arms", "torso", "skeleton", "os_deck"],
+  "items": [
+    {
+      "id": "kestrel_optics_mk1",
+      "name": "Kestrel-Optik Mk.I",
+      "slot": "optics",
+      "capacity_cost": 8,
+      "price_credits": 1400,
+      "summary": "Markiert Zöllner-Sichtkegel & Geheimwand-Hohlräume im Deck-HUD."
+    },
+    {
+      "id": "synapse_buffer_mk1",
+      "name": "Synapsen-Puffer",
+      "slot": "nervous_system",
+      "capacity_cost": 10,
+      "price_credits": 2200,
+      "summary": "+3 Sek. im Bestechungs-/Notfall-Fenster & Zeitlupe bei Enter-Alarm."
+    },
+    {
+      "id": "hydraulic_grip_arms",
+      "name": "Hydraulik-Greifer",
+      "slot": "arms",
+      "capacity_cost": 12,
+      "price_credits": 2600,
+      "summary": "+40% Traglast & schnelleres manuelles Schweißen."
+    },
+    {
+      "id": "lead_smuggle_cavity",
+      "name": "Blei-Unterhaut-Tresor",
+      "slot": "torso",
+      "capacity_cost": 9,
+      "price_credits": 3100,
+      "summary": "Versteckt 1 kleines Hochwert-Item (Datenkerne/Codes) direkt am Körper."
+    },
+    {
+      "id": "inertial_spine",
+      "name": "Trägheits-Stabilisator",
+      "slot": "skeleton",
+      "capacity_cost": 10,
+      "price_credits": 2400,
+      "summary": "Captain stolpert beim eigenen Trägheitsdämpfer-Schub-Trick nicht."
+    },
+    {
+      "id": "keller_cyberdeck_mk1",
+      "name": "Keller-Cyberdeck Mk.I",
+      "slot": "os_deck",
+      "capacity_cost": 14,
+      "price_credits": 3800,
+      "summary": "Remote-Zugriff auf Schotts, Licht & Transponder; später Bot-Override."
+    }
+  ]
+}

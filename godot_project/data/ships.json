@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "tile_size_px": 32,
+  "items": [
+    {
+      "id": "mv_kestrel_7",
+      "name": "MV Kestrel-7",
+      "ship_class": "Asymmetrischer Kurier-Frachter (Kestrel-Klasse)",
+      "default_livery": "kestrel_polar",
+      "base_mass_t": 180.0,
+      "base_thrust_kn": 5600.0,
+      "sensor_strength_m": 1200.0,
+      "base_sensor_profile_m": 450.0,
+      "nav_ai_tier": 1,
+      "grid_width": 22,
+      "grid_height": 14,
+      "legend": {
+        ".": "VOID",
+        "#": "WALL",
+        "F": "FLOOR",
+        "E": "ENGINE_FLOOR",
+        "R": "REACTOR",
+        "T": "THRUSTER",
+        "D": "DOOR",
+        "S": "SECRET_WALL",
+        "H": "HIDDEN_HATCH",
+        "K": "SECRET_FLOOR",
+        "C": "COCKPIT_HELM",
+        "P": "PASSENGER_SEAT",
+        "A": "AIRLOCK",
+        "B": "BOT_DOCK",
+        "N": "CONSOLE"
+      },
+      "layout": [
+        "......................",
+        ".######...............",
+        ".#TEER#...............",
+        ".#EERB#....#######....",
+        ".##D###....#PPFPP#....",
+        "..#FFN######FFFFF#....",
+        "..#FFFFFFFFDFFFFF###..",
+        "..#FFHFFFFFDFFFFFFC##.",
+        "..#TFFFFFFF#FFFFFNCN#.",
+        "..###S###H##FFFFF###..",
+        "...#KKK#..#A#####.....",
+        "...#KKK#..###.........",
+        "...#####..............",
+        "......................"
+      ],
+      "external_hardpoints": [
+        {"id": "hp_port_1", "grid_pos": [8, 4], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "hp_port_2", "grid_pos": [10, 4], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "hp_stbd_1", "grid_pos": [5, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "hp_stbd_2", "grid_pos": [8, 11], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_cargo": [
+        {"item_id": "legal_med_supplies", "grid_pos": [4, 6]},
+        {"item_id": "legal_reactor_coils", "grid_pos": [4, 7]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [5, 8]},
+        {"item_id": "contra_data_cores", "grid_pos": [5, 7]},
+        {"item_id": "contra_ai_shards", "grid_pos": [5, 11]},
+        {"item_id": "spare_bot_head", "grid_pos": [8, 6]}
+      ],
+      "initial_damage": [
+        {"grid_pos": [5, 5], "damage_type": "console_spark", "severity": 0.65, "label": "Funkende Fracht-Konsole"},
+        {"grid_pos": [8, 8], "damage_type": "scorch_mark", "severity": 0.45, "label": "Brandfleck (Alter Kurzschluss)"}
+      ],
+      "captain_spawn": [14, 7]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "chassis_tiers": [
+    {"id": "scrap", "name": "Schrott-Chassis", "program_slots": 1, "speed": 95.0, "max_hp": 60, "carry_kg": 55},
+    {"id": "industrial", "name": "Industrie-Chassis", "program_slots": 2, "speed": 118.0, "max_hp": 95, "carry_kg": 130},
+    {"id": "military_lux", "name": "Militär/Luxus-Chassis", "program_slots": 3, "speed": 135.0, "max_hp": 140, "carry_kg": 110}
+  ],
+  "programs": [
+    {"id": "LOGISTICS", "name": "Logistik", "color": "#F2B134", "badge": "LOG", "handles_jobs": ["HAUL_CRATE"]},
+    {"id": "REPAIR", "name": "Reparatur", "color": "#22E3FF", "badge": "REP", "handles_jobs": ["REPAIR_TILE", "REPAIR_BOT"]},
+    {"id": "PILOT", "name": "Pilot", "color": "#5DA9E9", "badge": "PIL", "handles_jobs": ["PILOT_HELM"]},
+    {"id": "SECURITY", "name": "Sicherheit", "color": "#E63956", "badge": "SEC", "handles_jobs": ["GUARD_ZONE", "SUBDUE_HOSTILE"]},
+    {"id": "MEDIC", "name": "Medizin", "color": "#3CE89E", "badge": "MED", "handles_jobs": ["HEAL_CREW"]},
+    {"id": "SERVICE", "name": "Service", "color": "#A78BFA", "badge": "SRV", "handles_jobs": ["SERVE_PASSENGER"]},
+    {"id": "PROTOCOL", "name": "Protokoll", "color": "#FF3E8A", "badge": "PRO", "handles_jobs": ["ESCORT_PASSENGER", "GUARD_DOOR"]},
+    {"id": "SABOTAGE", "name": "Sabotage", "color": "#FF6B35", "badge": "SAB", "handles_jobs": ["DISTRACT_CUSTOMS"]}
+  ],
+  "starter_bots": [
+    {
+      "id": "bot_pilot_01",
+      "name": "NAV-7 (Pilot-Bot)",
+      "chassis": "industrial",
+      "programs": ["PILOT", "PROTOCOL"],
+      "accent_color": "#22E3FF",
+      "home_tile": [18, 9],
+      "squad_group": 1
+    },
+    {
+      "id": "bot_haul_01",
+      "name": "KIST-3 (Logistik)",
+      "chassis": "industrial",
+      "programs": ["LOGISTICS"],
+      "accent_color": "#F2B134",
+      "home_tile": [6, 7],
+      "squad_group": 2
+    },
+    {
+      "id": "bot_weld_01",
+      "name": "ARC-4 (Schweiß-Bot)",
+      "chassis": "industrial",
+      "programs": ["REPAIR"],
+      "accent_color": "#3CE89E",
+      "home_tile": [4, 3],
+      "squad_group": 2
+    },
+    {
+      "id": "bot_unit09",
+      "name": "UNIT-09 (Synthetik-Unit)",
+      "chassis": "military_lux",
+      "programs": ["SECURITY", "PROTOCOL"],
+      "accent_color": "#E6F0FA",
+      "visual_style": "synth_shell",
+      "hair_color": "#E6F0FA",
+      "home_tile": [12, 7],
+      "squad_group": 1
+    },
+    {
+      "id": "bot_srv_01",
+      "name": "MOKA-2 (Service-Bot)",
+      "chassis": "scrap",
+      "programs": ["SERVICE"],
+      "accent_color": "#FF3E8A",
+      "home_tile": [14, 5],
+      "squad_group": 3
+    }
+  ]
+}

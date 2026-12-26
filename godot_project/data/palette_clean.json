@@ -1,0 +1,78 @@
+{
+  "schema_version": 2,
+  "name": "Freeport Vector Clean Neo-Noir Palette",
+  "colors": {
+    "space_void": "#0B1220",
+    "space_grid": "#132036",
+    "panel_bg": "#0F192B",
+    "panel_bg_alt": "#16243B",
+    "panel_border": "#2A4163",
+    "text_primary": "#EAF2FA",
+    "text_muted": "#8AA1BC",
+    "wall_top": "#1E2D42",
+    "wall_front": "#344966",
+    "deck_base": "#A9BCD0",
+    "deck_alt": "#92A8BF",
+    "deck_engine": "#5C718A",
+    "deck_cockpit": "#243B55",
+    "deck_secret": "#2B2242",
+    "hull_white": "#DCE6F0",
+    "hull_slate": "#253752",
+    "cyan_bright": "#22E3FF",
+    "cyan_dim": "#146B82",
+    "frontier_gold": "#F2B134",
+    "amber_dim": "#8C6219",
+    "crimson_alert": "#E63956",
+    "magenta_neon": "#FF3E8A",
+    "mint_ok": "#3CE89E",
+    "damage_scorch": "#151922",
+    "damage_spark": "#FFE066"
+  },
+  "liveries": [
+    {
+      "id": "kestrel_polar",
+      "name": "Polar-Kurier (Weiß-Blau)",
+      "hull_primary": "#DCE6F0",
+      "hull_secondary": "#1F3B6D",
+      "hull_stripe": "#22E3FF",
+      "canopy_tint": "#22E3FF",
+      "accent_glow": "#22E3FF"
+    },
+    {
+      "id": "frontier_gold",
+      "name": "Randsektor-Gold",
+      "hull_primary": "#CDD8E3",
+      "hull_secondary": "#202F46",
+      "hull_stripe": "#F2B134",
+      "canopy_tint": "#F2B134",
+      "accent_glow": "#22E3FF"
+    },
+    {
+      "id": "dockyard_red",
+      "name": "Werft-Signalrot",
+      "hull_primary": "#D4DCE6",
+      "hull_secondary": "#1D2430",
+      "hull_stripe": "#E63956",
+      "canopy_tint": "#B8FF3B",
+      "accent_glow": "#B8FF3B"
+    },
+    {
+      "id": "orbital_stealth",
+      "name": "Zoll-Stealth (Nachtblau)",
+      "hull_primary": "#263348",
+      "hull_secondary": "#101828",
+      "hull_stripe": "#3B82F6",
+      "canopy_tint": "#FF3E8A",
+      "accent_glow": "#22E3FF"
+    },
+    {
+      "id": "keller7_neon",
+      "name": "Keller-7 Neon",
+      "hull_primary": "#1E2235",
+      "hull_secondary": "#111524",
+      "hull_stripe": "#FF3E8A",
+      "canopy_tint": "#22E3FF",
+      "accent_glow": "#FF3E8A"
+    }
+  ]
+}

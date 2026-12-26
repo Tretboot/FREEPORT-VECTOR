@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "arms_2",
+      "name": "2 Arme (Standard)",
+      "arm_count": 2,
+      "base_skill_cost": 0,
+      "carry_multiplier": 1.0,
+      "manual_work_bonus": 0.0,
+      "customs_heat_add": 0.0,
+      "gear_cost_multiplier": 1.0,
+      "can_solo_heavy_pods": false,
+      "summary": "Volles Start-Skillbudget, unauffällig beim Zoll."
+    },
+    {
+      "id": "arms_3",
+      "name": "3 Arme (Asymmetrisch / Servo-Sockel)",
+      "arm_count": 3,
+      "base_skill_cost": 2,
+      "carry_multiplier": 1.4,
+      "manual_work_bonus": 0.12,
+      "customs_heat_add": 0.05,
+      "gear_cost_multiplier": 1.15,
+      "can_solo_heavy_pods": false,
+      "summary": "+40% Traglast; Kiste tragen & gleichzeitig Konsole bedienen. +5% Zoll-Auffälligkeit."
+    },
+    {
+      "id": "arms_4",
+      "name": "4 Arme (Schwerlast-Rig / Dual-Paar)",
+      "arm_count": 4,
+      "base_skill_cost": 4,
+      "carry_multiplier": 2.0,
+      "manual_work_bonus": 0.25,
+      "customs_heat_add": 0.15,
+      "gear_cost_multiplier": 1.3,
+      "can_solo_heavy_pods": true,
+      "summary": "+100% Traglast (schleppt schwere Außen-Pods allein!), +25% Arbeitstempo, +15% Zoll-Auffälligkeit."
+    }
+  ]
+}

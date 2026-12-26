@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "human",
+      "name": "Mensch (Randsektor)",
+      "tagline": "Vielseitig, unauffällig beim Zoll, +1 Bonus-Skillpunkt.",
+      "base_carry_kg": 55,
+      "cyberware_cap_bonus": 4,
+      "customs_heat_base": 0.0,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 1,
+      "starting_skill_bonuses": {},
+      "traits": ["ADAPTABLE"],
+      "skin_palette": ["#F4D4BC", "#E2B596", "#B67D5C", "#7A4F38"]
+    },
+    {
+      "id": "keth_hauler",
+      "name": "Keth (Schwerlaster-Alien)",
+      "tagline": "Gebaut für 4 Arme (-2 Rabatt auf Extra-Arme), +20 kg Traglast.",
+      "base_carry_kg": 75,
+      "cyberware_cap_bonus": 0,
+      "customs_heat_base": 0.05,
+      "arm_cost_discount": 2,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"physique": 1},
+      "traits": ["NATURAL_QUAD_LIMBS"],
+      "skin_palette": ["#7E97B0", "#5F7894", "#8FA3B8", "#4D637D"]
+    },
+    {
+      "id": "veylan_nomad",
+      "name": "Veylan (Sensor-Nomade)",
+      "tagline": "+15% eigene Sensor-Reichweite & +1 Piloting, etwas fragiler.",
+      "base_carry_kg": 50,
+      "cyberware_cap_bonus": 2,
+      "customs_heat_base": 0.03,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"piloting": 1, "tactics": 1},
+      "traits": ["SHARP_SENSORS"],
+      "skin_palette": ["#C5D8E8", "#A4C2DC", "#D7E6F5"]
+    },
+    {
+      "id": "silt_chameleon",
+      "name": "Silt (Tarn-Schmuggler)",
+      "tagline": "Meister des Bluffs: +1 Subterfuge, -10% Verdachtsaufbau beim Zoll.",
+      "base_carry_kg": 45,
+      "cyberware_cap_bonus": 0,
+      "customs_heat_base": -0.05,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"subterfuge": 1, "charisma": 1},
+      "traits": ["LOW_PROFILE"],
+      "skin_palette": ["#9AB8B4", "#7C9F9C", "#B8D0CC"]
+    },
+    {
+      "id": "synth_hybrid",
+      "name": "Synth-Hybride",
+      "tagline": "Teilverchromter Alt-Konzern-Umbau: +10 Cyberware-Cap, +12% EM-Signatur.",
+      "base_carry_kg": 60,
+      "cyberware_cap_bonus": 10,
+      "customs_heat_base": 0.12,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"engineering": 1},
+      "traits": ["CHROME_READY"],
+      "skin_palette": ["#E8ECF2", "#D5DCE6", "#F0D8C8"]
+    },
+    {
+      "id": "autonomous_robot",
+      "name": "Voll-Roboter (Autonome Einheit)",
+      "tagline": "Elegante Synthetik-Hülle oder Industrie-Chassis: +20 Mod-Cap, Magnetfüße, aber -3 Charisma.",
+      "base_carry_kg": 70,
+      "cyberware_cap_bonus": 20,
+      "customs_heat_base": 0.15,
+      "arm_cost_discount": 1,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"engineering": 2, "charisma": -3},
+      "traits": ["MAGNET_FEET", "TERMINAL_DIRECT_LINK", "ROBOT_REPAIR_ONLY"],
+      "skin_palette": ["#E6EEF6", "#CFDCE8", "#B8C7D6", "#2B3B52"]
+    }
+  ]
+}

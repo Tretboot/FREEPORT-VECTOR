@@ -1,0 +1,94 @@
+extends Node
+## Global QA & Self-Testing Autoload for FREEPORT VECTOR.
+## Supports:
+##   - F12 anywhere to export an ingame screenshot to `<repo>/qa/screenshots/`
+##   - CLI flags:
+##       --qa-scene=res://scenes/...
+##       --qa-screenshot=qa/screenshots/foo.png
+##       --qa-wait-frames=12
+##       --qa-zoom=0.45            (optional zoom override for deck/flight QA captures)
+##       --qa-livery=frontier_gold
+##       --qa-trigger-damage       (spawns extra test damage & mishap job for QA capture)
+##       --qa-quit
+
+var cli_scene: String = ""
+var cli_screenshot: String = ""
+var cli_wait_frames: int = 12
+var cli_quit: bool = false
+var cli_zoom: float = -1.0
+var cli_livery: String = ""
+var cli_trigger_damage: bool = false
+
+var _frames: int = 0
+var _captured: bool = false
+var _switched_scene: bool = false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--qa-scene="):
+			cli_scene = arg.substr("--qa-scene=".length()).strip_edges()
+		elif arg.begins_with("--qa-screenshot="):
+			cli_screenshot = arg.substr("--qa-screenshot=".length()).strip_edges()
+		elif arg.begins_with("--qa-wait-frames="):
+			cli_wait_frames = maxi(3, int(arg.substr("--qa-wait-frames=".length())))
+		elif arg.begins_with("--qa-zoom="):
+			cli_zoom = float(arg.substr("--qa-zoom=".length()))
+		elif arg.begins_with("--qa-livery="):
+			cli_livery = arg.substr("--qa-livery=".length()).strip_edges()
+		elif arg == "--qa-trigger-damage":
+			cli_trigger_damage = true
+		elif arg == "--qa-quit":
+			cli_quit = true
+
+	if not cli_livery.is_empty():
+		GameState.active_livery_id = cli_livery
+
+
+func _process(_delta: float) -> void:
+	if not cli_scene.is_empty() and not _switched_scene:
+		_switched_scene = true
+		get_tree().change_scene_to_file(cli_scene)
+		_frames = 0
+		return
+
+	if cli_screenshot.is_empty() or _captured:
+		return
+
+	_frames += 1
+	if _frames >= cli_wait_frames:
+		_captured = true
+		var resolved := resolve_repo_path(cli_screenshot)
+		var ok := capture_png(resolved)
+		print("[QaCapture] CLI_SCREENSHOT ok=%s path=%s" % [str(ok), resolved])
+		if cli_quit:
+			get_tree().quit(0 if ok else 1)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
+		var ts := Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "_")
+		var path := resolve_repo_path("qa/screenshots/capture_%s.png" % ts)
+		var ok := capture_png(path)
+		print("[QaCapture] F12_SCREENSHOT ok=%s path=%s" % [str(ok), path])
+		EventBus.log_message.emit("QA", "Screenshot gespeichert: " + path.get_file())
+
+
+func resolve_repo_path(raw_path: String) -> String:
+	if raw_path.is_absolute_path():
+		return raw_path
+	var proj := ProjectSettings.globalize_path("res://").trim_suffix("/").trim_suffix("\\")
+	return proj.get_base_dir().path_join(raw_path)
+
+
+func capture_png(abs_path: String) -> bool:
+	var dir_path := abs_path.get_base_dir()
+	if DirAccess.make_dir_recursive_absolute(dir_path) != OK:
+		push_error("[QaCapture] Cannot create directory: " + dir_path)
+		return false
+	var img := get_viewport().get_texture().get_image()
+	if img == null:
+		push_error("[QaCapture] Viewport texture unavailable")
+		return false
+	return img.save_png(abs_path) == OK

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "starting_pool": 18,
+  "min_value": 1,
+  "max_value": 10,
+  "items": [
+    {
+      "id": "charisma",
+      "name": "CHARISMA",
+      "short": "CHA",
+      "color": "#FF3E8A",
+      "effect_formula": "+5% Funk-Bluff, -4% Bestechung, schnelleres Beruhigen von Passagieren"
+    },
+    {
+      "id": "piloting",
+      "name": "PILOTING",
+      "short": "PIL",
+      "color": "#22E3FF",
+      "effect_formula": "+4% Drift-Ausgleich (CoM), größeres Docking-Fenster, -3% Cold-Running-Profil"
+    },
+    {
+      "id": "engineering",
+      "name": "ENGINEERING",
+      "short": "ENG",
+      "color": "#F2B134",
+      "effect_formula": "+3 Cyberware-Cap, +8% Bot- & Reparaturtempo, +10% Salvage-Ausbeute"
+    },
+    {
+      "id": "physique",
+      "name": "PHYSIQUE",
+      "short": "PHY",
+      "color": "#3CE89E",
+      "effect_formula": "+10 kg Basis-Traglast (× Arm-Faktor!), +10 HP, schnelleres Kisten-Schleppen"
+    },
+    {
+      "id": "subterfuge",
+      "name": "SUBTERFUGE",
+      "short": "SUB",
+      "color": "#A78BFA",
+      "effect_formula": "+8% Doppelboden-Scanzeit, schnelleres Keypad-Hacken, +5% Transponder-Spoof"
+    },
+    {
+      "id": "tactics",
+      "name": "TACTICS",
+      "short": "TAC",
+      "color": "#E63956",
+      "effect_formula": "+6% Security-Bot-Effizienz, schnellere Piraten-Tells & +6% Sektor-Sensor-ID"
+    }
+  ]
+}

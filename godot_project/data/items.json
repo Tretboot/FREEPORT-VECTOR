@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "legal_med_supplies",
+      "name": "Med-Kiste (Legal)",
+      "category": "legal_cargo",
+      "mass_kg": 35,
+      "value_credits": 420,
+      "illegal": false,
+      "external_pod": false,
+      "color": "#3CE89E",
+      "short_code": "MED"
+    },
+    {
+      "id": "legal_reactor_coils",
+      "name": "Reaktor-Spulen (Deckfracht)",
+      "category": "legal_cargo",
+      "mass_kg": 45,
+      "value_credits": 580,
+      "illegal": false,
+      "external_pod": false,
+      "color": "#5DA9E9",
+      "short_code": "COIL"
+    },
+    {
+      "id": "grey_unmarked_booze",
+      "name": "Zollfreier Fusel (Köder-Ware)",
+      "category": "decoy_grey",
+      "mass_kg": 25,
+      "value_credits": 300,
+      "illegal": true,
+      "decoy": true,
+      "external_pod": false,
+      "color": "#F2B134",
+      "short_code": "KÖDER"
+    },
+    {
+      "id": "contra_data_cores",
+      "name": "Verbotene Datenkerne",
+      "category": "contraband",
+      "mass_kg": 30,
+      "value_credits": 2400,
+      "illegal": true,
+      "external_pod": false,
+      "color": "#E63956",
+      "short_code": "DATA"
+    },
+    {
+      "id": "contra_ai_shards",
+      "name": "Illegale KI-Shards",
+      "category": "contraband",
+      "mass_kg": 20,
+      "value_credits": 3200,
+      "illegal": true,
+      "external_pod": false,
+      "color": "#FF3E8A",
+      "short_code": "AI!"
+    },
+    {
+      "id": "heavy_ore_pod",
+      "name": "Schwerer Erz-Container (Außen-Pod)",
+      "category": "external_heavy",
+      "mass_kg": 110,
+      "value_credits": 950,
+      "illegal": false,
+      "external_pod": true,
+      "scan_shadow_strength": 1.0,
+      "color": "#F2B134",
+      "short_code": "POD"
+    },
+    {
+      "id": "spare_bot_head",
+      "name": "Ersatz-Bot-Kopf (Ablenkung)",
+      "category": "utility",
+      "mass_kg": 15,
+      "value_credits": 180,
+      "illegal": false,
+      "external_pod": false,
+      "color": "#22E3FF",
+      "short_code": "HEAD"
+    }
+  ]
+}

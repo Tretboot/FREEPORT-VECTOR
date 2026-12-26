@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "fallback_competence": 0.25,
+  "items": [
+    {
+      "id": "pilot_does_medic",
+      "bot_program": "PILOT",
+      "job_type": "HEAL_CREW",
+      "bubble": "Panzertape drauf! Hält bis Kestrel-Hub!",
+      "effect_note": "Minimale Heilung (+5 HP), komischer Verband.",
+      "spark_vfx": false
+    },
+    {
+      "id": "service_does_repair",
+      "bot_program": "SERVICE",
+      "job_type": "REPAIR_TILE",
+      "bubble": "Glasreiniger auf den Konverter! *BRZZZT*",
+      "effect_note": "Hält kurz, sprüht dann bunte Funken!",
+      "spark_vfx": true
+    },
+    {
+      "id": "logistics_does_security",
+      "bot_program": "LOGISTICS",
+      "job_type": "SUBDUE_HOSTILE",
+      "bubble": "FRACHTKISTE IM ANFLUG! *BONK*",
+      "effect_note": "Wirft leere Kisten — wenig Schaden, aber Rückstoß!",
+      "spark_vfx": false
+    },
+    {
+      "id": "repair_does_protocol",
+      "bot_program": "REPAIR",
+      "job_type": "ESCORT_PASSENGER",
+      "bubble": "*Brenner an* ZURÜCK AUF IHREN PLATZ!",
+      "effect_note": "Passagier rennt panisch zum Sitz zurück.",
+      "spark_vfx": true
+    },
+    {
+      "id": "generic_mishap",
+      "bot_program": "*",
+      "job_type": "*",
+      "bubble": "Nicht mein Modul... ich improvisiere!",
+      "effect_note": "Fachfremder Notfall-Einsatz (25% Effizienz).",
+      "spark_vfx": true
+    }
+  ]
+}
