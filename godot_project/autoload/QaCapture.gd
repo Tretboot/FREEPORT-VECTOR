@@ -21,6 +21,8 @@ var cli_trigger_damage: bool = false
 var cli_start_inspection: bool = false
 var cli_open_panel: String = ""
 var cli_preset: String = ""
+var cli_ship: String = ""
+var cli_build_demo: bool = false
 
 var _frames: int = 0
 var _captured: bool = false
@@ -48,9 +50,15 @@ func _ready() -> void:
 			cli_open_panel = arg.substr("--qa-open-panel=".length()).strip_edges()
 		elif arg.begins_with("--qa-preset="):
 			cli_preset = arg.substr("--qa-preset=".length()).strip_edges()
+		elif arg.begins_with("--qa-ship="):
+			cli_ship = arg.substr("--qa-ship=".length()).strip_edges()
+		elif arg == "--qa-build-demo":
+			cli_build_demo = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 
+	if not cli_ship.is_empty():
+		GameState.active_ship_id = cli_ship
 	if not cli_livery.is_empty():
 		GameState.active_livery_id = cli_livery
 

@@ -16,10 +16,10 @@ void fragment() {
 	// Keep dark ink lines dark navy-black so linework stays super crisp
 	float ink_keep = 1.0 - smoothstep(0.06, 0.18, lum);
 
-	// 3-band Neo-Anime cel luminance response (shadow / midtone / bright highlight)
-	vec3 shadow_col = tint_color.rgb * 0.52;
+	// 3-band Neo-Anime cel luminance response (preserves rich dark/natural browns & blacks too!)
+	vec3 shadow_col = tint_color.rgb * 0.48;
 	vec3 mid_col = tint_color.rgb;
-	vec3 hi_col = mix(tint_color.rgb, vec3(1.0), 0.45 + highlight_boost);
+	vec3 hi_col = mix(tint_color.rgb, vec3(1.0), 0.24 + highlight_boost * 0.45);
 
 	vec3 tinted;
 	if (lum < 0.55) {

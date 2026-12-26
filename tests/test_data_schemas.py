@@ -19,6 +19,7 @@ EXPECTED_CATALOGS = [
     "bots",
     "bot_mishaps",
     "ships",
+    "ship_modules",
     "passengers",
     "interactables",
 ]
@@ -58,7 +59,7 @@ def test_ships_cross_references_and_layout() -> None:
     items = {i["id"]: i for i in load_catalog("items")["items"]}
     liveries = {l["id"]: l for l in load_catalog("palette_clean")["liveries"]}
     ships = load_catalog("ships")["items"]
-    assert len(ships) >= 1
+    assert len(ships) >= 3, "Expected at least 3 distinct playable ships"
 
     for ship in ships:
         assert ship["default_livery"] in liveries
@@ -119,6 +120,32 @@ def test_passengers_and_interactables_schemas() -> None:
         assert entry["display_name"].strip() != ""
         assert entry["hover_hint"].strip() != ""
         assert len(entry["actions"]) >= 1
+
+
+def test_ship_modules_and_expanded_chargen_assets() -> None:
+    mods = load_catalog("ship_modules")["items"]
+    slot_types = {m["slot_type"] for m in mods}
+    assert {"INTERIOR", "INTERIOR_OVERLAY", "EXTERNAL_HARDPOINT"}.issubset(slot_types)
+    assert len(mods) >= 8
+
+    ap = load_catalog("appearance_presets")
+    assert len(ap["hairstyles"]) >= 9
+    assert len(ap["skin_tones"]) >= 8
+    assert len(ap["facial_hair"]) >= 5
+
+    assets_dir = DATA_DIR.parent / "assets"
+    for rel in [
+        "sprites/modules/dummy_coolant_tank.png",
+        "sprites/modules/sensor_array_pod.png",
+        "sprites/modules/aux_thruster_pod.png",
+        "sprites/modules/point_defense_turret.png",
+        "portraits/bases/body_smuggler_bald.png",
+        "portraits/layers/hair_smuggler_wave.png",
+        "portraits/layers/beard_stubble.png",
+        "portraits/layers/acc_pilot_glasses.png",
+        "shaders/paperdoll_skin_outfit.gdshader",
+    ]:
+        assert (assets_dir / rel).exists(), f"Missing expansion asset {rel}"
 
 
 def test_bundled_fonts_and_core_assets_exist() -> None:

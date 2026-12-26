@@ -1,10 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "body_types": [
     {"id": "androgynous", "name": "Androgyn / Schlank"},
-    {"id": "type_a", "name": "Typ A (Athletisch)"},
-    {"id": "type_b", "name": "Typ B (Kurvig)"},
-    {"id": "heavy_alien", "name": "Schwer / Groß"},
+    {"id": "smuggler_rogue", "name": "Schmuggler-Weste"},
+    {"id": "type_a", "name": "Typ A (Taktik-Mantel)"},
+    {"id": "type_b", "name": "Typ B (Pilot-Jacke)"},
+    {"id": "heavy_alien", "name": "Schwer / 4-Arm-Alien"},
     {"id": "synth_shell", "name": "Synthetik-Hülle"},
     {"id": "industrial_bot", "name": "Industrie-Chassis"}
   ],
@@ -23,23 +24,51 @@
     {"id": "beep", "name": "Terminal-Beep"}
   ],
   "hairstyles": [
-    {"id": "tousled_anime", "name": "Strubbel-Cut (Neo-Anime)"},
+    {"id": "tousled_anime", "name": "Strubbel-Cut"},
+    {"id": "smuggler_wave", "name": "Schmuggler-Welle"},
     {"id": "sleek_bob", "name": "Sleek Bob"},
-    {"id": "undercut_visor", "name": "Undercut + AR-Visier"},
-    {"id": "long_ponytail", "name": "Langer Zopf"},
-    {"id": "chrome_dome", "name": "Chrom / Glatt"}
+    {"id": "undercut_visor", "name": "Undercut"},
+    {"id": "long_ponytail", "name": "Hoher Zopf"},
+    {"id": "long_flowing", "name": "Langes Haar"},
+    {"id": "curly_volume", "name": "Locken / Volume"},
+    {"id": "buzz_fade", "name": "Kurzschnitt"},
+    {"id": "chrome_dome", "name": "Glatze / Chrom"}
   ],
   "hair_colors": [
     {"id": "sky_blue", "name": "Himmelblau", "hex": "#38C6FF"},
+    {"id": "chestnut", "name": "Kastanienbraun", "hex": "#6E4229"},
+    {"id": "dark_blond", "name": "Dunkelblond", "hex": "#C49A52"},
+    {"id": "copper_red", "name": "Kupferrot", "hex": "#B84A2D"},
+    {"id": "obsidian", "name": "Tiefschwarz", "hex": "#222B3D"},
     {"id": "silver_white", "name": "Silberweiß", "hex": "#E6F0FA"},
+    {"id": "steel_grey", "name": "Grau-Meliert", "hex": "#8A9AB0"},
     {"id": "neon_pink", "name": "Neo-Magenta", "hex": "#FF4D94"},
-    {"id": "obsidian", "name": "Nachtschwarz", "hex": "#222B3D"},
     {"id": "solar_gold", "name": "Sonnen-Gold", "hex": "#F2B134"},
     {"id": "cyber_mint", "name": "Cyber-Mint", "hex": "#3CE89E"}
+  ],
+  "skin_tones": [
+    {"id": "porcelain", "name": "Sehr Hell", "hex": "#FCE4D2"},
+    {"id": "warm_fair", "name": "Warm-Hell", "hex": "#F4D4BC"},
+    {"id": "olive", "name": "Oliv", "hex": "#DCAD88"},
+    {"id": "tan_bronze", "name": "Bronze", "hex": "#B87E58"},
+    {"id": "deep_brown", "name": "Dunkelbraun", "hex": "#855236"},
+    {"id": "espresso", "name": "Espresso", "hex": "#583524"},
+    {"id": "veylan_ice", "name": "Veylan-Blau", "hex": "#C5D8E8"},
+    {"id": "keth_slate", "name": "Keth-Schiefer", "hex": "#7E97B0"}
+  ],
+  "facial_hair": [
+    {"id": "none", "name": "Kein Bart"},
+    {"id": "stubble", "name": "3-Tage-Bart"},
+    {"id": "full_beard", "name": "Vollbart"},
+    {"id": "goatee", "name": "Spitzbart"},
+    {"id": "mustache", "name": "Schnurrbart"}
   ],
   "face_presets": [
     {"id": "sharp_smirk", "name": "Freches Grinsen"},
     {"id": "calm_focused", "name": "Kühl & Fokussiert"},
+    {"id": "pilot_glasses", "name": "Piloten-Brille"},
+    {"id": "scar", "name": "Narbe (Auge/Wange)"},
+    {"id": "freckles", "name": "Sommersprossen"},
     {"id": "cyber_eye", "name": "Optik-Implantat"},
     {"id": "visor_shades", "name": "Neo-Noir Visier"}
   ],
@@ -52,6 +81,7 @@
   ],
   "random_npc_names": [
     "Nova", "Vex", "Kira", "Milo", "Sora", "Tarik", "Lumi", "Juno",
-    "Unit-09", "Keth-4", "Zara", "Riven", "Nyx", "Cael", "Aya", "Dax"
+    "Unit-09", "Keth-4", "Zara", "Riven", "Nyx", "Cael", "Aya", "Dax",
+    "Corvus", "Elena", "Marek", "Lia"
   ]
 }

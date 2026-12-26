@@ -1,11 +1,12 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "tile_size_px": 32,
   "items": [
     {
       "id": "mv_kestrel_7",
       "name": "MV Kestrel-7",
       "ship_class": "Asymmetrischer Kurier-Frachter (Kestrel-Klasse)",
+      "description": "Wendiger Randsektor-Kurier mit seitlicher Backbord-Maschinengondel, Geheimfach & 4 Mag-Clamps.",
       "default_livery": "kestrel_polar",
       "base_mass_t": 180.0,
       "base_thrust_kn": 5600.0,
@@ -67,6 +68,136 @@
         {"grid_pos": [8, 8], "damage_type": "scorch_mark", "severity": 0.45, "label": "Brandfleck (Alter Kurzschluss)"}
       ],
       "captain_spawn": [14, 7]
+    },
+    {
+      "id": "fv_albatross_heavy",
+      "name": "FV Albatros-Mk.IV",
+      "ship_class": "Schwerer Doppelrumpf-Blockadebrecher",
+      "description": "Großer Schwerlast-Frachter mit Zwillings-Reaktoren, riesiger Frachthalle, 8 Passagier-Sitzen & 6 Außen-Hardpoints.",
+      "default_livery": "frontier_gold",
+      "base_mass_t": 340.0,
+      "base_thrust_kn": 8400.0,
+      "sensor_strength_m": 1550.0,
+      "base_sensor_profile_m": 680.0,
+      "nav_ai_tier": 2,
+      "grid_width": 26,
+      "grid_height": 16,
+      "legend": {
+        ".": "VOID",
+        "#": "WALL",
+        "F": "FLOOR",
+        "E": "ENGINE_FLOOR",
+        "R": "REACTOR",
+        "T": "THRUSTER",
+        "D": "DOOR",
+        "S": "SECRET_WALL",
+        "H": "HIDDEN_HATCH",
+        "K": "SECRET_FLOOR",
+        "C": "COCKPIT_HELM",
+        "P": "PASSENGER_SEAT",
+        "A": "AIRLOCK",
+        "B": "BOT_DOCK",
+        "N": "CONSOLE",
+        "M": "ANIMAL_CAGE"
+      },
+      "layout": [
+        "..........................",
+        ".########.................",
+        ".#TEEEER#....#########....",
+        ".#EEERFB#....#PPPFPFP#....",
+        ".###D####....#FFFFFFF####.",
+        "..#FFN########FFFFFFFDFF#.",
+        "..#FFFFFFFFFFDFFFFFFF#FC#.",
+        "..#FFHFFFFFFFDFFFFFFF#NC#.",
+        "..#TFFFFFMFFF#FFFFFFFDFF#.",
+        "..#TFFFFFFFFFDFFFFFFF####.",
+        "..###S###H####FFFFFFF#....",
+        ".#TE#KKK#..#A#PPPFPPP#....",
+        ".#EE#KKK#..###########....",
+        ".#TE#####.................",
+        ".####.....................",
+        ".........................."
+      ],
+      "external_hardpoints": [
+        {"id": "alb_port_1", "grid_pos": [10, 4], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "alb_port_2", "grid_pos": [12, 4], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_port_3", "grid_pos": [22, 3], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_stbd_1", "grid_pos": [10, 11], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "alb_stbd_2", "grid_pos": [15, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_stbd_3", "grid_pos": [19, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_cargo": [
+        {"item_id": "legal_med_supplies", "grid_pos": [4, 6]},
+        {"item_id": "legal_reactor_coils", "grid_pos": [4, 7]},
+        {"item_id": "legal_med_supplies", "grid_pos": [6, 6]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [6, 8]},
+        {"item_id": "contra_data_cores", "grid_pos": [5, 7]},
+        {"item_id": "contra_ai_shards", "grid_pos": [5, 12]},
+        {"item_id": "spare_bot_head", "grid_pos": [9, 6]}
+      ],
+      "initial_damage": [
+        {"grid_pos": [7, 9], "damage_type": "scorch_mark", "severity": 0.5, "label": "Alter Frachtraum-Brandfleck"}
+      ],
+      "captain_spawn": [16, 7]
+    },
+    {
+      "id": "sc_dart_viper",
+      "name": "SC Dart-9",
+      "ship_class": "Schnelle Aufklärer- & Schmuggler-Korvette",
+      "description": "Extrem schnelles, flaches Langstrecken-Schmuggelschiff mit 1800m Sensorik & kompaktem Doppelboden.",
+      "default_livery": "orbital_stealth",
+      "base_mass_t": 115.0,
+      "base_thrust_kn": 6400.0,
+      "sensor_strength_m": 1800.0,
+      "base_sensor_profile_m": 310.0,
+      "nav_ai_tier": 2,
+      "grid_width": 20,
+      "grid_height": 12,
+      "legend": {
+        ".": "VOID",
+        "#": "WALL",
+        "F": "FLOOR",
+        "E": "ENGINE_FLOOR",
+        "R": "REACTOR",
+        "T": "THRUSTER",
+        "D": "DOOR",
+        "S": "SECRET_WALL",
+        "H": "HIDDEN_HATCH",
+        "K": "SECRET_FLOOR",
+        "C": "COCKPIT_HELM",
+        "P": "PASSENGER_SEAT",
+        "A": "AIRLOCK",
+        "B": "BOT_DOCK",
+        "N": "CONSOLE",
+        "M": "ANIMAL_CAGE"
+      },
+      "layout": [
+        "....................",
+        "....######..........",
+        "..###TEER######.....",
+        ".#TEFFFFFDFFPP####..",
+        ".#FFNFFFFDFFFFFFC##.",
+        ".#FFHFFMF#FFFFFNCN#.",
+        ".#TEFFFFFDFFFFFFC##.",
+        "..###S###A###F####..",
+        "....#KKB#...###.....",
+        "....#####...........",
+        "....................",
+        "...................."
+      ],
+      "external_hardpoints": [
+        {"id": "dart_port_1", "grid_pos": [12, 1], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "dart_stbd_1", "grid_pos": [10, 8], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"}
+      ],
+      "initial_cargo": [
+        {"item_id": "legal_med_supplies", "grid_pos": [5, 3]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [6, 4]},
+        {"item_id": "contra_data_cores", "grid_pos": [4, 5]},
+        {"item_id": "contra_ai_shards", "grid_pos": [5, 8]},
+        {"item_id": "spare_bot_head", "grid_pos": [7, 6]}
+      ],
+      "initial_damage": [],
+      "captain_spawn": [12, 5]
     }
   ]
 }

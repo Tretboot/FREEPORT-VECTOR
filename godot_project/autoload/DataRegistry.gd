@@ -18,6 +18,7 @@ const CATALOG_FILES := [
 	"bots",
 	"bot_mishaps",
 	"ships",
+	"ship_modules",
 	"passengers",
 	"interactables",
 ]

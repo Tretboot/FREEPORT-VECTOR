@@ -1,10 +1,10 @@
 class_name ShipGridData
 extends RefCounted
-## Unified data-driven ShipGrid model loaded from `data/ships.json`.
+## Unified data-driven ShipGrid model loaded from `data/ships.json` & `data/ship_modules.json`.
 ## Manages walkable tiles, shared AStarGrid2D pathfinding, physical cargo crates,
-## hidden floor hatches / secret bulkheads, external Mag-Clamp hardpoints,
-## persistent visual damage, locked bulkheads, room lights, interactables,
-## and Cosmoteer/Starsector-inspired physics & volume metrics.
+## hidden hatches / secret bulkheads, external Mag-Clamp hardpoints, buildable interior
+## & external ship modules (Dummy Tanks, Aux Reactors, Sensor Pods, Booster Thrusters,
+## Turrets, Spoofers), Scan-Shadows, persistent damage, and live physics/volume metrics!
 
 const WALKABLE_TYPES := [
 	"FLOOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
@@ -26,18 +26,19 @@ var base_sensor_profile_m: float = 450.0
 var nav_ai_tier: int = 1
 var captain_spawn: Vector2i = Vector2i(14, 7)
 
-# 2D array [y][x] -> tile type string
 var tiles: Array = []
 var astar: AStarGrid2D = AStarGrid2D.new()
 
-# Hardpoints: id -> {id, grid_pos: Vector2i, side, max_mass_kg, cargo_uid}
+# Hardpoints: id -> {id, grid_pos: Vector2i, side, max_mass_kg, cargo_uid, module_id}
 var hardpoints: Dictionary = {}
 # Cargo instances: uid -> {uid, item_id, grid_pos: Vector2i, is_external, hardpoint_id, carried_by}
 var cargo: Dictionary = {}
+# Installed buildable overlay/external modules: Vector2i -> module_id
+var installed_modules: Dictionary = {}
 # Persistent damage: Vector2i -> {grid_pos, damage_type, severity, label}
 var damage_map: Dictionary = {}
-# Milestone 2 Ship Interactive State
-var locked_doors: Dictionary = {} # Vector2i -> bool
+# Interactive ship state
+var locked_doors: Dictionary = {}
 var lights_off: bool = false
 var cameras_looped: bool = false
 var marder_released: bool = false
@@ -80,6 +81,7 @@ func load_from_catalog(id: String) -> bool:
 
 	hardpoints.clear()
 	cargo.clear()
+	installed_modules.clear()
 	damage_map.clear()
 	locked_doors.clear()
 	lights_off = false
@@ -98,6 +100,7 @@ func load_from_catalog(id: String) -> bool:
 			"side": str(hp.get("side", "port")),
 			"max_mass_kg": float(hp.get("max_mass_kg", 150.0)),
 			"cargo_uid": "",
+			"module_id": "",
 		}
 		var init_item := str(hp.get("initial_item", ""))
 		if not init_item.is_empty():
@@ -127,7 +130,77 @@ func rebuild_astar() -> void:
 			var gp := Vector2i(x, y)
 			var t := get_tile(gp)
 			var is_locked := bool(locked_doors.get(gp, false))
-			astar.set_point_solid(gp, (not is_walkable_tile_type(t)) or is_locked)
+			var has_blocking_mod := installed_modules.has(gp) and str(installed_modules[gp]) in ["mod_dummy_coolant_tank", "mod_aux_reactor_cell"]
+			astar.set_point_solid(gp, (not is_walkable_tile_type(t)) or is_locked or has_blocking_mod)
+
+
+func can_place_module(module_id: String, gp: Vector2i) -> Dictionary:
+	var mod := DataRegistry.get_by_id("ship_modules", module_id)
+	if mod.is_empty():
+		return {"ok": false, "reason": "Unbekanntes Modul."}
+	if not is_in_bounds(gp):
+		return {"ok": false, "reason": "Außerhalb des Schiffs-Grids."}
+
+	var slot_type := str(mod.get("slot_type", "INTERIOR"))
+	if slot_type == "EXTERNAL_HARDPOINT":
+		var hp := get_hardpoint_at(gp)
+		if hp.is_empty():
+			return {"ok": false, "reason": "Außen-Module passen nur an freie Mag-Clamp-Hardpoints!"}
+		if not str(hp.get("cargo_uid", "")).is_empty() or not str(hp.get("module_id", "")).is_empty():
+			return {"ok": false, "reason": "Hardpoint bereits belegt!"}
+		return {"ok": true, "reason": "Bereit zur Außen-Montage (%d Cr)." % int(mod.get("cost_credits", 0))}
+	else:
+		var tt := get_tile(gp)
+		if tt != "FLOOR" and tt != "ENGINE_FLOOR":
+			return {"ok": false, "reason": "Nur auf freien Deck-Bodenkacheln platzierbar!"}
+		if not get_cargo_at(gp).is_empty() or installed_modules.has(gp):
+			return {"ok": false, "reason": "Kachel bereits durch Fracht oder Modul belegt!"}
+		return {"ok": true, "reason": "Bereit zum Einbau (%d Cr)." % int(mod.get("cost_credits", 0))}
+
+
+func place_module(module_id: String, gp: Vector2i, charge_credits: bool = true) -> Dictionary:
+	var chk := can_place_module(module_id, gp)
+	if not bool(chk["ok"]):
+		return chk
+	var mod := DataRegistry.get_by_id("ship_modules", module_id)
+	var cost := int(mod.get("cost_credits", 0))
+	if charge_credits and GameState.credits < cost:
+		return {"ok": false, "reason": "Nicht genug Credits (%d Cr benötigt)!" % cost}
+	if charge_credits:
+		GameState.credits -= cost
+
+	var slot_type := str(mod.get("slot_type", "INTERIOR"))
+	if slot_type == "EXTERNAL_HARDPOINT":
+		var hp := get_hardpoint_at(gp)
+		hp["module_id"] = module_id
+		installed_modules[gp] = module_id
+	elif slot_type == "INTERIOR_OVERLAY":
+		installed_modules[gp] = module_id
+	else:
+		# Replaces FLOOR tile cleanly with HIDDEN_HATCH / PASSENGER_SEAT / CONSOLE / BOT_DOCK!
+		tiles[gp.y][gp.x] = str(mod.get("target_tile_type", "FLOOR"))
+
+	rebuild_astar()
+	return {"ok": true, "reason": "%s installiert (-%d Cr)!" % [str(mod.get("name", module_id)), cost if charge_credits else 0]}
+
+
+func get_scan_shadow_tiles() -> Array[Vector2i]:
+	## External pods & heavy turrets cast a protective Scan-Shadow 3 tiles inward into the hull!
+	var shadowed: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	for hp in hardpoints.values():
+		var has_attach := (not str(hp.get("cargo_uid", "")).is_empty()) or (not str(hp.get("module_id", "")).is_empty())
+		if not has_attach:
+			continue
+		var hgp: Vector2i = hp["grid_pos"]
+		var dy := 1 if str(hp.get("side", "port")) == "port" else -1
+		for step in range(1, 5):
+			for dx in [-1, 0, 1]:
+				var cand := Vector2i(hgp.x + dx, hgp.y + dy * step)
+				if is_in_bounds(cand) and get_tile(cand) != "VOID" and not seen.has(cand):
+					seen[cand] = true
+					shadowed.append(cand)
+	return shadowed
 
 
 func toggle_door_lock(gp: Vector2i) -> bool:
@@ -167,7 +240,8 @@ func is_walkable_tile_type(t: String) -> bool:
 
 
 func is_walkable(gp: Vector2i) -> bool:
-	return is_walkable_tile_type(get_tile(gp)) and not is_door_locked(gp)
+	var has_blocking_mod := installed_modules.has(gp) and str(installed_modules[gp]) in ["mod_dummy_coolant_tank", "mod_aux_reactor_cell"]
+	return is_walkable_tile_type(get_tile(gp)) and not is_door_locked(gp) and not has_blocking_mod
 
 
 func tile_to_local_center(gp: Vector2i) -> Vector2:
@@ -271,7 +345,7 @@ func move_cargo(uid: String, target_gp: Vector2i) -> Dictionary:
 	var target_hp := get_hardpoint_at(target_gp)
 
 	if not target_hp.is_empty():
-		if not str(target_hp.get("cargo_uid", "")).is_empty():
+		if not str(target_hp.get("cargo_uid", "")).is_empty() or not str(target_hp.get("module_id", "")).is_empty():
 			return {"ok": false, "reason": "Außen-Hardpoint bereits belegt!"}
 		if float(item_def.get("mass_kg", 20.0)) > float(target_hp.get("max_mass_kg", 150.0)):
 			return {"ok": false, "reason": "Zu schwer für diesen Hardpoint!"}
@@ -290,6 +364,8 @@ func move_cargo(uid: String, target_gp: Vector2i) -> Dictionary:
 	var tt := get_tile(target_gp)
 	if tt in ["VOID", "WALL", "REACTOR", "THRUSTER", "SECRET_WALL", "COCKPIT_HELM", "ANIMAL_CAGE"]:
 		return {"ok": false, "reason": "Hier kann keine Fracht abgelegt werden."}
+	if installed_modules.has(target_gp):
+		return {"ok": false, "reason": "Kachel durch Schiffs-Modul belegt."}
 	var occ := get_cargo_at(target_gp)
 	if not occ.is_empty() and str(occ["uid"]) != uid:
 		return {"ok": false, "reason": "Kachel bereits durch andere Kiste belegt."}
@@ -334,6 +410,14 @@ func repair_damage(gp: Vector2i) -> bool:
 	return true
 
 
+func repair_all_damage() -> int:
+	var cnt := damage_map.size()
+	var keys := damage_map.keys()
+	for gp in keys:
+		repair_damage(gp)
+	return cnt
+
+
 func find_tile_of_type(tile_type: String) -> Vector2i:
 	for y in range(height):
 		for x in range(width):
@@ -357,6 +441,10 @@ func compute_metrics() -> Dictionary:
 	var hidden_tiles := 0
 	var weighted_pos := Vector2.ZERO
 	var total_mass := base_mass_t
+	var total_thrust := base_thrust_kn
+	var extra_sensor_m := 0.0
+	var void_reduction := 0.0
+	var profile_reduction := 0.0
 
 	var non_void := 0
 	for y in range(height):
@@ -375,6 +463,17 @@ func compute_metrics() -> Dictionary:
 		for x in range(width):
 			if get_tile(Vector2i(x, y)) != "VOID":
 				weighted_pos += Vector2(float(x) + 0.5, float(y) + 0.5) * tile_mass
+
+	# Installed interior & external ship modules!
+	for mgp in installed_modules.keys():
+		var mdef := DataRegistry.get_by_id("ship_modules", str(installed_modules[mgp]))
+		var mm := float(mdef.get("mass_t", 3.0))
+		total_mass += mm
+		weighted_pos += Vector2(float(mgp.x) + 0.5, float(mgp.y) + 0.5) * mm
+		total_thrust += float(mdef.get("thrust_bonus_kn", 0.0))
+		extra_sensor_m += float(mdef.get("sensor_bonus_m", 0.0))
+		void_reduction += float(mdef.get("void_reduction", 0.0))
+		profile_reduction += float(mdef.get("sensor_profile_reduction_m", 0.0))
 
 	var exposed_contra := 0
 	var hidden_contra := 0
@@ -404,18 +503,20 @@ func compute_metrics() -> Dictionary:
 	var total_comp := clampf(nav_comp + float(pil_skill) * 0.04, 0.0, 1.0)
 	var eff_drift_deg := raw_drift_deg * (1.0 - total_comp)
 
-	var tm_ratio := base_thrust_kn / maxf(1.0, total_mass)
+	var tm_ratio := total_thrust / maxf(1.0, total_mass)
 	var max_speed := 2.5 * tm_ratio
 	if max_speed >= 80.0:
 		max_speed = 35.0 * pow(tm_ratio, 0.24)
 
-	var void_ratio := float(hidden_tiles) / float(maxi(1, hull_tiles))
-	var profile_m := base_sensor_profile_m + (1000.0 if GameState.transponder_active else 0.0)
+	var raw_void := float(hidden_tiles) / float(maxi(1, hull_tiles))
+	var void_ratio := maxf(0.0, raw_void - void_reduction)
+	var profile_m := maxf(120.0, base_sensor_profile_m - profile_reduction) + (1000.0 if GameState.transponder_active else 0.0)
 	var sp := GameState.get_species()
 	var sensor_bonus := 1.15 if "SHARP_SENSORS" in sp.get("traits", []) else 1.0
 
 	return {
 		"total_mass_t": total_mass,
+		"total_thrust_kn": total_thrust,
 		"max_speed_ms": max_speed,
 		"com_grid": com_grid,
 		"raw_drift_deg": raw_drift_deg,
@@ -428,7 +529,8 @@ func compute_metrics() -> Dictionary:
 		"exposed_contraband": exposed_contra,
 		"hidden_contraband": hidden_contra,
 		"legal_cargo": legal_count,
+		"installed_module_count": installed_modules.size(),
 		"active_damage_count": damage_map.size(),
-		"sensor_strength_m": sensor_strength_m * sensor_bonus,
+		"sensor_strength_m": (sensor_strength_m + extra_sensor_m) * sensor_bonus,
 		"sensor_profile_m": profile_m,
 	}

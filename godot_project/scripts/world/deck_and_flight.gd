@@ -39,14 +39,22 @@ var _stars: Array = []
 
 # UI references
 var _hud_layer: CanvasLayer
+var _brand_lbl: Label
 var _top_status_lbl: Label
 var _zoom_mode_lbl: Label
 var _telemetry_pill_lbl: Label
 var _log_lbl: Label
 var _squad_vbox: VBoxContainer
 var _livery_btns: Dictionary = {}
+var _ship_switch_btns: Dictionary = {}
 var _stance_btns: Dictionary = {}
+var _build_btns: Dictionary = {}
 var _transponder_btn: Button
+var _build_toggle_btn: Button
+var _build_bar: PanelContainer
+var _dock_prompt_panel: PanelContainer
+var _dock_prompt_lbl: Label
+var _nearby_dock_name: String = ""
 var _drawer_panel: PanelContainer
 var _drawer_toggle_btn: Button
 var _controls_modal: PanelContainer
@@ -122,6 +130,8 @@ func _ready() -> void:
 		ship.trigger_test_mishap_emergency()
 	if QaCapture.cli_start_inspection:
 		ship.start_customs_inspection()
+	if QaCapture.cli_build_demo:
+		_install_qa_build_demo()
 	if not QaCapture.cli_open_panel.is_empty():
 		var idef := DataRegistry.get_by_id("interactables", QaCapture.cli_open_panel)
 		if not idef.is_empty():
@@ -210,6 +220,16 @@ func _update_hover_feedback() -> void:
 	var mouse_screen := get_viewport().get_mouse_position()
 	var local_p := ship.to_local(mouse_world)
 	var gp := ship.grid.local_to_tile(local_p)
+
+	# Build-Mode Placement Tooltip (takes priority when building modules!)
+	if not ship.build_module_id.is_empty():
+		var mdef := DataRegistry.get_by_id("ship_modules", ship.build_module_id)
+		var chk := ship.grid.can_place_module(ship.build_module_id, gp)
+		ship.hover_tile = gp
+		ship.queue_redraw()
+		var col := "#3CE89E" if bool(chk["ok"]) else "#E63956"
+		_show_tooltip("BAU-MODUS: %s (%d Cr)\n%s  |  [RMB/ESC] Abbrechen" % [str(mdef.get("name", "")), int(mdef.get("cost_credits", 0)), str(chk["reason"])], mouse_screen, col)
+		return
 
 	# 1. Check Crew / Bots / Passengers / Inspector under cursor
 	var hit_unit: CrewUnit = null
@@ -310,11 +330,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F1:
 			_controls_modal.visible = not _controls_modal.visible
 			return
+		if event.keycode == KEY_B:
+			_toggle_build_bar()
+			return
+		if event.keycode == KEY_E and not _nearby_dock_name.is_empty():
+			_open_dock_menu()
+			return
 		if event.keycode == KEY_C:
 			cam_pan_offset = Vector2.ZERO
 			return
 		if event.keycode == KEY_ESCAPE:
-			if _tactile_overlay.visible:
+			if not ship.build_module_id.is_empty():
+				_select_build_module("")
+			elif _build_bar.visible:
+				_toggle_build_bar()
+			elif _tactile_overlay.visible:
 				_tactile_overlay.close_panel()
 			elif _controls_modal.visible:
 				_controls_modal.visible = false
@@ -388,6 +418,17 @@ func _on_lmb_down() -> void:
 	var mouse_world := get_global_mouse_position()
 	var local_p := ship.to_local(mouse_world)
 	var gp := ship.grid.local_to_tile(local_p)
+
+	# 0. Active Ship-Build Mode: LMB installs the selected interior/external module!
+	if not ship.build_module_id.is_empty():
+		var res := ship.grid.place_module(ship.build_module_id, gp, true)
+		_push_log("WERFT/BAU", str(res.get("reason", "")))
+		if bool(res.get("ok", false)):
+			ship._recompute_metrics()
+			ship.queue_redraw()
+			ship.roof_layer.queue_redraw()
+			_update_dynamic_hud()
+		return
 
 	# 1. Clicking a wandering/tampering passenger sends them straight back to their seat!
 	for u in ship.units:
@@ -466,6 +507,9 @@ func _on_lmb_up() -> void:
 
 
 func _on_rmb_down() -> void:
+	if not ship.build_module_id.is_empty():
+		_select_build_module("")
+		return
 	var mouse_world := get_global_mouse_position()
 	if _is_flight_mode():
 		ship.set_autopilot_waypoint(mouse_world)
@@ -666,10 +710,10 @@ func _build_hud() -> void:
 	thbox.add_theme_constant_override("separation", 14)
 	top.add_child(thbox)
 
-	var brand := Label.new()
-	brand.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
-	UiThemeFactory.style_header_label(brand, 14, "#22E3FF")
-	thbox.add_child(brand)
+	_brand_lbl = Label.new()
+	_brand_lbl.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
+	UiThemeFactory.style_header_label(_brand_lbl, 14, "#22E3FF")
+	thbox.add_child(_brand_lbl)
 
 	_zoom_mode_lbl = Label.new()
 	UiThemeFactory.style_mono_label(_zoom_mode_lbl, 12, "#F2B134")
@@ -691,6 +735,12 @@ func _build_hud() -> void:
 	_transponder_btn = Button.new()
 	_transponder_btn.pressed.connect(func(): GameState.set_transponder(not GameState.transponder_active); _update_dynamic_hud())
 	thbox.add_child(_transponder_btn)
+
+	_build_toggle_btn = Button.new()
+	_build_toggle_btn.text = "⚒ BAUEN / MODULE [B]"
+	UiThemeFactory.style_button(_build_toggle_btn, false, "#3CE89E")
+	_build_toggle_btn.pressed.connect(_toggle_build_bar)
+	thbox.add_child(_build_toggle_btn)
 
 	_drawer_toggle_btn = Button.new()
 	_drawer_toggle_btn.text = "☰ MENÜ / VERWALTUNG"
@@ -871,6 +921,36 @@ func _build_hud() -> void:
 	_bot_slot_box.add_theme_constant_override("separation", 5)
 	dvbox.add_child(_bot_slot_box)
 
+	# Ship Hangar Switcher (3 Distinct Playable Ships!)
+	var sh_title := Label.new()
+	sh_title.text = "SCHIFFS-HANGAR (3 SPIELBARE SCHIFFE):"
+	UiThemeFactory.style_mono_label(sh_title, 11, "#F2B134")
+	dvbox.add_child(sh_title)
+
+	for sh_def in DataRegistry.get_list("ships"):
+		var sh_id := str(sh_def["id"])
+		var sb := Button.new()
+		sb.text = "%s (%s)" % [str(sh_def["name"]), str(sh_def.get("ship_class", "")).substr(0, 18)]
+		sb.pressed.connect(func(): _switch_active_ship(sh_id))
+		dvbox.add_child(sb)
+		_ship_switch_btns[sh_id] = sb
+	_refresh_ship_switch_buttons()
+
+	var rep_btn := Button.new()
+	rep_btn.text = "WERFT-REPARATUR (ALLE SCHÄDEN, -250 Cr)"
+	UiThemeFactory.style_button(rep_btn, false, "#3CE89E")
+	rep_btn.pressed.connect(func():
+		var cnt := ship.grid.repair_all_damage()
+		if cnt > 0 and GameState.credits >= 250:
+			GameState.credits -= 250
+			_push_log("WERFT", "%d Hüllenschäden im Dock komplett repariert (-250 Cr)." % cnt)
+		else:
+			_push_log("WERFT", "Keine aktiven Hüllenschäden vorhanden.")
+		ship.queue_redraw()
+		_update_dynamic_hud()
+	)
+	dvbox.add_child(rep_btn)
+
 	# Ship Paint Livery Switcher (moved out of main HUD into collapsible Dock/Menu drawer!)
 	var liv_title := Label.new()
 	liv_title.text = "SCHIFFS-LACKIERUNG (RAUMDOCK-VORSCHAU):"
@@ -888,6 +968,77 @@ func _build_hud() -> void:
 		dvbox.add_child(lb)
 		_livery_btns[lid] = lb
 	_refresh_livery_buttons()
+
+	# --- LIVE SHIP-BUILD / MODULE OUTFITTING BAR ([B] KEY!) ---
+	_build_bar = PanelContainer.new()
+	_build_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_build_bar.offset_left = 304
+	_build_bar.offset_right = -14
+	_build_bar.offset_top = -178
+	_build_bar.offset_bottom = -82
+	_build_bar.visible = false
+	_build_bar.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091527", "#3CE89E", 2, 6, 0.95, "#3CE89E"))
+	root.add_child(_build_bar)
+
+	var bbar_v := VBoxContainer.new()
+	bbar_v.add_theme_constant_override("separation", 5)
+	_build_bar.add_child(bbar_v)
+	var bbar_h := HBoxContainer.new()
+	var bbar_lbl := Label.new()
+	bbar_lbl.text = "⚒ SCHIFFS-AUSBAU & AUSSEN-MODULE  (Klick auf Modul → Klick auf Deck / Mag-Clamp Hardpoint!)"
+	UiThemeFactory.style_header_label(bbar_lbl, 12, "#3CE89E")
+	bbar_h.add_child(bbar_lbl)
+	var bsp := Control.new()
+	bsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bbar_h.add_child(bsp)
+	var bclose := Button.new()
+	bclose.text = "FERTIG [ESC]"
+	UiThemeFactory.style_button(bclose, false, "#E63956")
+	bclose.pressed.connect(_toggle_build_bar)
+	bbar_h.add_child(bclose)
+	bbar_v.add_child(bbar_h)
+
+	var bscroll := ScrollContainer.new()
+	bscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bbar_v.add_child(bscroll)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 6)
+	bscroll.add_child(brow)
+
+	for mdef in DataRegistry.get_list("ship_modules"):
+		var mid := str(mdef["id"])
+		var is_ext := str(mdef.get("slot_type", "")) == "EXTERNAL_HARDPOINT"
+		var btn := Button.new()
+		btn.text = "%s\n%d Cr  [%s]" % [str(mdef["name"]).substr(0, 20), int(mdef["cost_credits"]), "AUSSEN" if is_ext else "INNEN"]
+		btn.tooltip_text = str(mdef.get("desc", ""))
+		btn.custom_minimum_size = Vector2(158, 48)
+		UiThemeFactory.style_button(btn, false, "#F2B134" if is_ext else "#3CE89E")
+		btn.pressed.connect(func(): _select_build_module(mid))
+		brow.add_child(btn)
+		_build_btns[mid] = btn
+
+	# --- SECTOR STATION DOCKING PROMPT ([E] ANDOCKEN!) ---
+	_dock_prompt_panel = PanelContainer.new()
+	_dock_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dock_prompt_panel.offset_left = -220
+	_dock_prompt_panel.offset_right = 220
+	_dock_prompt_panel.offset_top = -142
+	_dock_prompt_panel.offset_bottom = -88
+	_dock_prompt_panel.visible = false
+	_dock_prompt_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1D33", "#F2B134", 2, 6, 0.96, "#F2B134"))
+	var dh := HBoxContainer.new()
+	dh.add_theme_constant_override("separation", 10)
+	_dock_prompt_panel.add_child(dh)
+	_dock_prompt_lbl = Label.new()
+	_dock_prompt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiThemeFactory.style_header_label(_dock_prompt_lbl, 13, "#F2B134")
+	dh.add_child(_dock_prompt_lbl)
+	var dbtn := Button.new()
+	dbtn.text = "[E] DOCK ÖFFNEN"
+	UiThemeFactory.style_cta_button(dbtn, "#F2B134", "#FFE08A")
+	dbtn.pressed.connect(_open_dock_menu)
+	dh.add_child(dbtn)
+	root.add_child(_dock_prompt_panel)
 
 	# --- COMPACT BOTTOM STATUS & LOG BAR ---
 	var bottom := PanelContainer.new()
@@ -1025,6 +1176,63 @@ func _refresh_livery_buttons() -> void:
 		UiThemeFactory.style_button(_livery_btns[lid], lid == GameState.active_livery_id, str(liv.get("hull_stripe", "#22E3FF")))
 
 
+func _refresh_ship_switch_buttons() -> void:
+	for sid in _ship_switch_btns.keys():
+		UiThemeFactory.style_button(_ship_switch_btns[sid], sid == ship.grid.ship_id, "#F2B134")
+
+
+func _switch_active_ship(new_ship_id: String) -> void:
+	ship.switch_ship(new_ship_id)
+	_brand_lbl.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
+	_refresh_ship_switch_buttons()
+	_refresh_livery_buttons()
+	_rebuild_squad_hud()
+	_update_dynamic_hud()
+
+
+func _toggle_build_bar() -> void:
+	_build_bar.visible = not _build_bar.visible
+	UiThemeFactory.style_button(_build_toggle_btn, _build_bar.visible, "#3CE89E")
+	if not _build_bar.visible:
+		_select_build_module("")
+	elif _is_flight_mode():
+		target_zoom = 1.75
+
+
+func _select_build_module(mid: String) -> void:
+	ship.build_module_id = "" if ship.build_module_id == mid else mid
+	for k in _build_btns.keys():
+		var mdef := DataRegistry.get_by_id("ship_modules", k)
+		var is_ext := str(mdef.get("slot_type", "")) == "EXTERNAL_HARDPOINT"
+		UiThemeFactory.style_button(_build_btns[k], k == ship.build_module_id, "#F2B134" if is_ext else "#3CE89E")
+	ship.queue_redraw()
+
+
+func _open_dock_menu() -> void:
+	_drawer_panel.visible = true
+	UiThemeFactory.style_button(_drawer_toggle_btn, true, "#22E3FF")
+	_push_log("DOCK", "Angedockt bei %s — Werft, Lackierung, Schiffswechsel & Reparatur verfügbar!" % (_nearby_dock_name if not _nearby_dock_name.is_empty() else "Raumdock"))
+
+
+func _install_qa_build_demo() -> void:
+	# Places 1 interior Dummy Tank + 1 Aux Reactor + 2 External Attachments so QA proves build & attachment visuals live!
+	ship.grid.place_module("mod_dummy_coolant_tank", Vector2i(7, 6), false)
+	ship.grid.place_module("mod_aux_reactor_cell", Vector2i(6, 5), false)
+	var free_hps: Array[Vector2i] = []
+	for hp in ship.grid.hardpoints.values():
+		if str(hp.get("cargo_uid", "")).is_empty() and str(hp.get("module_id", "")).is_empty():
+			free_hps.append(hp["grid_pos"])
+	if free_hps.size() >= 1:
+		ship.grid.place_module("ext_sensor_array", free_hps[0], false)
+	if free_hps.size() >= 2:
+		ship.grid.place_module("ext_point_defense_turret", free_hps[1], false)
+	ship._recompute_metrics()
+	ship.queue_redraw()
+	ship.roof_layer.queue_redraw()
+	_build_bar.visible = true
+	UiThemeFactory.style_button(_build_toggle_btn, true, "#3CE89E")
+
+
 func _rebuild_squad_hud() -> void:
 	for ch in _squad_vbox.get_children():
 		ch.queue_free()
@@ -1131,6 +1339,17 @@ func _update_dynamic_hud() -> void:
 	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
 	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
 	_on_metrics_updated(ship.metrics)
+
+	# Check proximity to sector stations / casino / wreck for Docking prompt!
+	_nearby_dock_name = ""
+	for ct in _sector_contacts:
+		if str(ct["type"]) != "patrol" and ship.global_position.distance_to(ct["pos"]) <= 270.0:
+			_nearby_dock_name = str(ct["name"])
+			break
+	if _dock_prompt_panel != null:
+		_dock_prompt_panel.visible = (not _nearby_dock_name.is_empty()) and (not _build_bar.visible)
+		if _dock_prompt_panel.visible:
+			_dock_prompt_lbl.text = "IN REICHWEITE: %s" % _nearby_dock_name
 
 
 func _push_log(category: String, text: String) -> void:

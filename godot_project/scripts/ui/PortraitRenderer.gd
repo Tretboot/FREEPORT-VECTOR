@@ -1,21 +1,21 @@
 class_name PortraitRenderer
 extends Control
-## Modular Neo-Anime Paperdoll Portrait & Top-Down Wusel Sprite Compositor.
-## Layers real transparent Nano Banana assets:
-##   1) Cybernetic Extra Arms (behind torso when 3 or 4 arms selected on 2-arm body)
-##   2) Base Character Bust (Androgynous/Type A/B, Unit-09 Synth, Keth 4-Arm, Silt/Rogue, Industrial Bot)
-##   3) Modular Swappable Hairstyle tinted live via `paperdoll_tint.gdshader`
-##   4) Modular Accessories (Neon AR Visor, Cyber-Eye Implant, Pilot Headset)
-## Plus crisp holographic concentric HUD backdrop (Style C) and real 1x/3x Wusel Sprite preview (Style E)!
+## Modular Neo-Anime Paperdoll Portrait & Top-Down Wusel Sprite Compositor (v2).
+## Supports live facial & body proportion sculpting (Face Width, Face Length, Shoulder Width),
+## 8 diverse skin tones, 10 natural & Neo-Anime hair colors, 9 authentic hairstyles,
+## 5 facial hair styles (stubble, full beard, goatee, mustache), 7 face details
+## (glasses, scar, freckles, AR visor, cyber-eye, headset), and 3/4-arm cyber harness!
 
 @export var show_wusel_preview: bool = true
 @export var compact_card_mode: bool = false
 
 const TINT_SHADER_PATH := "res://assets/shaders/paperdoll_tint.gdshader"
+const MORPH_SHADER_PATH := "res://assets/shaders/paperdoll_skin_outfit.gdshader"
 
 const BASE_PATHS := {
 	"nova_bald": "res://assets/portraits/bases/body_nova_bald.png",
 	"nova_full": "res://assets/portraits/bases/body_nova_full.png",
+	"smuggler_bald": "res://assets/portraits/bases/body_smuggler_bald.png",
 	"unit09_bald": "res://assets/portraits/bases/body_unit09_bald.png",
 	"unit09_full": "res://assets/portraits/bases/body_unit09_full.png",
 	"keth4_full": "res://assets/portraits/bases/body_keth4_full.png",
@@ -26,14 +26,28 @@ const BASE_PATHS := {
 
 const HAIR_PATHS := {
 	"tousled_anime": "res://assets/portraits/layers/hair_tousled_anime.png",
+	"smuggler_wave": "res://assets/portraits/layers/hair_smuggler_wave.png",
 	"sleek_bob": "res://assets/portraits/layers/hair_sleek_bob.png",
 	"undercut_visor": "res://assets/portraits/layers/hair_undercut_visor.png",
 	"long_ponytail": "res://assets/portraits/layers/hair_long_ponytail.png",
+	"long_flowing": "res://assets/portraits/layers/hair_long_flowing.png",
+	"curly_volume": "res://assets/portraits/layers/hair_curly_volume.png",
+	"buzz_fade": "res://assets/portraits/layers/hair_buzz_fade.png",
+}
+
+const BEARD_PATHS := {
+	"stubble": "res://assets/portraits/layers/beard_stubble.png",
+	"full_beard": "res://assets/portraits/layers/beard_full.png",
+	"goatee": "res://assets/portraits/layers/beard_goatee.png",
+	"mustache": "res://assets/portraits/layers/beard_mustache.png",
 }
 
 const ACC_PATHS := {
 	"visor_shades": "res://assets/portraits/layers/acc_visor_shades.png",
 	"cyber_eye": "res://assets/portraits/layers/acc_cyber_eye.png",
+	"pilot_glasses": "res://assets/portraits/layers/acc_pilot_glasses.png",
+	"scar": "res://assets/portraits/layers/acc_scar.png",
+	"freckles": "res://assets/portraits/layers/acc_freckles.png",
 	"headset": "res://assets/portraits/layers/acc_headset.png",
 	"extra_arms": "res://assets/portraits/layers/acc_extra_arms.png",
 }
@@ -53,26 +67,30 @@ const WUSEL_PATHS := {
 	"rost_marder": "res://assets/sprites/wusel/rost_marder.png",
 }
 
-# Verified pixel anchors in 384x448 base bust space!
 const HEAD_ANCHORS := {
 	"nova": {"cx": 196.0, "eye_y": 100.0, "hair_y": 8.0, "hair_s": 0.90, "arms_y": 178.0},
+	"smuggler": {"cx": 206.0, "eye_y": 104.0, "hair_y": 12.0, "hair_s": 0.88, "arms_y": 186.0},
 	"unit09": {"cx": 194.0, "eye_y": 96.0, "hair_y": 4.0, "hair_s": 0.88, "arms_y": 184.0},
 	"keth4": {"cx": 190.0, "eye_y": 84.0, "hair_y": 0.0, "hair_s": 0.92, "arms_y": 180.0},
-	"silt": {"cx": 208.0, "eye_y": 108.0, "hair_y": 14.0, "hair_s": 0.88, "arms_y": 186.0},
+	"silt": {"cx": 206.0, "eye_y": 106.0, "hair_y": 12.0, "hair_s": 0.88, "arms_y": 186.0},
 	"industrial_bot": {"cx": 192.0, "eye_y": 132.0, "hair_y": 12.0, "hair_s": 0.85, "arms_y": 190.0},
 }
 
 static var _tex_cache: Dictionary = {}
 static var _tint_shader: Shader
+static var _morph_shader: Shader
 
 var profile: Dictionary = {}
 var _stage: Control
 var _tex_arms: TextureRect
 var _tex_body: TextureRect
-var _tex_hair: TextureRect
+var _tex_beard: TextureRect
 var _tex_acc_face: TextureRect
+var _tex_hair: TextureRect
 var _tex_acc_headset: TextureRect
+var _body_mat: ShaderMaterial
 var _hair_mat: ShaderMaterial
+var _beard_mat: ShaderMaterial
 var _anim_t: float = 0.0
 
 
@@ -84,7 +102,6 @@ static func load_tex(path: String) -> Texture2D:
 		if t is Texture2D:
 			_tex_cache[path] = t
 			return t
-	# Bulletproof direct PNG loader (works immediately for newly generated assets & user://mods/!)
 	var abs_p := ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(abs_p):
 		var img := Image.load_from_file(abs_p)
@@ -109,6 +126,8 @@ static func get_wusel_texture_for_profile(prof: Dictionary) -> Texture2D:
 		return load_tex(WUSEL_PATHS["unit09"])
 	if body_type == "heavy_alien" or sp_id == "keth_hauler" or morph == "arms_4":
 		return load_tex(WUSEL_PATHS["keth4"])
+	if body_type == "smuggler_rogue":
+		return load_tex(WUSEL_PATHS["passenger_neutral"])
 	if sp_id == "silt_chameleon" or face_id == "visor_shades":
 		return load_tex(WUSEL_PATHS["rogue"])
 	if str(prof.get("role", "")) == "passenger":
@@ -120,6 +139,8 @@ func _ready() -> void:
 	clip_contents = true
 	if _tint_shader == null and ResourceLoader.exists(TINT_SHADER_PATH):
 		_tint_shader = load(TINT_SHADER_PATH)
+	if _morph_shader == null and ResourceLoader.exists(MORPH_SHADER_PATH):
+		_morph_shader = load(MORPH_SHADER_PATH)
 
 	_stage = Control.new()
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,12 +149,24 @@ func _ready() -> void:
 
 	_tex_arms = _make_layer_rect()
 	_tex_body = _make_layer_rect()
+	if _morph_shader != null:
+		_body_mat = ShaderMaterial.new()
+		_body_mat.shader = _morph_shader
+		_tex_body.material = _body_mat
+
+	_tex_beard = _make_layer_rect()
+	if _tint_shader != null:
+		_beard_mat = ShaderMaterial.new()
+		_beard_mat.shader = _tint_shader
+		_tex_beard.material = _beard_mat
+
+	_tex_acc_face = _make_layer_rect()
 	_tex_hair = _make_layer_rect()
 	if _tint_shader != null:
 		_hair_mat = ShaderMaterial.new()
 		_hair_mat.shader = _tint_shader
 		_tex_hair.material = _hair_mat
-	_tex_acc_face = _make_layer_rect()
+
 	_tex_acc_headset = _make_layer_rect()
 
 	resized.connect(_layout_layers)
@@ -171,7 +204,9 @@ func _pick_base_family() -> String:
 		return "unit09"
 	if body_type == "heavy_alien" or sp_id == "keth_hauler":
 		return "keth4"
-	if sp_id == "silt_chameleon" or body_type == "type_a":
+	if body_type == "smuggler_rogue" or body_type == "type_a":
+		return "smuggler"
+	if sp_id == "silt_chameleon":
 		return "silt"
 	return "nova"
 
@@ -182,43 +217,61 @@ func _refresh_layers() -> void:
 	var fam := _pick_base_family()
 	var hairstyle := str(profile.get("hairstyle_id", "tousled_anime"))
 	var hair_hex := str(profile.get("hair_color_hex", "#38C6FF"))
+	var beard_id := str(profile.get("facial_hair_id", "none"))
 	var face_id := str(profile.get("face_id", "sharp_smirk"))
 	var morph_id := str(profile.get("morphology_id", "arms_2"))
+	var skin_hex := str(profile.get("skin_hex", "#F4D4BC"))
 	var outfit_trim := Color(str(profile.get("outfit_trim_hex", "#22E3FF")))
 
-	# Use pristine native hair bust when exact signature preset matches, or bald base + modular tinted Nano Banana hair!
+	var fw := clampf(float(profile.get("face_width", 1.0)), 0.82, 1.20)
+	var fh := clampf(float(profile.get("face_height", 1.0)), 0.88, 1.14)
+	var sw := clampf(float(profile.get("shoulder_width", 1.0)), 0.85, 1.20)
+
 	var use_modular_hair := (fam != "industrial_bot") and (hairstyle != "chrome_dome")
 	var base_key := fam + "_bald"
 	if fam == "keth4":
 		base_key = "keth4_full"
 	elif fam == "industrial_bot":
 		base_key = "industrial_bot"
-	elif fam == "nova" and hairstyle == "tousled_anime" and hair_hex.to_upper() == "#38C6FF":
+	elif fam == "nova" and hairstyle == "tousled_anime" and hair_hex.to_upper() == "#38C6FF" and beard_id == "none":
 		base_key = "nova_full"
 		use_modular_hair = false
-	elif fam == "unit09" and hairstyle == "sleek_bob" and hair_hex.to_upper() == "#E6F0FA":
+	elif fam == "unit09" and hairstyle == "sleek_bob" and hair_hex.to_upper() == "#E6F0FA" and beard_id == "none":
 		base_key = "unit09_full"
 		use_modular_hair = false
 
 	_tex_body.texture = load_tex(BASE_PATHS.get(base_key, BASE_PATHS["nova_full"]))
-	# Subtle tasteful tint if player chooses non-default species skin on a shared base
-	var sp_id := str(profile.get("species_id", "human"))
-	if fam == "nova" and sp_id == "veylan_nomad":
-		_tex_body.modulate = Color(0.88, 0.96, 1.04, 1.0)
-	elif fam == "nova" and sp_id == "synth_hybrid":
-		_tex_body.modulate = Color(0.95, 0.98, 1.03, 1.0)
-	elif fam == "industrial_bot":
-		_tex_body.modulate = Color(1.0, 1.0, 1.0, 1.0).lerp(outfit_trim, 0.14)
-	else:
-		_tex_body.modulate = Color.WHITE
 
-	# Modular Extra Cybernetic Arms (when 3 or 4 arms chosen on a non-Keth body!)
+	# Live Facial/Body Morphing + Skin Tone + Outfit Trim Shader!
+	if _body_mat != null:
+		var anc: Dictionary = HEAD_ANCHORS.get(fam, HEAD_ANCHORS["nova"])
+		_body_mat.set_shader_parameter("face_width", fw)
+		_body_mat.set_shader_parameter("face_height", fh)
+		_body_mat.set_shader_parameter("shoulder_width", sw)
+		_body_mat.set_shader_parameter("head_center_uv", Vector2(float(anc["cx"]) / 384.0, float(anc["eye_y"]) / 448.0))
+		var allow_skin_tint := fam in ["nova", "smuggler", "silt"]
+		var is_default_skin := skin_hex.to_upper() == "#F4D4BC"
+		_body_mat.set_shader_parameter("skin_target", Color(skin_hex))
+		_body_mat.set_shader_parameter("skin_tint_strength", 0.0 if (not allow_skin_tint or is_default_skin) else 0.92)
+		_body_mat.set_shader_parameter("outfit_trim_target", outfit_trim)
+		_body_mat.set_shader_parameter("trim_tint_strength", 0.85 if outfit_trim.to_html(false).to_upper() != "22E3FF" else 0.0)
+
+	# Extra Cybernetic Arms (3 or 4 arms on non-Keth)
 	var show_extra_arms := (morph_id == "arms_3" or morph_id == "arms_4") and fam != "keth4"
 	_tex_arms.visible = show_extra_arms
 	if show_extra_arms:
 		_tex_arms.texture = load_tex(ACC_PATHS["extra_arms"])
 
-	# Modular Swappable Hair Layer tinted cleanly with our Neo-Anime Cel Shader!
+	# Facial Hair (tinted live to match chosen hair color!)
+	var show_beard := (fam != "industrial_bot" and beard_id != "none" and BEARD_PATHS.has(beard_id))
+	_tex_beard.visible = show_beard
+	if show_beard:
+		_tex_beard.texture = load_tex(BEARD_PATHS[beard_id])
+		if _beard_mat != null:
+			_beard_mat.set_shader_parameter("tint_color", Color(hair_hex))
+			_beard_mat.set_shader_parameter("tint_strength", 0.95)
+
+	# Modular Hair Layer
 	_tex_hair.visible = use_modular_hair and HAIR_PATHS.has(hairstyle)
 	if _tex_hair.visible:
 		_tex_hair.texture = load_tex(HAIR_PATHS[hairstyle])
@@ -226,18 +279,17 @@ func _refresh_layers() -> void:
 			_hair_mat.set_shader_parameter("tint_color", Color(hair_hex))
 			_hair_mat.set_shader_parameter("tint_strength", 1.0)
 
-	# Modular Face Accessories (AR Visor / Cyber-Eye)
-	if fam != "industrial_bot" and (face_id == "visor_shades" or hairstyle == "undercut_visor"):
+	# Modular Face Details (AR Visor / Pilot Glasses / Cyber-Eye / Scar / Freckles)
+	if fam != "industrial_bot" and ACC_PATHS.has(face_id):
+		_tex_acc_face.visible = true
+		_tex_acc_face.texture = load_tex(ACC_PATHS[face_id])
+	elif fam != "industrial_bot" and hairstyle == "undercut_visor":
 		_tex_acc_face.visible = true
 		_tex_acc_face.texture = load_tex(ACC_PATHS["visor_shades"])
-	elif fam != "industrial_bot" and face_id == "cyber_eye":
-		_tex_acc_face.visible = true
-		_tex_acc_face.texture = load_tex(ACC_PATHS["cyber_eye"])
 	else:
 		_tex_acc_face.visible = false
 
-	# Sleek Comms Headset on human/synth pilots unless already built in on Nova full
-	var show_headset := (fam != "industrial_bot" and fam != "keth4" and base_key != "nova_full" and face_id != "visor_shades")
+	var show_headset := (fam != "industrial_bot" and fam != "keth4" and base_key != "nova_full" and face_id != "visor_shades" and face_id != "pilot_glasses")
 	_tex_acc_headset.visible = show_headset and not compact_card_mode
 	if _tex_acc_headset.visible:
 		_tex_acc_headset.texture = load_tex(ACC_PATHS["headset"])
@@ -253,27 +305,21 @@ func _layout_layers() -> void:
 	if w <= 8.0 or h <= 8.0:
 		return
 
-	var strip_h := 92.0 if (show_wusel_preview and not compact_card_mode) else 0.0
-	var avail_h := maxf(32.0, h - strip_h - 10.0)
+	var strip_h := 88.0 if (show_wusel_preview and not compact_card_mode) else 0.0
+	var avail_h := maxf(32.0, h - strip_h - 8.0)
 	var avail_w := maxf(32.0, w - 12.0)
 
-	# Base canvas coordinate system is 384x448
 	var sc := minf(avail_w / 384.0, avail_h / 448.0)
 	if compact_card_mode:
-		# Zoom onto upper bust & face for crisp Squad HUD portrait cards!
 		sc = maxf(w / 240.0, h / 240.0)
 		var bw := 384.0 * sc
 		var bh := 448.0 * sc
-		var bx := (w - bw) * 0.5
-		var by := -bh * 0.04
-		_position_all(bx, by, sc)
+		_position_all((w - bw) * 0.5, -bh * 0.04, sc)
 		return
 
 	var body_w := 384.0 * sc
 	var body_h := 448.0 * sc
-	var base_x := (w - body_w) * 0.5
-	var base_y := (h - strip_h) - body_h
-	_position_all(base_x, base_y, sc)
+	_position_all((w - body_w) * 0.5, (h - strip_h) - body_h, sc)
 
 
 func _position_all(base_x: float, base_y: float, sc: float) -> void:
@@ -287,27 +333,50 @@ func _position_all(base_x: float, base_y: float, sc: float) -> void:
 	var hairstyle := str(profile.get("hairstyle_id", "tousled_anime"))
 	var face_id := str(profile.get("face_id", "sharp_smirk"))
 
+	var fw := clampf(float(profile.get("face_width", 1.0)), 0.82, 1.20)
+	var fh := clampf(float(profile.get("face_height", 1.0)), 0.88, 1.14)
+	var sw := clampf(float(profile.get("shoulder_width", 1.0)), 0.85, 1.20)
+
 	_tex_body.position = Vector2(base_x, base_y)
 	_tex_body.size = Vector2(384.0 * sc, 448.0 * sc)
 
-	_tex_arms.position = Vector2(base_x - 24.0 * sc, base_y + (arms_y + 16.0) * sc)
-	_tex_arms.size = Vector2(432.0 * sc, 290.0 * sc)
+	var arms_w := 432.0 * sw
+	_tex_arms.position = Vector2(base_x + (192.0 - arms_w * 0.5) * sc, base_y + (arms_y + 16.0) * sc)
+	_tex_arms.size = Vector2(arms_w * sc, 290.0 * sc)
 
+	# Hair tracks face_width & face_height live!
 	var is_pony := hairstyle == "long_ponytail"
-	var h_sz := (196.0 if is_pony else 166.0) * hair_s
-	var hx := cx - h_sz * 0.5 + (14.0 if is_pony else 0.0)
-	var hy := maxf(-6.0, hair_y - (8.0 if is_pony else 0.0))
+	var h_w := (196.0 if is_pony else 166.0) * hair_s * fw
+	var h_h := (196.0 if is_pony else 166.0) * hair_s * fh
+	var hx := cx - h_w * 0.5 + (14.0 if is_pony else 0.0)
+	var hy := maxf(-6.0, hair_y - (8.0 if is_pony else 0.0) - (fh - 1.0) * 18.0)
 	_tex_hair.position = Vector2(base_x + hx * sc, base_y + hy * sc)
-	_tex_hair.size = Vector2(h_sz * sc, h_sz * sc)
+	_tex_hair.size = Vector2(h_w * sc, h_h * sc)
 
+	# Beard tracks lower jaw width & height!
+	var bw := 76.0 * fw
+	var bh := 56.0 * fh
+	_tex_beard.position = Vector2(base_x + (cx - bw * 0.5) * sc, base_y + (eye_y + 6.0 * fh) * sc)
+	_tex_beard.size = Vector2(bw * sc, bh * sc)
+
+	# Face extras track eyes cleanly!
 	if face_id == "visor_shades" or hairstyle == "undercut_visor":
-		_tex_acc_face.position = Vector2(base_x + (cx - 44.0) * sc, base_y + (eye_y - 22.0) * sc)
-		_tex_acc_face.size = Vector2(88.0 * sc, 52.0 * sc)
+		var vw := 88.0 * fw
+		_tex_acc_face.position = Vector2(base_x + (cx - vw * 0.5) * sc, base_y + (eye_y - 22.0) * sc)
+		_tex_acc_face.size = Vector2(vw * sc, 52.0 * fh * sc)
+	elif face_id == "pilot_glasses":
+		var gw := 80.0 * fw
+		_tex_acc_face.position = Vector2(base_x + (cx - gw * 0.5) * sc, base_y + (eye_y - 20.0) * sc)
+		_tex_acc_face.size = Vector2(gw * sc, 50.0 * fh * sc)
+	elif face_id == "scar" or face_id == "freckles":
+		var dw := 78.0 * fw
+		_tex_acc_face.position = Vector2(base_x + (cx - dw * 0.5) * sc, base_y + (eye_y - 18.0) * sc)
+		_tex_acc_face.size = Vector2(dw * sc, 54.0 * fh * sc)
 	else:
-		_tex_acc_face.position = Vector2(base_x + (cx + 2.0) * sc, base_y + (eye_y - 12.0) * sc)
+		_tex_acc_face.position = Vector2(base_x + (cx + 2.0 * fw) * sc, base_y + (eye_y - 12.0) * sc)
 		_tex_acc_face.size = Vector2(30.0 * sc, 24.0 * sc)
 
-	_tex_acc_headset.position = Vector2(base_x + (cx + 4.0) * sc, base_y + (eye_y - 6.0) * sc)
+	_tex_acc_headset.position = Vector2(base_x + (cx + 4.0 * fw) * sc, base_y + (eye_y - 6.0) * sc)
 	_tex_acc_headset.size = Vector2(58.0 * sc, 48.0 * sc)
 
 
@@ -322,13 +391,11 @@ func _draw() -> void:
 		draw_arc(Vector2(w * 0.5, h * 0.5), minf(w, h) * 0.44, 0.0, TAU, 24, Color(0.13, 0.89, 1.0, 0.22), 1.2)
 		return
 
-	# Style C Radial Holographic Sci-Fi Stage Backdrop (subtle tech grid + rotating segmented arcs!)
 	var cx := w * 0.5
-	var strip_h := 92.0 if show_wusel_preview else 0.0
+	var strip_h := 88.0 if show_wusel_preview else 0.0
 	var cy := (h - strip_h) * 0.46
 	var r := minf(w, h - strip_h) * 0.44
 
-	# Subtle tactical grid lines behind character
 	var gcol := Color(0.13, 0.89, 1.0, 0.055)
 	var step := 32.0
 	var gx := fmod(cx, step)
@@ -340,18 +407,14 @@ func _draw() -> void:
 		draw_line(Vector2(0, gy), Vector2(w, gy), gcol, 1.0)
 		gy += step
 
-	# Soft radial cyan glow aura
 	draw_circle(Vector2(cx, cy), r * 0.95, Color(0.13, 0.89, 1.0, 0.05))
 	draw_circle(Vector2(cx, cy), r * 0.65, Color(0.13, 0.89, 1.0, 0.07))
-
-	# Concentric Style C targeting rings with tick segments
 	draw_arc(Vector2(cx, cy), r, 0.0, TAU, 72, Color(0.13, 0.89, 1.0, 0.20), 1.5)
 	draw_arc(Vector2(cx, cy), r * 0.86, _anim_t * 0.25, _anim_t * 0.25 + PI * 0.75, 40, Color(0.13, 0.89, 1.0, 0.48), 2.5)
 	draw_arc(Vector2(cx, cy), r * 0.86, _anim_t * 0.25 + PI, _anim_t * 0.25 + PI * 1.65, 40, Color(0.13, 0.89, 1.0, 0.35), 2.0)
 	draw_arc(Vector2(cx, cy), r * 0.68, -_anim_t * 0.35, -_anim_t * 0.35 + PI * 1.2, 48, Color(1.0, 0.24, 0.54, 0.28), 1.5)
 	draw_arc(Vector2(cx, cy), r * 0.50, 0.0, TAU, 48, Color(0.13, 0.89, 1.0, 0.16), 1.0)
 
-	# Bottom Style E Wusel Sprite Readability Strip (1x Deck / 3x Detail) using REAL Nano Banana Wusel Sprites!
 	if show_wusel_preview:
 		var sy := h - strip_h + 4.0
 		var box := Rect2(8.0, sy, w - 16.0, strip_h - 8.0)
@@ -361,30 +424,23 @@ func _draw() -> void:
 		draw_string(font, Vector2(18, sy + 18), "TOP-DOWN WUSEL-SPRITE  (1x DECK  /  3x DETAIL)", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#7EA6C9"))
 		var wtex := get_wusel_texture_for_profile(profile)
 		if wtex != null:
-			var p1 := Vector2(w * 0.33, sy + 50.0)
-			var p3 := Vector2(w * 0.67, sy + 50.0)
+			var p1 := Vector2(w * 0.33, sy + 48.0)
+			var p3 := Vector2(w * 0.67, sy + 48.0)
 			draw_texture_rect(wtex, Rect2(p1 - Vector2(16, 16), Vector2(32, 32)), false)
-			draw_string(font, Vector2(p1.x - 9, sy + 80), "1x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8AA1BC"))
-			draw_texture_rect(wtex, Rect2(p3 - Vector2(30, 30), Vector2(60, 60)), false)
-			draw_string(font, Vector2(p3.x - 9, sy + 80), "3x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#22E3FF"))
-		else:
-			draw_topdown_wusel(self, Vector2(w * 0.33, sy + 52), 1.0, profile)
-			draw_topdown_wusel(self, Vector2(w * 0.67, sy + 52), 2.0, profile)
+			draw_string(font, Vector2(p1.x - 9, sy + 76), "1x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8AA1BC"))
+			draw_texture_rect(wtex, Rect2(p3 - Vector2(28, 28), Vector2(56, 56)), false)
+			draw_string(font, Vector2(p3.x - 9, sy + 76), "3x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#22E3FF"))
 
 
 static func draw_topdown_wusel(canvas: CanvasItem, pos: Vector2, scale_f: float, prof: Dictionary) -> void:
-	## Draws real transparent Nano Banana Top-Down Wusel sprite (with subtle hair/accent ring)
-	## so every Captain, Bot, Passenger, Inspector & Critter is immediately recognizable on deck!
 	var wtex := get_wusel_texture_for_profile(prof)
 	var sz := 34.0 * scale_f
 	if wtex != null:
 		canvas.draw_circle(pos + Vector2(0, sz * 0.14), sz * 0.36, Color(0, 0, 0, 0.32))
 		var mod := Color.WHITE
 		if str(prof.get("role", "")) == "passenger" and prof.has("outfit_trim_hex"):
-			# Subtle tint variation so procedural passengers stay visually distinct!
 			mod = Color.WHITE.lerp(Color(str(prof["outfit_trim_hex"])), 0.18)
 		canvas.draw_texture_rect(wtex, Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false, mod)
 		return
-	# Fallback crisp vector silhouette if texture unavailable
 	var s := 11.0 * scale_f
 	canvas.draw_circle(pos, s * 0.7, Color(str(prof.get("hair_color_hex", "#22E3FF"))))

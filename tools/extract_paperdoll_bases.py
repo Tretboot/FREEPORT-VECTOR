@@ -138,10 +138,11 @@ def _make_clean_bald_base(full_bust: Image.Image, mode: str) -> Image.Image:
     h, s, v = _rgb_to_hsv_np(rgb)
     yy, xx = np.indices((hh, ww))
 
-    # Each fitted bust is 384x448 with head centered around x=192, y=110
-    cx, cy = ww * 0.50, hh * 0.245
+    # Each fitted bust is 384x448; Silt's head sits slightly right of center (cx=206)
+    cx = ww * (0.538 if mode == "silt" else 0.50)
+    cy = hh * 0.245
     # Inner face protection ellipse (eyes, nose, mouth, jaw)
-    in_face = (((xx - cx) / (ww * 0.112)) ** 2 + ((yy - (hh * 0.268)) / (hh * 0.098)) ** 2) <= 1.0
+    in_face = (((xx - cx) / (ww * 0.122)) ** 2 + ((yy - (hh * 0.272)) / (hh * 0.105)) ** 2) <= 1.0
     # Lower torso protection: everything below collar/neck (y >= 38% for Nova/Silt, y >= 37% for Unit-09) stays 100% intact!
     below_neck = yy >= int(hh * 0.365)
     # Shoulder/collar central V protection
