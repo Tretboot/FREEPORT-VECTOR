@@ -74,12 +74,26 @@ python -m pytest -v tests\test_data_schemas.py
 
 ---
 
-## 4. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 2)
+## 4. Playtest-Feedback zu Meilenstein 1 (User-Test 2026-12-26)
 
-Sobald der Projektleiter Meilenstein 1 abgenommen hat, geht es direkt weiter mit **Meilenstein 2 – Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels**:
-1. `data/passengers.json` & `data/interactables.json` anlegen (`DataRegistry` erweitern + `pytest`-Tests ergänzen).
-2. **`InspectorAI`** implementieren: Außen-Volumen-Check (`void_ratio > 15 %` -> Verdacht-Spike), physische Laufwege mit Sichtkegel, `Inspektions-Fortschritt (0–100 %)` & `Verdacht (0–100 %)`, Deckfracht-Zeitverdünnung, Köder-Fach („Reumütiges Geständnis“-Dialog) und 7-Sekunden-Bestechungs-/Notfall-Fenster.
-3. **Passagier-Chaos:** Zustandsmaschine (`SEATED`, `WANDERING`, `TAMPERING`, `PANICKING`, `HOSTILE`), Knöpfe drücken (Transponder umschalten, Käfig öffnen, Schott öffnen), **Protokolldroide** eskortiert zurück, **Undercover-Pirat** schleicht zum Cockpit (Security-Bots rücken aus + Festsetzen gegen Kopfgeld) & Crowd-Cover für gesuchte VIPs.
-4. **3 Aktive Chaos-Ablenkungen:** Explosionskopf-Bot (verbraucht `spare_bot_head`), Kleinstfeuer/Kurzschluss (nutzt direkt unser persistentes Damage-System!) und *Rost-Marder* im Käfig (inkl. Trinkgeld-Dialog `-25 % Verdacht / +20 % Fortschritt`).
-5. **Taktile Amiga-/Cyberpunk-Detail-Panels (mit Taktik-Zeitstopp):** Tür-Keypad, Raum-/Licht-Terminal (`LICHT AUS`, `SCHOTT SPERREN`, `FEHLALARM`), Cockpit-Konsole inkl. **„Kaputte Trägheitsdämpfer“-Schub-Trick** (`dampener_abuse_count` 1×/2×/3× Eskalation!).
-6. *(Optional in M2+)* `/swarm` sinnvoll einsetzen, sobald mehrere unabhängige Module (z. B. `InspectorAI`, `ConsolePanels`, `PassengerChaos`, `QA/Verifier`) parallel in getrennten Dateien gebaut werden können.
+* **Was richtig gut funktioniert (unbedingt bewahren!):**
+  * Der Kern-Loop **Rauszoomen → Dach schließt → Fliegen** und **Reinzoomen → Dach öffnet → Im Schiff herumlaufen & interagieren** funktioniert bereits super und macht Spaß.
+* **Konkrete UX- & UI-Verbesserungen für Meilenstein 2 (hohe Priorität):**
+  1. **Klares Mouseover-Hover-Feedback auf allen interaktiven Objekten:** Überall dort, wo man per **Linksklick** interagieren kann (Konsolen, Terminals, Tür-Panels, Frachtkisten, Hardpoints, Crew/Bots), muss ein deutliches **Mouseover-Highlight + kurzer Tooltip** (z. B. `[LMB] Konsole öffnen`) erscheinen, sodass direkt beim Klick das zugehörige Konsolen-/Detail-Panel aufgeht.
+  2. **Aufgeräumteres HUD – Lackieren & Verwaltung in Untermenüs auslagern:**
+     * Die **Schiffs-Lackierung** darf **nicht** dauerhaft rechts am Bildschirmrand im Flug-/Alltags-HUD stehen!
+     * Ziel-Design (ab Hub-/Stationen-Ausbau in M5): Lackieren erfolgt im **Raumdock**, an speziellen Stationen oder ggf. selbst, wenn man irgendwo gelandet ist (genaues Konzept später ausarbeiten).
+     * **Sofort für M2:** Alle Nicht-Echtzeit-Verwaltungs- und Dev-/Test-Funktionen (Lackierung, Bot-Slot-Verwaltung, Test-Buttons) in **aufklappbare Untermenüs / Menüleiste** packen, damit im normalen Spiel möglichst viel freie Sicht auf Schiff & Weltraum bleibt.
+
+---
+
+## 5. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 2)
+
+Sobald der nächste Chat startet, direkt hier ansetzen (**Meilenstein 2 – Playtest-UX-Polish, Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels**):
+0. **Playtest-UX-Fixes aus Abschnitt 4 direkt zuerst umsetzen:** Mouseover-Highlights + Tooltips auf allen klickbaren Konsolen/Türen/Kisten + rechtes HUD entschlacken (Lackierung & Verwaltungsfunktionen in kompaktes Untermenü verschieben).
+1. `data/passengers.json` & `data/interactables.json` anlegen (`DataRegistry` erweitern + `pytest`-Tests ergänzen, IP-Hygiene-Guard beibehalten!).
+2. **Taktile Konsolen- & Tür-Detail-Panels (mit Taktik-Zeitstopp, direkt über Mouseover + Linksklick erreichbar!):** Tür-Keypad, Raum-/Licht-Terminal (`LICHT AUS`, `SCHOTT SPERREN`, `FEHLALARM`), Cockpit-Konsole inkl. **„Kaputte Trägheitsdämpfer“-Schub-Trick** (`dampener_abuse_count` 1×/2×/3× Eskalation!).
+3. **`InspectorAI`** implementieren: Außen-Volumen-Check (`void_ratio > 15 %` -> Verdacht-Spike), physische Laufwege mit Sichtkegel, `Inspektions-Fortschritt (0–100 %)` & `Verdacht (0–100 %)`, Deckfracht-Zeitverdünnung, Köder-Fach („Reumütiges Geständnis“-Dialog) und 7-Sekunden-Bestechungs-/Notfall-Fenster.
+4. **Passagier-Chaos:** Zustandsmaschine (`SEATED`, `WANDERING`, `TAMPERING`, `PANICKING`, `HOSTILE`), Knöpfe drücken (Transponder umschalten, Käfig öffnen, Schott öffnen), **Protokolldroide** eskortiert zurück, **Undercover-Pirat** schleicht zum Cockpit (Security-Bots rücken aus + Festsetzen gegen Kopfgeld) & Crowd-Cover für gesuchte VIPs.
+5. **3 Aktive Chaos-Ablenkungen:** Explosionskopf-Bot (verbraucht `spare_bot_head`), Kleinstfeuer/Kurzschluss (nutzt direkt unser persistentes Damage-System!) und *Rost-Marder* im Käfig (inkl. Trinkgeld-Dialog `-25 % Verdacht / +20 % Fortschritt`).
+6. **Echte Assets & Texturen parallel mitdenken:** Ab M2+ aktiv **Nano Banana** (cleane Portraits, Deck-/Hüllen-Texturen, Planeten) & **Blender Lab MCP** (3D-Props, Schiffe, konsistente Top-Down-Hüllen-Renders) nutzen; optional `/swarm` für klar getrennte parallele Module einsetzen.
