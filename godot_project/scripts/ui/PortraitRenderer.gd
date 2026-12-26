@@ -68,11 +68,11 @@ const WUSEL_PATHS := {
 }
 
 const HEAD_ANCHORS := {
-	"nova": {"cx": 196.0, "eye_y": 100.0, "hair_y": 8.0, "hair_s": 0.90, "arms_y": 178.0},
-	"smuggler": {"cx": 206.0, "eye_y": 104.0, "hair_y": 12.0, "hair_s": 0.88, "arms_y": 186.0},
-	"unit09": {"cx": 194.0, "eye_y": 96.0, "hair_y": 4.0, "hair_s": 0.88, "arms_y": 184.0},
-	"keth4": {"cx": 190.0, "eye_y": 84.0, "hair_y": 0.0, "hair_s": 0.92, "arms_y": 180.0},
-	"silt": {"cx": 206.0, "eye_y": 106.0, "hair_y": 12.0, "hair_s": 0.88, "arms_y": 186.0},
+	"nova": {"cx": 196.0, "eye_y": 100.0, "hair_y": 3.0, "hair_s": 0.87, "arms_y": 178.0},
+	"smuggler": {"cx": 196.0, "eye_y": 102.0, "hair_y": 4.0, "hair_s": 0.88, "arms_y": 182.0},
+	"unit09": {"cx": 194.0, "eye_y": 96.0, "hair_y": 2.0, "hair_s": 0.86, "arms_y": 184.0},
+	"keth4": {"cx": 190.0, "eye_y": 84.0, "hair_y": 0.0, "hair_s": 0.90, "arms_y": 180.0},
+	"silt": {"cx": 196.0, "eye_y": 102.0, "hair_y": 4.0, "hair_s": 0.88, "arms_y": 182.0},
 	"industrial_bot": {"cx": 192.0, "eye_y": 132.0, "hair_y": 12.0, "hair_s": 0.85, "arms_y": 190.0},
 }
 
@@ -204,10 +204,8 @@ func _pick_base_family() -> String:
 		return "unit09"
 	if body_type == "heavy_alien" or sp_id == "keth_hauler":
 		return "keth4"
-	if body_type == "smuggler_rogue" or body_type == "type_a":
+	if body_type == "smuggler_rogue" or body_type == "type_a" or sp_id == "silt_chameleon":
 		return "smuggler"
-	if sp_id == "silt_chameleon":
-		return "silt"
 	return "nova"
 
 
@@ -289,10 +287,8 @@ func _refresh_layers() -> void:
 	else:
 		_tex_acc_face.visible = false
 
-	var show_headset := (fam != "industrial_bot" and fam != "keth4" and base_key != "nova_full" and face_id != "visor_shades" and face_id != "pilot_glasses")
-	_tex_acc_headset.visible = show_headset and not compact_card_mode
-	if _tex_acc_headset.visible:
-		_tex_acc_headset.texture = load_tex(ACC_PATHS["headset"])
+	# Never force-overlay the floating headset on arbitrary faces (caused cheek overlap artifacts!)
+	_tex_acc_headset.visible = false
 
 	_layout_layers()
 

@@ -23,6 +23,9 @@ var cli_open_panel: String = ""
 var cli_preset: String = ""
 var cli_ship: String = ""
 var cli_build_demo: bool = false
+var cli_red_alert: bool = false
+var cli_lights_off: bool = false
+var cli_undocked: bool = false
 
 var _frames: int = 0
 var _captured: bool = false
@@ -54,6 +57,12 @@ func _ready() -> void:
 			cli_ship = arg.substr("--qa-ship=".length()).strip_edges()
 		elif arg == "--qa-build-demo":
 			cli_build_demo = true
+		elif arg == "--qa-red-alert":
+			cli_red_alert = true
+		elif arg == "--qa-lights-off":
+			cli_lights_off = true
+		elif arg == "--qa-undocked":
+			cli_undocked = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 

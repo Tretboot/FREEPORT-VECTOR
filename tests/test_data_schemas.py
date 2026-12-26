@@ -56,24 +56,66 @@ def test_species_and_morphology_balance() -> None:
 
 
 def test_ships_cross_references_and_layout() -> None:
+    from collections import deque
+
     items = {i["id"]: i for i in load_catalog("items")["items"]}
     liveries = {l["id"]: l for l in load_catalog("palette_clean")["liveries"]}
     ships = load_catalog("ships")["items"]
     assert len(ships) >= 3, "Expected at least 3 distinct playable ships"
+
+    walkable = {
+        "FLOOR", "CORRIDOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
+        "COCKPIT_HELM", "PASSENGER_SEAT", "AIRLOCK", "BOT_DOCK", "CONSOLE",
+        "SECRET_WALL", "ANIMAL_CAGE",
+    }
 
     for ship in ships:
         assert ship["default_livery"] in liveries
         w, h = ship["grid_width"], ship["grid_height"]
         layout = ship["layout"]
         assert len(layout) == h, f"Ship {ship['id']} height mismatch"
+        grid = []
         for row in layout:
             assert len(row) == w, f"Ship {ship['id']} row width mismatch"
-            for ch in row:
-                assert ch in ship["legend"], f"Unknown legend char {ch!r} in {ship['id']}"
+            grid.append([ship["legend"][ch] for ch in row])
+
+        # Verify 100% airtight outer hull (no interior floor bordering VOID directly)
+        for y in range(h):
+            for x in range(w):
+                t = grid[y][x]
+                if t not in ("VOID", "WALL", "SECRET_WALL", "AIRLOCK", "THRUSTER"):
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nx, ny = x + dx, y + dy
+                        nt = grid[ny][nx] if (0 <= nx < w and 0 <= ny < h) else "VOID"
+                        assert nt != "VOID", f"Ship {ship['id']} leak at ({x},{y}) type={t}"
+
+        # Verify every walkable tile is reachable from captain_spawn
+        sx, sy = ship["captain_spawn"]
+        assert grid[sy][sx] in walkable, f"Ship {ship['id']} captain_spawn not walkable"
+        seen = {(sx, sy)}
+        q = deque([(sx, sy)])
+        while q:
+            cx, cy = q.popleft()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = cx + dx, cy + dy
+                if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and grid[ny][nx] in walkable:
+                    seen.add((nx, ny))
+                    q.append((nx, ny))
+        unreach = [(x, y, grid[y][x]) for y in range(h) for x in range(w) if grid[y][x] in walkable and (x, y) not in seen]
+        assert not unreach, f"Ship {ship['id']} unreachable tiles: {unreach}"
+
+        # Verify Blender hull_sprite & hull_normal assets exist
+        for key in ("hull_sprite", "hull_normal"):
+            rel = ship.get(key, "").replace("res://", "")
+            assert rel and (DATA_DIR.parent / rel).exists(), f"Missing {key} for {ship['id']}: {rel}"
 
         for cargo in ship["initial_cargo"]:
             assert cargo["item_id"] in items, f"Unknown initial_cargo item {cargo['item_id']}"
+            gx, gy = cargo["grid_pos"]
+            assert grid[gy][gx] in walkable, f"Ship {ship['id']} cargo {cargo['item_id']} on non-walkable ({gx},{gy})={grid[gy][gx]}"
         for hp in ship["external_hardpoints"]:
+            hx, hy = hp["grid_pos"]
+            assert grid[hy][hx] == "VOID", f"Ship {ship['id']} hardpoint {hp['id']} must be on VOID, got {grid[hy][hx]}"
             init_id = hp.get("initial_item", "")
             if init_id:
                 assert init_id in items, f"Unknown hardpoint item {init_id}"

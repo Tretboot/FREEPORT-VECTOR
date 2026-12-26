@@ -13,6 +13,17 @@ var ship: ShipEntity
 var cam: Camera2D
 var world_backdrop: Node2D
 var selection_overlay: Node2D
+var world_env: WorldEnvironment
+var world_modulate: CanvasModulate
+var space_sun: DirectionalLight2D
+
+# Dock state (Upgrades, Building, Paint & Hangar strictly require being docked at a Space Station!)
+var is_docked: bool = true
+var docked_station_name: String = "STATION: KESTREL-HUB"
+var _dock_status_btn: Button
+var _dock_drawer_banner: Label
+var _repair_btn: Button
+var _red_alert_btn: Button
 
 # Camera & Zoom
 var target_zoom: float = 1.90
@@ -29,10 +40,10 @@ var _active_stance: String = "AUTO"
 
 # Sector contacts rendered with REAL transparent Nano Banana Sprites!
 var _sector_contacts: Array = [
-	{"name": "STATION: KESTREL-HUB", "pos": Vector2(1120, -460), "type": "station", "tex_key": "station_kestrel_hub", "size": 240.0, "color": "#22E3FF", "profile_m": 1200.0},
-	{"name": "CPC ZOLL-KORVETTE", "pos": Vector2(540, -300), "type": "patrol", "tex_key": "patrol_corvette", "size": 156.0, "color": "#E63956", "profile_m": 600.0, "angle": 2.4},
-	{"name": "WRACK: DRIFT-04", "pos": Vector2(-720, 380), "type": "wreck", "tex_key": "wreck_drift_04", "size": 180.0, "color": "#F2B134", "profile_m": 300.0, "angle": -0.35},
-	{"name": "M.S. FORTUNA REX", "pos": Vector2(1680, 780), "type": "casino", "tex_key": "fortuna_rex", "size": 310.0, "color": "#FF3E8A", "profile_m": 1600.0, "angle": 0.15},
+	{"name": "STATION: KESTREL-HUB", "pos": Vector2(360, -250), "type": "station", "tex_key": "station_kestrel_hub", "size": 250.0, "color": "#22E3FF", "profile_m": 1200.0},
+	{"name": "CPC ZOLL-KORVETTE", "pos": Vector2(680, 290), "type": "patrol", "tex_key": "patrol_corvette", "size": 162.0, "color": "#E63956", "profile_m": 600.0, "angle": 2.4},
+	{"name": "WRACK: DRIFT-04", "pos": Vector2(-680, 320), "type": "wreck", "tex_key": "wreck_drift_04", "size": 184.0, "color": "#F2B134", "profile_m": 300.0, "angle": -0.35},
+	{"name": "M.S. FORTUNA REX", "pos": Vector2(1480, -680), "type": "casino", "tex_key": "fortuna_rex", "size": 310.0, "color": "#FF3E8A", "profile_m": 1600.0, "angle": 0.15},
 ]
 var _sector_tex: Dictionary = {}
 var _stars: Array = []
@@ -86,6 +97,9 @@ func _ready() -> void:
 	world_backdrop.draw.connect(_draw_sector_space)
 	add_child(world_backdrop)
 
+	# 2D + 3D-FX Atmospheric Lighting & Subtle HDR Bloom (GTA-2 x Neo-Noir!)
+	_setup_world_lighting_and_bloom()
+
 	ship = ShipEntity.new()
 	add_child(ship)
 
@@ -120,16 +134,27 @@ func _ready() -> void:
 	EventBus.inspection_emergency_window.connect(func(rsn, sec, cost, ch): _tactile_overlay.open_emergency_window(rsn, sec, cost, ch))
 	EventBus.inspection_finished.connect(_on_inspection_finished)
 
+	if QaCapture.cli_undocked:
+		_set_docked(false, "")
+		ship.global_position = Vector2(-240, 220)
+	else:
+		_set_docked(true, "STATION: KESTREL-HUB")
+
 	_on_metrics_updated(ship.metrics)
 	_update_dynamic_hud()
 	_rebuild_squad_hud()
-	_push_log("SYSTEM", "Willkommen an Bord der %s! Mouseover zeigt alle klickbaren Konsolen/Türen/Kisten; [MENÜ] oben rechts öffnet Lackierung & M2-Szenarien." % ship.grid.ship_name)
+	_push_log("SYSTEM", "Angedockt bei STATION: KESTREL-HUB! [B] Schiffs-Ausbau/Upgrades (nur im Dock), [E] Abdocken/Andocken, [G] Rot-Alarm.")
 
 	if QaCapture.cli_trigger_damage:
 		ship.trigger_test_explosion_and_damage()
 		ship.trigger_test_mishap_emergency()
 	if QaCapture.cli_start_inspection:
 		ship.start_customs_inspection()
+	if QaCapture.cli_lights_off:
+		ship.grid.lights_off = true
+		ship.queue_redraw()
+	if QaCapture.cli_red_alert:
+		ship.set_alert_mode("RED_ALERT")
 	if QaCapture.cli_build_demo:
 		_install_qa_build_demo()
 	if not QaCapture.cli_open_panel.is_empty():
@@ -137,6 +162,52 @@ func _ready() -> void:
 		if not idef.is_empty():
 			var gp := ship.grid.find_tile_of_type(str(idef["tile_type"]))
 			_tactile_overlay.open_tactile_panel(gp, idef)
+
+
+func _setup_world_lighting_and_bloom() -> void:
+	# 1. Crisp Subtle HDR Glow / Bloom (no washed-out white clipping!)
+	world_env = WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.28
+	env.glow_strength = 0.72
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.15
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	world_env.environment = env
+	add_child(world_env)
+
+	# 2. Atmospheric CanvasModulate (dynamically tracks Normal / Lights-Off / Red-Alert / Space!)
+	world_modulate = CanvasModulate.new()
+	world_modulate.color = Color(0.58, 0.64, 0.73, 1.0)
+	add_child(world_modulate)
+
+	# 3. 3D-Normal-Mapped Space Directional Sun (subtle inside deck, bold 3D bevel rim in Space Flight!)
+	space_sun = DirectionalLight2D.new()
+	space_sun.color = Color("#F5FAFF")
+	space_sun.energy = 0.10
+	space_sun.height = 0.60
+	space_sun.rotation = deg_to_rad(-36.0)
+	space_sun.range_z_min = -60
+	space_sun.range_z_max = 35
+	add_child(space_sun)
+
+	# 4. Compact Atmospheric Space Station Beacons (glows around station dock without tinting nearby ship paint!)
+	var radial := ShipEntity._build_radial_light_texture(128)
+	for ct in _sector_contacts:
+		var ctype := str(ct["type"])
+		if ctype == "station" or ctype == "casino":
+			var slt := PointLight2D.new()
+			slt.texture = radial
+			slt.position = ct["pos"]
+			slt.color = Color("#A8EEFF") if ctype == "station" else Color("#FF9CD0")
+			slt.energy = 0.42
+			slt.texture_scale = 3.2
+			slt.height = 80.0
+			slt.range_z_min = -55
+			slt.range_z_max = 32
+			add_child(slt)
 
 
 func _load_sector_textures() -> void:
@@ -166,7 +237,7 @@ func _process(delta: float) -> void:
 	if not GameState.game_paused:
 		_patrol_phase += delta * 0.22
 		_station_rot += delta * 0.08
-		_sector_contacts[1]["pos"] = Vector2(540.0 + cos(_patrol_phase) * 230.0, -300.0 + sin(_patrol_phase) * 165.0)
+		_sector_contacts[1]["pos"] = Vector2(680.0 + cos(_patrol_phase) * 220.0, 290.0 + sin(_patrol_phase) * 165.0)
 		_sector_contacts[1]["angle"] = _patrol_phase + PI * 0.5
 
 	if Input.is_action_pressed("zoom_in"):
@@ -198,6 +269,18 @@ func _process(delta: float) -> void:
 		cam_pan_offset = cam_pan_offset.lerp(Vector2.ZERO, clampf(delta * 5.0, 0.0, 1.0))
 
 	ship.step_flight(delta, _is_flight_mode(), get_global_mouse_position())
+	# Auto-undock cleanly if player engages engines or autopilot while docked!
+	if is_docked and (ship.thrust_active > 0.10 or ship.autopilot_active):
+		_set_docked(false, "")
+		_push_log("DOCK", "Andockklammern gelöst — im freien Raum! Upgrades/Umbau wieder am nächsten Raumdock verfügbar.")
+
+	# Smooth atmospheric lighting transition (Normal / Lights-Off / Red Alert / Space 3D-FX!)
+	if world_modulate != null:
+		world_modulate.color = world_modulate.color.lerp(ship.get_desired_world_ambient(), clampf(delta * 7.0, 0.0, 1.0))
+	if space_sun != null:
+		var deck_sun := 0.04 if (ship.grid.lights_off or ship.alert_mode == "RED_ALERT") else 0.12
+		space_sun.energy = lerpf(deck_sun, 0.62, ship.roof_alpha)
+
 	cam.global_position = ship.global_position + cam_pan_offset
 
 	_update_hover_feedback()
@@ -333,8 +416,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_B:
 			_toggle_build_bar()
 			return
-		if event.keycode == KEY_E and not _nearby_dock_name.is_empty():
-			_open_dock_menu()
+		if event.keycode == KEY_G:
+			ship.toggle_red_alert()
+			_update_dynamic_hud()
+			return
+		if event.keycode == KEY_E:
+			_toggle_dock_action()
 			return
 		if event.keycode == KEY_C:
 			cam_pan_offset = Vector2.ZERO
@@ -736,8 +823,12 @@ func _build_hud() -> void:
 	_transponder_btn.pressed.connect(func(): GameState.set_transponder(not GameState.transponder_active); _update_dynamic_hud())
 	thbox.add_child(_transponder_btn)
 
+	_dock_status_btn = Button.new()
+	_dock_status_btn.pressed.connect(_toggle_dock_action)
+	thbox.add_child(_dock_status_btn)
+
 	_build_toggle_btn = Button.new()
-	_build_toggle_btn.text = "⚒ BAUEN / MODULE [B]"
+	_build_toggle_btn.text = "⚒ BAUEN [B]"
 	UiThemeFactory.style_button(_build_toggle_btn, false, "#3CE89E")
 	_build_toggle_btn.pressed.connect(_toggle_build_bar)
 	thbox.add_child(_build_toggle_btn)
@@ -898,6 +989,15 @@ func _build_hud() -> void:
 	)
 	dvbox.add_child(pir_btn)
 
+	_red_alert_btn = Button.new()
+	_red_alert_btn.text = "🚨 ROT-ALARM / ENTER-ALARM [G]"
+	UiThemeFactory.style_button(_red_alert_btn, false, "#FF3E56")
+	_red_alert_btn.pressed.connect(func():
+		ship.toggle_red_alert()
+		_update_dynamic_hud()
+	)
+	dvbox.add_child(_red_alert_btn)
+
 	var dmg_btn := Button.new()
 	dmg_btn.text = "▶ TEST: EXPLOSION / SCHADEN"
 	UiThemeFactory.style_button(dmg_btn, false, "#E63956")
@@ -921,9 +1021,15 @@ func _build_hud() -> void:
 	_bot_slot_box.add_theme_constant_override("separation", 5)
 	dvbox.add_child(_bot_slot_box)
 
-	# Ship Hangar Switcher (3 Distinct Playable Ships!)
+	# Dock-Only Shipyard Status Banner (Upgrades, Ship Switch, Repair & Paint ONLY when docked!)
+	_dock_drawer_banner = Label.new()
+	_dock_drawer_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiThemeFactory.style_mono_label(_dock_drawer_banner, 11, "#3CE89E")
+	dvbox.add_child(_dock_drawer_banner)
+
+	# Ship Hangar Switcher (3 Distinct Playable Ships — Dock Only!)
 	var sh_title := Label.new()
-	sh_title.text = "SCHIFFS-HANGAR (3 SPIELBARE SCHIFFE):"
+	sh_title.text = "SCHIFFS-HANGAR (NUR IM RAUMDOCK):"
 	UiThemeFactory.style_mono_label(sh_title, 11, "#F2B134")
 	dvbox.add_child(sh_title)
 
@@ -936,10 +1042,12 @@ func _build_hud() -> void:
 		_ship_switch_btns[sh_id] = sb
 	_refresh_ship_switch_buttons()
 
-	var rep_btn := Button.new()
-	rep_btn.text = "WERFT-REPARATUR (ALLE SCHÄDEN, -250 Cr)"
-	UiThemeFactory.style_button(rep_btn, false, "#3CE89E")
-	rep_btn.pressed.connect(func():
+	_repair_btn = Button.new()
+	_repair_btn.text = "WERFT-REPARATUR (ALLE SCHÄDEN, -250 Cr)"
+	UiThemeFactory.style_button(_repair_btn, false, "#3CE89E")
+	_repair_btn.pressed.connect(func():
+		if not _require_docked("Werft-Reparatur"):
+			return
 		var cnt := ship.grid.repair_all_damage()
 		if cnt > 0 and GameState.credits >= 250:
 			GameState.credits -= 250
@@ -949,11 +1057,11 @@ func _build_hud() -> void:
 		ship.queue_redraw()
 		_update_dynamic_hud()
 	)
-	dvbox.add_child(rep_btn)
+	dvbox.add_child(_repair_btn)
 
-	# Ship Paint Livery Switcher (moved out of main HUD into collapsible Dock/Menu drawer!)
+	# Ship Paint Livery Switcher (Strictly Dock Only!)
 	var liv_title := Label.new()
-	liv_title.text = "SCHIFFS-LACKIERUNG (RAUMDOCK-VORSCHAU):"
+	liv_title.text = "SCHIFFS-LACKIERUNG (NUR IM RAUMDOCK):"
 	UiThemeFactory.style_mono_label(liv_title, 11, "#7EA6C9")
 	dvbox.add_child(liv_title)
 
@@ -962,6 +1070,8 @@ func _build_hud() -> void:
 		var lb := Button.new()
 		lb.text = str(liv["name"])
 		lb.pressed.connect(func():
+			if not _require_docked("Schiffs-Lackierung"):
+				return
 			GameState.set_livery(lid)
 			_refresh_livery_buttons()
 		)
@@ -1054,7 +1164,7 @@ func _build_hud() -> void:
 	bvbox.add_theme_constant_override("separation", 3)
 	bottom.add_child(bvbox)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen-Panel / Fracht ziehen / Box-Select   |   RMB: Squad / Pilot-Bot-Kurs   |   H: Geheimfächer   |   TAB: Dach-Röntgen   |   SPACE: Pause"
+	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen / Fracht ziehen / Box-Select   |   RMB: Squad / Pilot-Bot   |   B: Ausbau (Dock)   |   E: Dock   |   G: Rot-Alarm   |   H: Geheimfächer"
 	UiThemeFactory.style_mono_label(keys_lbl, 11, "#22E3FF")
 	bvbox.add_child(keys_lbl)
 
@@ -1181,7 +1291,60 @@ func _refresh_ship_switch_buttons() -> void:
 		UiThemeFactory.style_button(_ship_switch_btns[sid], sid == ship.grid.ship_id, "#F2B134")
 
 
+func _require_docked(feature_name: String) -> bool:
+	if is_docked:
+		return true
+	_push_log("RAUMDOCK", "%s ist NUR angedockt an einem Raumdock (z.B. KESTREL-HUB oder FORTUNA REX) möglich! Fliege in Dock-Reichweite & drücke [E]." % feature_name)
+	return false
+
+
+func _set_docked(docked: bool, station_name: String) -> void:
+	is_docked = docked
+	docked_station_name = station_name if docked else ""
+	if is_docked:
+		ship.velocity = Vector2.ZERO
+		ship.clear_autopilot()
+		EventBus.flight_status_changed.emit("ANGEDOCKT: " + docked_station_name)
+	else:
+		if _build_bar != null and _build_bar.visible:
+			_build_bar.visible = false
+		_select_build_module("")
+		EventBus.flight_status_changed.emit("FREIER RAUM (FLUGBEREIT)")
+	_update_dock_gating_ui()
+
+
+func _toggle_dock_action() -> void:
+	if is_docked:
+		_set_docked(false, "")
+		_push_log("DOCK", "Abgedockt! Du kannst jetzt frei fliegen — Schiffs-Umbau ist bis zum nächsten Dock gesperrt.")
+	elif not _nearby_dock_name.is_empty():
+		_set_docked(true, _nearby_dock_name)
+		_push_log("DOCK", "Angedockt bei %s! [B] Schiffs-Ausbau, Hangar, Lackierung & Reparatur freigeschaltet." % _nearby_dock_name)
+	else:
+		_push_log("DOCK", "Kein Raumdock in Reichweite (< 440 m). Fliege zu STATION: KESTREL-HUB oder M.S. FORTUNA REX!")
+	_update_dynamic_hud()
+
+
+func _update_dock_gating_ui() -> void:
+	if _dock_drawer_banner != null:
+		if is_docked:
+			_dock_drawer_banner.text = "⚓ ANGEDOCKT AN %s — Umbau, Upgrades & Lackierung FREIGESCHALTET." % docked_station_name
+			_dock_drawer_banner.add_theme_color_override("font_color", Color("#3CE89E"))
+		else:
+			_dock_drawer_banner.text = "🔒 FREIER RAUM — Schiffs-Umbau, Hangar, Lackierung & Reparatur nur im Raumdock!"
+			_dock_drawer_banner.add_theme_color_override("font_color", Color("#F2B134"))
+	if _build_toggle_btn != null:
+		_build_toggle_btn.text = "⚒ BAUEN [B]" if is_docked else "🔒 BAUEN (DOCK)"
+		UiThemeFactory.style_button(_build_toggle_btn, _build_bar != null and _build_bar.visible and is_docked, "#3CE89E" if is_docked else "#5A6E85")
+	if _repair_btn != null:
+		UiThemeFactory.style_button(_repair_btn, false, "#3CE89E" if is_docked else "#5A6E85")
+	_refresh_ship_switch_buttons()
+	_refresh_livery_buttons()
+
+
 func _switch_active_ship(new_ship_id: String) -> void:
+	if not _require_docked("Schiffs-Wechsel (Hangar)"):
+		return
 	ship.switch_ship(new_ship_id)
 	_brand_lbl.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
 	_refresh_ship_switch_buttons()
@@ -1191,8 +1354,10 @@ func _switch_active_ship(new_ship_id: String) -> void:
 
 
 func _toggle_build_bar() -> void:
+	if not _build_bar.visible and not _require_docked("Schiffs-Ausbau & Upgrades"):
+		return
 	_build_bar.visible = not _build_bar.visible
-	UiThemeFactory.style_button(_build_toggle_btn, _build_bar.visible, "#3CE89E")
+	_update_dock_gating_ui()
 	if not _build_bar.visible:
 		_select_build_module("")
 	elif _is_flight_mode():
@@ -1209,15 +1374,24 @@ func _select_build_module(mid: String) -> void:
 
 
 func _open_dock_menu() -> void:
+	if not is_docked and not _nearby_dock_name.is_empty():
+		_set_docked(true, _nearby_dock_name)
 	_drawer_panel.visible = true
 	UiThemeFactory.style_button(_drawer_toggle_btn, true, "#22E3FF")
-	_push_log("DOCK", "Angedockt bei %s — Werft, Lackierung, Schiffswechsel & Reparatur verfügbar!" % (_nearby_dock_name if not _nearby_dock_name.is_empty() else "Raumdock"))
+	_push_log("DOCK", "Angedockt bei %s — Werft, Lackierung, Schiffswechsel & Reparatur verfügbar!" % (docked_station_name if not docked_station_name.is_empty() else "Raumdock"))
 
 
 func _install_qa_build_demo() -> void:
-	# Places 1 interior Dummy Tank + 1 Aux Reactor + 2 External Attachments so QA proves build & attachment visuals live!
-	ship.grid.place_module("mod_dummy_coolant_tank", Vector2i(7, 6), false)
-	ship.grid.place_module("mod_aux_reactor_cell", Vector2i(6, 5), false)
+	# Places 1 interior Dummy Tank + 1 Aux Reactor + 2 External Attachments on valid slots!
+	var fp := ship.grid.find_all_tiles_of_type("FLOOR")
+	var placed_int := 0
+	for gp in fp:
+		if ship.grid.get_cargo_at(gp).is_empty() and not ship.grid.installed_modules.has(gp) and gp != ship.grid.captain_spawn:
+			var mid := "mod_dummy_coolant_tank" if placed_int == 0 else "mod_aux_reactor_cell"
+			if bool(ship.grid.place_module(mid, gp, false).get("ok", false)):
+				placed_int += 1
+				if placed_int >= 2:
+					break
 	var free_hps: Array[Vector2i] = []
 	for hp in ship.grid.hardpoints.values():
 		if str(hp.get("cargo_uid", "")).is_empty() and str(hp.get("module_id", "")).is_empty():
@@ -1229,8 +1403,9 @@ func _install_qa_build_demo() -> void:
 	ship._recompute_metrics()
 	ship.queue_redraw()
 	ship.roof_layer.queue_redraw()
-	_build_bar.visible = true
-	UiThemeFactory.style_button(_build_toggle_btn, true, "#3CE89E")
+	if is_docked:
+		_build_bar.visible = true
+		_update_dock_gating_ui()
 
 
 func _rebuild_squad_hud() -> void:
@@ -1335,21 +1510,39 @@ func _on_metrics_updated(m: Dictionary) -> void:
 
 func _update_dynamic_hud() -> void:
 	var mode_tag := "FLUG-MODUS (HÜLLE ZU)" if _is_flight_mode() else ("HOLO-SWEEP" if ship.roof_alpha > 0.05 else "DECK-MODUS (INNEN)")
+	if ship.alert_mode == "RED_ALERT":
+		mode_tag = "ROT-ALARM!"
 	_zoom_mode_lbl.text = "ZOOM %.2fx  [%s]" % [current_zoom, mode_tag]
+	_zoom_mode_lbl.add_theme_color_override("font_color", Color("#FF3E56") if ship.alert_mode == "RED_ALERT" else Color("#F2B134"))
 	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
 	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
+	if _red_alert_btn != null:
+		UiThemeFactory.style_button(_red_alert_btn, ship.alert_mode == "RED_ALERT", "#FF3E56")
 	_on_metrics_updated(ship.metrics)
 
-	# Check proximity to sector stations / casino / wreck for Docking prompt!
+	# Check proximity to sector stations / casino for Docking!
 	_nearby_dock_name = ""
 	for ct in _sector_contacts:
-		if str(ct["type"]) != "patrol" and ship.global_position.distance_to(ct["pos"]) <= 270.0:
+		var ctype := str(ct["type"])
+		if (ctype == "station" or ctype == "casino") and ship.global_position.distance_to(ct["pos"]) <= 460.0:
 			_nearby_dock_name = str(ct["name"])
 			break
+
+	if _dock_status_btn != null:
+		if is_docked:
+			_dock_status_btn.text = "⚓ ANGEDOCKT [E]"
+			UiThemeFactory.style_button(_dock_status_btn, true, "#3CE89E")
+		elif not _nearby_dock_name.is_empty():
+			_dock_status_btn.text = "⚓ ANDOCKEN [E]"
+			UiThemeFactory.style_button(_dock_status_btn, true, "#F2B134")
+		else:
+			_dock_status_btn.text = "FREIER RAUM"
+			UiThemeFactory.style_button(_dock_status_btn, false, "#6C84A3")
+
 	if _dock_prompt_panel != null:
-		_dock_prompt_panel.visible = (not _nearby_dock_name.is_empty()) and (not _build_bar.visible)
+		_dock_prompt_panel.visible = (not is_docked) and (not _nearby_dock_name.is_empty()) and (not _build_bar.visible)
 		if _dock_prompt_panel.visible:
-			_dock_prompt_lbl.text = "IN REICHWEITE: %s" % _nearby_dock_name
+			_dock_prompt_lbl.text = "RAUMDOCK IN REICHWEITE: %s" % _nearby_dock_name
 
 
 func _push_log(category: String, text: String) -> void:

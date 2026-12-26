@@ -33,6 +33,7 @@ var _marder_caught_once: bool = false
 var _bubble_text: String = ""
 var _bubble_timer: float = 0.0
 var _bob_phase: float = 0.0
+var _flashlight: PointLight2D
 var _rng := RandomNumberGenerator.new()
 
 
@@ -40,6 +41,21 @@ func _ready() -> void:
 	_rng.randomize()
 	visible = false
 	z_index = 14
+
+
+func setup_flashlight(radial_tex: Texture2D) -> void:
+	if _flashlight != null and is_instance_valid(_flashlight):
+		return
+	_flashlight = PointLight2D.new()
+	_flashlight.name = "InspectorFlashlight"
+	_flashlight.texture = radial_tex
+	_flashlight.color = Color("#FFE2A8")
+	_flashlight.energy = 0.95
+	_flashlight.texture_scale = 1.65
+	_flashlight.range_z_min = -10
+	_flashlight.range_z_max = 20
+	_flashlight.enabled = false
+	add_child(_flashlight)
 
 
 func start_inspection(p_grid: ShipGridData, p_ship: Node2D) -> void:
@@ -262,6 +278,13 @@ func _finish_inspection(passed: bool, summary: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _flashlight != null and is_instance_valid(_flashlight):
+		var fl_on := visible and state != State.IDLE
+		_flashlight.enabled = fl_on
+		if fl_on and grid_data != null:
+			_flashlight.position = Vector2(36.0, 0.0).rotated(facing_angle)
+			_flashlight.energy = 1.45 if grid_data.lights_off else 0.72
+			_flashlight.color = Color("#FF6B7E") if suspicion_pct >= 65.0 else Color("#FFE3A8")
 	if not visible or state == State.IDLE or GameState.game_paused:
 		return
 

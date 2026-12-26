@@ -58,6 +58,17 @@ func _ready() -> void:
 		_apply_preset_keth()
 	elif QaCapture.cli_preset == "smuggler":
 		_apply_preset_smuggler()
+	elif QaCapture.cli_preset == "silt_morph":
+		_apply_preset_nova()
+		_profile["species_id"] = "silt_chameleon"
+		_profile["body_type_id"] = "type_a"
+		_profile["hairstyle_id"] = "tousled_anime"
+		_profile["hair_color_hex"] = "#38B6FF"
+		_profile["face_width"] = 1.12
+		_profile["face_height"] = 1.00
+		_profile["shoulder_width"] = 0.94
+		_clamp_skills_to_budget()
+		_refresh_all()
 	elif QaCapture.cli_preset == "modular_demo":
 		_apply_preset_nova()
 		_profile["hairstyle_id"] = "long_ponytail"

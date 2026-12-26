@@ -1,24 +1,27 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "tile_size_px": 32,
   "items": [
     {
       "id": "mv_kestrel_7",
       "name": "MV Kestrel-7",
-      "ship_class": "Asymmetrischer Kurier-Frachter (Kestrel-Klasse)",
-      "description": "Wendiger Randsektor-Kurier mit seitlicher Backbord-Maschinengondel, Geheimfach & 4 Mag-Clamps.",
+      "ship_class": "Kurier-Frachter (Kestrel-Klasse)",
+      "description": "Geräumiger, wendiger Randsektor-Kurier mit klarer Mittelachse, abgetrennter Passagier-Kabine, großem Frachtraum, Geheimfach & 4 Mag-Clamps.",
       "default_livery": "kestrel_polar",
-      "base_mass_t": 180.0,
-      "base_thrust_kn": 5600.0,
-      "sensor_strength_m": 1200.0,
-      "base_sensor_profile_m": 450.0,
+      "hull_sprite": "res://assets/sprites/ships/mv_kestrel_7_hull.png",
+      "hull_normal": "res://assets/sprites/ships/mv_kestrel_7_hull_normal.png",
+      "base_mass_t": 185.0,
+      "base_thrust_kn": 5900.0,
+      "sensor_strength_m": 1250.0,
+      "base_sensor_profile_m": 440.0,
       "nav_ai_tier": 1,
-      "grid_width": 22,
+      "grid_width": 24,
       "grid_height": 14,
       "legend": {
         ".": "VOID",
         "#": "WALL",
         "F": "FLOOR",
+        "G": "CORRIDOR",
         "E": "ENGINE_FLOOR",
         "R": "REACTOR",
         "T": "THRUSTER",
@@ -34,49 +37,51 @@
         "M": "ANIMAL_CAGE"
       },
       "layout": [
-        "......................",
-        ".######...............",
-        ".#TEER#...............",
-        ".#EERB#....#######....",
-        ".##D###....#PPFPP#....",
-        "..#FFN######FFFFF#....",
-        "..#FFFFFFFFDFFFFF###..",
-        "..#FFHFFFFFDFFFFFFC##.",
-        "..#TFFFFFMF#FFFFFNCN#.",
-        "..###S###H##FFFFF###..",
-        "...#KKK#..#A#####.....",
-        "...#KKK#..###.........",
-        "...#####..............",
-        "......................"
+        "........................",
+        "..######....########....",
+        ".#TEEEB#....#PFFPFP#....",
+        ".#TEERF######FFFFFF#....",
+        ".#EEEFG#FFN####D#####...",
+        ".#TFFFGDFHFFFFFGGFF###..",
+        ".#G#D###FFFFFF#GGFF#N##.",
+        ".#GGGGGDGGGGGGDGGGGDGC#.",
+        ".#TFFFG#FFFMFH#GGFF#N##.",
+        ".#EEEFG#FFFFFF#GGFF###..",
+        ".#TEERF###S####A#####...",
+        ".#TEEE##KKKK#..###......",
+        "..#####.####............",
+        "........................"
       ],
       "external_hardpoints": [
-        {"id": "hp_port_1", "grid_pos": [8, 4], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "hp_port_2", "grid_pos": [10, 4], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "hp_stbd_1", "grid_pos": [5, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "hp_stbd_2", "grid_pos": [8, 11], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+        {"id": "hp_port_1", "grid_pos": [9, 2], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "hp_port_2", "grid_pos": [11, 2], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "hp_stbd_1", "grid_pos": [14, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "hp_stbd_2", "grid_pos": [18, 11], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
       ],
       "initial_cargo": [
-        {"item_id": "legal_med_supplies", "grid_pos": [4, 6]},
-        {"item_id": "legal_reactor_coils", "grid_pos": [4, 7]},
-        {"item_id": "grey_unmarked_booze", "grid_pos": [5, 8]},
-        {"item_id": "contra_data_cores", "grid_pos": [5, 7]},
-        {"item_id": "contra_ai_shards", "grid_pos": [5, 11]},
-        {"item_id": "spare_bot_head", "grid_pos": [8, 6]}
+        {"item_id": "legal_med_supplies", "grid_pos": [8, 5]},
+        {"item_id": "legal_reactor_coils", "grid_pos": [8, 8]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [10, 9]},
+        {"item_id": "contra_data_cores", "grid_pos": [9, 5]},
+        {"item_id": "contra_ai_shards", "grid_pos": [9, 11]},
+        {"item_id": "spare_bot_head", "grid_pos": [12, 6]}
       ],
       "initial_damage": [
-        {"grid_pos": [5, 5], "damage_type": "console_spark", "severity": 0.65, "label": "Funkende Fracht-Konsole"},
-        {"grid_pos": [8, 8], "damage_type": "scorch_mark", "severity": 0.45, "label": "Brandfleck (Alter Kurzschluss)"}
+        {"grid_pos": [10, 4], "damage_type": "console_spark", "severity": 0.65, "label": "Funkende Fracht-Konsole"},
+        {"grid_pos": [11, 8], "damage_type": "scorch_mark", "severity": 0.45, "label": "Brandfleck (Alter Kurzschluss)"}
       ],
-      "captain_spawn": [14, 7]
+      "captain_spawn": [16, 7]
     },
     {
       "id": "fv_albatross_heavy",
       "name": "FV Albatros-Mk.IV",
       "ship_class": "Schwerer Doppelrumpf-Blockadebrecher",
-      "description": "Großer Schwerlast-Frachter mit Zwillings-Reaktoren, riesiger Frachthalle, 8 Passagier-Sitzen & 6 Außen-Hardpoints.",
+      "description": "Großzügiger Schwerlast-Frachter mit Zwillings-Maschinenräumen, breitem Mittelkorridor, großer Frachthalle, 8 Kabinen-Plätzen & 6 Hardpoints.",
       "default_livery": "frontier_gold",
+      "hull_sprite": "res://assets/sprites/ships/fv_albatross_heavy_hull.png",
+      "hull_normal": "res://assets/sprites/ships/fv_albatross_heavy_hull_normal.png",
       "base_mass_t": 340.0,
-      "base_thrust_kn": 8400.0,
+      "base_thrust_kn": 8600.0,
       "sensor_strength_m": 1550.0,
       "base_sensor_profile_m": 680.0,
       "nav_ai_tier": 2,
@@ -86,6 +91,7 @@
         ".": "VOID",
         "#": "WALL",
         "F": "FLOOR",
+        "G": "CORRIDOR",
         "E": "ENGINE_FLOOR",
         "R": "REACTOR",
         "T": "THRUSTER",
@@ -102,61 +108,64 @@
       },
       "layout": [
         "..........................",
-        ".########.................",
-        ".#TEEEER#....#########....",
-        ".#EEERFB#....#PPPFPFP#....",
-        ".###D####....#FFFFFFF####.",
-        "..#FFN########FFFFFFFDFF#.",
-        "..#FFFFFFFFFFDFFFFFFF#FC#.",
-        "..#FFHFFFFFFFDFFFFFFF#NC#.",
-        "..#TFFFFFMFFF#FFFFFFFDFF#.",
-        "..#TFFFFFFFFFDFFFFFFF####.",
-        "..###S###H####FFFFFFF#....",
-        ".#TE#KKK#..#A#PPPFPPP#....",
-        ".#EE#KKK#..###########....",
-        ".#TE#####.................",
-        ".####.....................",
+        ".########.....#########...",
+        ".#TEEEER#.....#PPFPPFP#...",
+        ".#TEERFB#.....#FFFFFFF#...",
+        ".###D####.....###D#####...",
+        "..#GGN#########GGGGGG###..",
+        "..#GFFFFHFFFFF#GFFFF#NG##.",
+        "..#GFFFFFFFFFF#GFFFF#GG##.",
+        "..#GGGGGGGGGGGDGGGGGDGGC#.",
+        "..#TFFFFFMFFFF#GFFFF#GG##.",
+        "..#TFFFFHFFFFF#GFFFF#NG##.",
+        ".###D###S#####GGGGGGG###..",
+        ".#TEEF#KKKK#..#A#PPFPP#...",
+        ".#TEEF#KKKK#..###FFFFF#...",
+        ".#####.#####....#######...",
         ".........................."
       ],
       "external_hardpoints": [
         {"id": "alb_port_1", "grid_pos": [10, 4], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
         {"id": "alb_port_2", "grid_pos": [12, 4], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "alb_port_3", "grid_pos": [22, 3], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "alb_stbd_1", "grid_pos": [10, 11], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "alb_stbd_2", "grid_pos": [15, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "alb_stbd_3", "grid_pos": [19, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+        {"id": "alb_port_3", "grid_pos": [23, 3], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_stbd_1", "grid_pos": [12, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "alb_stbd_2", "grid_pos": [23, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_stbd_3", "grid_pos": [18, 15], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
       ],
       "initial_cargo": [
-        {"item_id": "legal_med_supplies", "grid_pos": [4, 6]},
-        {"item_id": "legal_reactor_coils", "grid_pos": [4, 7]},
-        {"item_id": "legal_med_supplies", "grid_pos": [6, 6]},
-        {"item_id": "grey_unmarked_booze", "grid_pos": [6, 8]},
-        {"item_id": "contra_data_cores", "grid_pos": [5, 7]},
-        {"item_id": "contra_ai_shards", "grid_pos": [5, 12]},
-        {"item_id": "spare_bot_head", "grid_pos": [9, 6]}
+        {"item_id": "legal_med_supplies", "grid_pos": [5, 6]},
+        {"item_id": "legal_reactor_coils", "grid_pos": [5, 9]},
+        {"item_id": "legal_med_supplies", "grid_pos": [7, 7]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [7, 10]},
+        {"item_id": "contra_data_cores", "grid_pos": [8, 6]},
+        {"item_id": "contra_ai_shards", "grid_pos": [8, 12]},
+        {"item_id": "spare_bot_head", "grid_pos": [11, 7]}
       ],
       "initial_damage": [
-        {"grid_pos": [7, 9], "damage_type": "scorch_mark", "severity": 0.5, "label": "Alter Frachtraum-Brandfleck"}
+        {"grid_pos": [9, 9], "damage_type": "scorch_mark", "severity": 0.5, "label": "Alter Frachtraum-Brandfleck"}
       ],
-      "captain_spawn": [16, 7]
+      "captain_spawn": [16, 8]
     },
     {
       "id": "sc_dart_viper",
       "name": "SC Dart-9",
       "ship_class": "Schnelle Aufklärer- & Schmuggler-Korvette",
-      "description": "Extrem schnelles, flaches Langstrecken-Schmuggelschiff mit 1800m Sensorik & kompaktem Doppelboden.",
+      "description": "Extrem schnelle Delta-Korvette mit 1800m Langstrecken-Sensorik, übersichtlichem Kurzweg-Deck & 2 Außen-Hardpoints.",
       "default_livery": "orbital_stealth",
+      "hull_sprite": "res://assets/sprites/ships/sc_dart_viper_hull.png",
+      "hull_normal": "res://assets/sprites/ships/sc_dart_viper_hull_normal.png",
       "base_mass_t": 115.0,
-      "base_thrust_kn": 6400.0,
+      "base_thrust_kn": 6600.0,
       "sensor_strength_m": 1800.0,
-      "base_sensor_profile_m": 310.0,
+      "base_sensor_profile_m": 300.0,
       "nav_ai_tier": 2,
-      "grid_width": 20,
+      "grid_width": 22,
       "grid_height": 12,
       "legend": {
         ".": "VOID",
         "#": "WALL",
         "F": "FLOOR",
+        "G": "CORRIDOR",
         "E": "ENGINE_FLOOR",
         "R": "REACTOR",
         "T": "THRUSTER",
@@ -172,32 +181,32 @@
         "M": "ANIMAL_CAGE"
       },
       "layout": [
-        "....................",
-        "....######..........",
-        "..###TEER######.....",
-        ".#TEFFFFFDFFPP####..",
-        ".#FFNFFFFDFFFFFFC##.",
-        ".#FFHFFMF#FFFFFNCN#.",
-        ".#TEFFFFFDFFFFFFC##.",
-        "..###S###A###F####..",
-        "....#KKB#...###.....",
-        "....#####...........",
-        "....................",
-        "...................."
+        "......................",
+        ".....######...........",
+        "...###TEER#####.......",
+        "..#TEEFB#FFN#PP###....",
+        ".#TEEEF#FHFF#FF#N##...",
+        ".#TGGGGDGGGGDGGDGC##..",
+        ".#TEEEF#FFMF#FF#N##...",
+        "..#TEE##S####A####....",
+        "...###.#KKK##.###.....",
+        ".......#####..........",
+        "......................",
+        "......................"
       ],
       "external_hardpoints": [
-        {"id": "dart_port_1", "grid_pos": [12, 1], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "dart_stbd_1", "grid_pos": [10, 8], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"}
+        {"id": "dart_port_1", "grid_pos": [14, 1], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "dart_stbd_1", "grid_pos": [14, 9], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"}
       ],
       "initial_cargo": [
-        {"item_id": "legal_med_supplies", "grid_pos": [5, 3]},
-        {"item_id": "grey_unmarked_booze", "grid_pos": [6, 4]},
-        {"item_id": "contra_data_cores", "grid_pos": [4, 5]},
-        {"item_id": "contra_ai_shards", "grid_pos": [5, 8]},
-        {"item_id": "spare_bot_head", "grid_pos": [7, 6]}
+        {"item_id": "legal_med_supplies", "grid_pos": [9, 3]},
+        {"item_id": "grey_unmarked_booze", "grid_pos": [9, 6]},
+        {"item_id": "contra_data_cores", "grid_pos": [9, 4]},
+        {"item_id": "contra_ai_shards", "grid_pos": [9, 8]},
+        {"item_id": "spare_bot_head", "grid_pos": [11, 4]}
       ],
       "initial_damage": [],
-      "captain_spawn": [12, 5]
+      "captain_spawn": [14, 5]
     }
   ]
 }

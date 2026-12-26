@@ -76,40 +76,49 @@ def _add_brushed_metal_grain(im: Image.Image, horizontal: bool = True, strength:
 # --- UPGRADED RICH INTERIOR DECK TILES ---
 
 def make_floor_standard(alt: bool = False) -> Image.Image:
-    base_hex = "#8DA4BC" if not alt else "#7B93AC"
+    """Calm, readable brushed-titanium room deck plate (NO high-contrast noisy checkerboard!)."""
+    base_hex = "#7D95AE" if not alt else "#758DA6"
     im = Image.new("RGBA", (S, S), _rgba(base_hex))
-    _add_brushed_metal_grain(im, horizontal=not alt, strength=7)
+    _add_brushed_metal_grain(im, horizontal=True, strength=5)
     d = ImageDraw.Draw(im, "RGBA")
 
-    # Subtle recessed inter-tile seam with crisp top-left light catch & bottom-right shadow
-    d.rectangle((0, 0, S - 1, S - 1), outline=_rgba("#485F78"), width=10)
-    d.line((10, 10, S - 10, 10), fill=_rgba("#BFD3E6", 180), width=6)
-    d.line((10, 10, 10, S - 10), fill=_rgba("#B4C8DC", 160), width=6)
-    d.line((10, S - 10, S - 10, S - 10), fill=_rgba("#546B85", 200), width=7)
-    d.line((S - 10, 10, S - 10, S - 10), fill=_rgba("#546B85", 200), width=7)
+    # Ultra-clean subtle deck panel seam so large rooms read as cohesive calm decks!
+    d.rectangle((0, 0, S - 1, S - 1), outline=_rgba("#586E87", 170), width=6)
+    d.line((6, 6, S - 6, 6), fill=_rgba("#A6BCD3", 120), width=4)
+    d.line((6, 6, 6, S - 6), fill=_rgba("#9DB3CA", 100), width=4)
 
     if not alt:
-        # Clean Style A chamfered titanium deck plate with recessed maintenance panel & corner rivets
-        _draw_chamfer_rect(d, (38, 38, S - 38, S - 38), 26, fill=_rgba("#9DB3C9"), outline=_rgba("#516882"), width=8)
-        d.line((68, 46, S - 68, 46), fill=_rgba("#D2E2F2", 180), width=6)
-        # Subtle cross deck seam & recessed center service plate
-        d.line((44, S // 2, S - 44, S // 2), fill=_rgba("#6A819C", 130), width=5)
-        d.line((S // 2, 44, S // 2, S - 44), fill=_rgba("#6A819C", 130), width=5)
-        _draw_chamfer_rect(d, (176, 176, S - 176, S - 176), 14, fill=_rgba("#8CA3BA"), outline=_rgba("#5A718C"), width=6)
-        _draw_rivets(d, [(28, 28), (S - 28, 28), (28, S - 28), (S - 28, S - 28)], r=7)
+        # Subtle recessed corner service bolts + whisper-quiet panel frame
+        _draw_chamfer_rect(d, (28, 28, S - 28, S - 28), 22, fill=_rgba("#849CB5"), outline=_rgba("#637A94", 150), width=5)
+        _draw_rivets(d, [(32, 32), (S - 32, 32), (32, S - 32), (S - 32, S - 32)], r=5, fill=_rgba("#576E87"))
     else:
-        # Recessed industrial catwalk grating showing cool dark sub-deck conduit pipes underneath!
-        _draw_chamfer_rect(d, (32, 32, S - 32, S - 32), 20, fill=_rgba("#24344A"), outline=_rgba("#384D66"), width=10)
-        # Sub-floor pipes visible through grating
-        d.line((150, 38, 150, S - 38), fill=_rgba("#3A5878"), width=24)
-        d.line((362, 38, 362, S - 38), fill=_rgba("#2B6A82"), width=18)
-        # Crisp metallic grating slats over the trench
-        for y in range(62, S - 56, 44):
-            d.rounded_rectangle((46, y, S - 46, y + 20), radius=6, fill=_rgba("#7E95AE"), outline=_rgba("#1C293B"), width=5)
-            d.line((54, y + 4, S - 54, y + 4), fill=_rgba("#C6D8EA", 170), width=4)
-        # Center vertical reinforcement spine
-        d.rectangle((S // 2 - 14, 38, S // 2 + 14, S - 38), fill=_rgba("#6B829C"), outline=_rgba("#203045"), width=5)
-        _draw_rivets(d, [(26, 26), (S - 26, 26), (26, S - 26), (S - 26, S - 26)], r=6)
+        # Calm industrial flush service plate (harmonious luminance with floor_standard!)
+        _draw_chamfer_rect(d, (32, 32, S - 32, S - 32), 20, fill=_rgba("#7A92AB"), outline=_rgba("#5B728C", 160), width=5)
+        # Subtle recessed central inspection channel
+        d.rounded_rectangle((76, 198, S - 76, S - 198), radius=12, fill=_rgba("#677F99"), outline=_rgba("#4C627B"), width=5)
+        for x in range(110, S - 100, 48):
+            d.line((x, 214, x, S - 214), fill=_rgba("#516882"), width=6)
+        _draw_rivets(d, [(32, 32), (S - 32, 32), (32, S - 32), (S - 32, S - 32)], r=5, fill=_rgba("#576E87"))
+    return im
+
+
+def make_floor_corridor() -> Image.Image:
+    """Distinct sleek dark-slate central Corridor walkway with recessed anti-slip center
+    tread and subtle metallic edge trim — immediately guides the eye through the ship!"""
+    im = Image.new("RGBA", (S, S), _rgba("#2A3B52"))
+    _add_brushed_metal_grain(im, horizontal=True, strength=7)
+    d = ImageDraw.Draw(im, "RGBA")
+
+    # Crisp dark corridor frame & subtle raised brushed border
+    d.rectangle((0, 0, S - 1, S - 1), outline=_rgba("#172334"), width=8)
+    # Recessed textured walkway core
+    d.rectangle((26, 26, S - 26, S - 26), fill=_rgba("#334761"), outline=_rgba("#1C2A3E"), width=6)
+    # Subtle ribbed center metallic tread lines
+    for y in range(86, S - 76, 46):
+        d.line((68, y, S - 68, y), fill=_rgba("#455D7A", 140), width=8)
+        d.line((68, y + 8, S - 68, y + 8), fill=_rgba("#202F44", 140), width=4)
+    # Subtle corner light-catch bolts
+    _draw_rivets(d, [(42, 42), (S - 42, 42), (42, S - 42), (S - 42, S - 42)], r=5, fill=_rgba("#5F7B9B"))
     return im
 
 
@@ -309,26 +318,36 @@ def make_cockpit_helm() -> Image.Image:
 
 
 def make_console() -> Image.Image:
-    im = make_floor_standard(False)
+    """Slim wall-hugging tactical terminal sprite (transparent bottom half so it sits naturally on deck!)."""
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im, "RGBA")
-    d.rounded_rectangle((40, 20, S - 40, 248), radius=24, fill=_rgba("#1E2F47"), outline=INK, width=14)
-    d.rounded_rectangle((74, 48, 314, 176), radius=12, fill=_rgba("#22E3FF"), outline=INK, width=10)
-    d.line((98, 88, 284, 88), fill=_rgba("#D6FCFF"), width=10)
-    d.line((98, 128, 238, 128), fill=_rgba("#0C4E69"), width=10)
-    d.rounded_rectangle((334, 50, S - 70, 176), radius=10, fill=_rgba("#121D2E"), outline=INK, width=8)
-    d.ellipse((356, 74, 394, 112), fill=_rgba("#F2B134"))
-    d.ellipse((356, 126, 394, 164), fill=_rgba("#3CE89E"))
+    # Floor contact drop shadow
+    d.rounded_rectangle((56, 42, S - 44, 244), radius=24, fill=(6, 12, 22, 110))
+    # Slim beveled metal desk/console unit hugging the upper half of the tile
+    d.rounded_rectangle((52, 24, S - 52, 222), radius=22, fill=_rgba("#1C2E47"), outline=INK, width=14)
+    d.line((80, 36, S - 80, 36), fill=_rgba("#6F8AA8"), width=6)
+    # Glowing crisp cyan holo display screen
+    d.rounded_rectangle((84, 54, 318, 168), radius=10, fill=_rgba("#143B54"), outline=INK, width=9)
+    d.rounded_rectangle((96, 66, 306, 156), radius=6, fill=_rgba("#22E3FF"))
+    d.line((112, 94, 286, 94), fill=_rgba("#D6FCFF"), width=9)
+    d.line((112, 126, 232, 126), fill=_rgba("#0C4E69"), width=9)
+    # Compact side keypad & status LEDs
+    d.rounded_rectangle((336, 54, S - 78, 168), radius=10, fill=_rgba("#121D2E"), outline=INK, width=8)
+    d.ellipse((358, 74, 396, 112), fill=_rgba("#F2B134"))
+    d.ellipse((358, 124, 396, 162), fill=_rgba("#3CE89E"))
     return im
 
 
 def make_passenger_seat() -> Image.Image:
-    im = make_floor_standard(False)
+    """Compact ergonomic sci-fi cabin seat (transparent backdrop so floor flows cleanly underneath!)."""
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im, "RGBA")
-    d.rounded_rectangle((74, 52, S - 74, S - 88), radius=36, fill=_rgba("#2E435E"), outline=INK, width=14)
-    d.rounded_rectangle((102, 142, S - 102, S - 114), radius=24, fill=_rgba("#4D6787"), outline=INK, width=10)
-    d.rounded_rectangle((114, 70, S - 114, 126), radius=16, fill=_rgba("#22E3FF"), outline=INK, width=8)
-    d.rounded_rectangle((52, 138, 106, S - 108), radius=14, fill=_rgba("#DCE6F0"), outline=INK, width=10)
-    d.rounded_rectangle((S - 106, 138, S - 52, S - 108), radius=14, fill=_rgba("#DCE6F0"), outline=INK, width=10)
+    d.rounded_rectangle((106, 96, S - 92, S - 92), radius=34, fill=(6, 12, 22, 105))
+    d.rounded_rectangle((100, 78, S - 100, S - 108), radius=34, fill=_rgba("#2B415C"), outline=INK, width=13)
+    d.rounded_rectangle((124, 158, S - 124, S - 128), radius=22, fill=_rgba("#4B6787"), outline=INK, width=9)
+    d.rounded_rectangle((136, 94, S - 136, 142), radius=14, fill=_rgba("#22E3FF"), outline=INK, width=8)
+    d.rounded_rectangle((78, 154, 122, S - 124), radius=12, fill=_rgba("#DCE6F0"), outline=INK, width=9)
+    d.rounded_rectangle((S - 122, 154, S - 78, S - 124), radius=12, fill=_rgba("#DCE6F0"), outline=INK, width=9)
     return im
 
 
@@ -486,6 +505,7 @@ def generate_all() -> None:
     tiles = {
         "floor_standard": make_floor_standard(False),
         "floor_alt": make_floor_standard(True),
+        "corridor": make_floor_corridor(),
         "floor_engine": make_floor_engine(),
         "floor_cockpit": make_floor_cockpit(),
         "floor_secret": make_floor_secret(),

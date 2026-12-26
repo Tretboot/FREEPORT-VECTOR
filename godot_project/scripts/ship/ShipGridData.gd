@@ -7,7 +7,7 @@ extends RefCounted
 ## Turrets, Spoofers), Scan-Shadows, persistent damage, and live physics/volume metrics!
 
 const WALKABLE_TYPES := [
-	"FLOOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
+	"FLOOR", "CORRIDOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
 	"COCKPIT_HELM", "PASSENGER_SEAT", "AIRLOCK", "BOT_DOCK", "CONSOLE",
 	"SECRET_WALL", "ANIMAL_CAGE"
 ]
@@ -16,6 +16,8 @@ const SOLID_VISUAL_TYPES := ["WALL", "REACTOR", "THRUSTER"]
 var ship_id: String = ""
 var ship_name: String = ""
 var ship_class: String = ""
+var hull_sprite_path: String = ""
+var hull_normal_path: String = ""
 var tile_size: int = 32
 var width: int = 22
 var height: int = 14
@@ -56,6 +58,8 @@ func load_from_catalog(id: String) -> bool:
 	ship_id = id
 	ship_name = str(def.get("name", id))
 	ship_class = str(def.get("ship_class", "Freighter"))
+	hull_sprite_path = str(def.get("hull_sprite", ""))
+	hull_normal_path = str(def.get("hull_normal", ""))
 	tile_size = int(DataRegistry.get_catalog("ships").get("tile_size_px", 32))
 	width = int(def.get("grid_width", 22))
 	height = int(def.get("grid_height", 14))

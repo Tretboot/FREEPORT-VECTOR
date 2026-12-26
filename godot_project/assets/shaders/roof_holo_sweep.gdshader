@@ -17,9 +17,11 @@ uniform float holo_time = 0.0;
 uniform bool enable_sweep = true;
 
 varying vec2 ship_uv;
+varying vec4 v_modulate;
 
 void vertex() {
 	ship_uv = (VERTEX - hull_min) / max(hull_size, vec2(1.0));
+	v_modulate = COLOR;
 }
 
 vec3 rgb2hsv(vec3 c) {
@@ -40,27 +42,27 @@ void fragment() {
 	vec3 hsv = rgb2hsv(tex.rgb);
 	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
 
-	// Preserve crisp dark ink outlines (#0B1220) untouched!
-	float ink_mask = 1.0 - smoothstep(0.08, 0.19, lum);
-	// Detect electric cyan stripes & canopy glass (broad clean band so gold/crimson liveries never turn greenish!)
-	float is_cyan = smoothstep(0.20, 0.45, hsv.y) * smoothstep(0.40, 0.48, hsv.x) * (1.0 - smoothstep(0.62, 0.72, hsv.x));
+	// Preserve crisp dark ink outlines (#0B1220) and port/stbd red-green nav beacons untouched!
+	float ink_mask = 1.0 - smoothstep(0.08, 0.17, lum);
+	float is_nav = smoothstep(0.45, 0.75, hsv.y) * (step(hsv.x, 0.10) + step(0.88, hsv.x) + step(0.28, hsv.x) * step(hsv.x, 0.40));
+	// Detect ONLY pure bright emissive cyan stripes & canopy glass (zero overlap with dark steel-navy hull V~0.38!)
+	float is_cyan = smoothstep(0.20, 0.36, hsv.y) * smoothstep(0.68, 0.82, hsv.z) * smoothstep(0.44, 0.48, hsv.x) * (1.0 - smoothstep(0.555, 0.585, hsv.x));
 	// Detect deep steel-navy secondary armor frames
-	float is_secondary = (1.0 - is_cyan) * (1.0 - ink_mask) * (1.0 - smoothstep(0.36, 0.56, lum));
+	float is_secondary = (1.0 - is_cyan) * (1.0 - is_nav) * (1.0 - ink_mask) * (1.0 - smoothstep(0.36, 0.52, lum));
 	// Detect bright titanium-white primary armor plates
-	float is_primary = (1.0 - is_cyan) * (1.0 - ink_mask) * smoothstep(0.46, 0.68, lum);
+	float is_primary = (1.0 - is_cyan) * (1.0 - is_nav) * (1.0 - ink_mask) * smoothstep(0.46, 0.62, lum);
 
 	vec3 recolored = tex.rgb;
-	vec3 pri_mapped = hull_primary.rgb * clamp(lum / 0.84, 0.42, 1.15);
-	vec3 sec_mapped = hull_secondary.rgb * clamp(lum / 0.32, 0.50, 1.30);
-	vec3 stripe_mapped = mix(hull_stripe.rgb, canopy_tint.rgb, smoothstep(0.62, 0.88, lum)) * clamp(lum / 0.66, 0.75, 1.25);
+	vec3 pri_mapped = hull_primary.rgb * clamp(lum / 0.74, 0.52, 1.18);
+	vec3 sec_mapped = hull_secondary.rgb * clamp(lum / 0.30, 0.55, 1.35);
+	vec3 stripe_mapped = mix(hull_stripe.rgb, canopy_tint.rgb, smoothstep(0.65, 0.90, lum)) * clamp(lum / 0.64, 0.85, 1.35);
 
 	recolored = mix(recolored, pri_mapped, is_primary * livery_strength);
 	recolored = mix(recolored, sec_mapped, is_secondary * livery_strength);
-	// Full 1.0 replacement on accent stripes so cyan -> gold/crimson/magenta stays 100% pure!
 	recolored = mix(recolored, stripe_mapped, is_cyan);
 
-	float out_alpha = tex.a * COLOR.a;
-	vec3 out_rgb = recolored * COLOR.rgb;
+	float out_alpha = tex.a * v_modulate.a;
+	vec3 out_rgb = recolored * v_modulate.rgb;
 
 	if (enable_sweep) {
 		// Sweep cleanly from bow (ship_uv.x = 1.0) to stern (ship_uv.x = 0.0) just like Style A!
