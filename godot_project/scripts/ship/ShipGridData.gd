@@ -1,0 +1,363 @@
+class_name ShipGridData
+extends RefCounted
+## Unified data-driven ShipGrid model loaded from `data/ships.json`.
+## Manages walkable tiles, shared AStarGrid2D pathfinding, physical cargo crates,
+## hidden floor hatches / secret bulkheads, external Mag-Clamp hardpoints,
+## persistent visual damage, and Cosmoteer/Starsector-inspired physics & volume metrics.
+
+const WALKABLE_TYPES := [
+	"FLOOR", "ENGINE_FLOOR", "DOOR", "HIDDEN_HATCH", "SECRET_FLOOR",
+	"COCKPIT_HELM", "PASSENGER_SEAT", "AIRLOCK", "BOT_DOCK", "CONSOLE", "SECRET_WALL"
+]
+const SOLID_VISUAL_TYPES := ["WALL", "REACTOR", "THRUSTER"]
+
+var ship_id: String = ""
+var ship_name: String = ""
+var ship_class: String = ""
+var tile_size: int = 32
+var width: int = 22
+var height: int = 14
+var base_mass_t: float = 180.0
+var base_thrust_kn: float = 5600.0
+var sensor_strength_m: float = 1200.0
+var base_sensor_profile_m: float = 450.0
+var nav_ai_tier: int = 1
+var captain_spawn: Vector2i = Vector2i(14, 7)
+
+# 2D array [y][x] -> tile type string
+var tiles: Array = []
+var astar: AStarGrid2D = AStarGrid2D.new()
+
+# Hardpoints: id -> {id, grid_pos: Vector2i, side, max_mass_kg, cargo_uid}
+var hardpoints: Dictionary = {}
+# Cargo instances: uid -> {uid, item_id, grid_pos: Vector2i, is_external, hardpoint_id, carried_by}
+var cargo: Dictionary = {}
+# Persistent damage: Vector2i -> {grid_pos, damage_type, severity, label}
+var damage_map: Dictionary = {}
+
+var _next_cargo_seq: int = 1
+
+
+func load_from_catalog(id: String) -> bool:
+	var def := DataRegistry.get_by_id("ships", id)
+	if def.is_empty():
+		push_error("[ShipGridData] Ship id not found: " + id)
+		return false
+
+	ship_id = id
+	ship_name = str(def.get("name", id))
+	ship_class = str(def.get("ship_class", "Freighter"))
+	tile_size = int(DataRegistry.get_catalog("ships").get("tile_size_px", 32))
+	width = int(def.get("grid_width", 22))
+	height = int(def.get("grid_height", 14))
+	base_mass_t = float(def.get("base_mass_t", 180.0))
+	base_thrust_kn = float(def.get("base_thrust_kn", 5600.0))
+	sensor_strength_m = float(def.get("sensor_strength_m", 1200.0))
+	base_sensor_profile_m = float(def.get("base_sensor_profile_m", 450.0))
+	nav_ai_tier = int(def.get("nav_ai_tier", 1))
+
+	var sp_arr: Array = def.get("captain_spawn", [14, 7])
+	captain_spawn = Vector2i(int(sp_arr[0]), int(sp_arr[1]))
+
+	var legend: Dictionary = def.get("legend", {})
+	var layout: Array = def.get("layout", [])
+	tiles.clear()
+	for y in range(height):
+		var row: Array = []
+		var line: String = str(layout[y]) if y < layout.size() else ""
+		for x in range(width):
+			var ch := line.substr(x, 1) if x < line.length() else "."
+			row.append(str(legend.get(ch, "VOID")))
+		tiles.append(row)
+
+	hardpoints.clear()
+	cargo.clear()
+	damage_map.clear()
+	_next_cargo_seq = 1
+
+	for hp in def.get("external_hardpoints", []):
+		var gp_arr: Array = hp.get("grid_pos", [0, 0])
+		var gp := Vector2i(int(gp_arr[0]), int(gp_arr[1]))
+		var hp_id := str(hp.get("id", "hp"))
+		hardpoints[hp_id] = {
+			"id": hp_id,
+			"grid_pos": gp,
+			"side": str(hp.get("side", "port")),
+			"max_mass_kg": float(hp.get("max_mass_kg", 150.0)),
+			"cargo_uid": "",
+		}
+		var init_item := str(hp.get("initial_item", ""))
+		if not init_item.is_empty():
+			var uid := spawn_cargo(init_item, gp, true, hp_id)
+			hardpoints[hp_id]["cargo_uid"] = uid
+
+	for c in def.get("initial_cargo", []):
+		var gp_arr: Array = c.get("grid_pos", [4, 6])
+		spawn_cargo(str(c.get("item_id", "legal_med_supplies")), Vector2i(int(gp_arr[0]), int(gp_arr[1])), false, "")
+
+	for d in def.get("initial_damage", []):
+		var gp_arr: Array = d.get("grid_pos", [5, 5])
+		add_damage(Vector2i(int(gp_arr[0]), int(gp_arr[1])), str(d.get("damage_type", "scorch_mark")), float(d.get("severity", 0.5)), str(d.get("label", "Schaden")))
+
+	rebuild_astar()
+	return true
+
+
+func rebuild_astar() -> void:
+	astar.region = Rect2i(0, 0, width, height)
+	astar.cell_size = Vector2(tile_size, tile_size)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	astar.update()
+	for y in range(height):
+		for x in range(width):
+			var t := get_tile(Vector2i(x, y))
+			astar.set_point_solid(Vector2i(x, y), not is_walkable_tile_type(t))
+
+
+func is_in_bounds(gp: Vector2i) -> bool:
+	return gp.x >= 0 and gp.y >= 0 and gp.x < width and gp.y < height
+
+
+func get_tile(gp: Vector2i) -> String:
+	if not is_in_bounds(gp):
+		return "VOID"
+	return str(tiles[gp.y][gp.x])
+
+
+func is_walkable_tile_type(t: String) -> bool:
+	return t in WALKABLE_TYPES
+
+
+func is_walkable(gp: Vector2i) -> bool:
+	return is_walkable_tile_type(get_tile(gp))
+
+
+func tile_to_local_center(gp: Vector2i) -> Vector2:
+	return Vector2((float(gp.x) + 0.5) * tile_size, (float(gp.y) + 0.5) * tile_size) - get_grid_pixel_center()
+
+
+func local_to_tile(local_pos: Vector2) -> Vector2i:
+	var shifted := local_pos + get_grid_pixel_center()
+	return Vector2i(int(floorf(shifted.x / tile_size)), int(floorf(shifted.y / tile_size)))
+
+
+func get_grid_pixel_center() -> Vector2:
+	return Vector2(float(width) * tile_size * 0.5, float(height) * tile_size * 0.5)
+
+
+func find_path_tiles(from_gp: Vector2i, to_gp: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not is_in_bounds(from_gp) or not is_in_bounds(to_gp):
+		return out
+	var target := to_gp
+	if astar.is_point_solid(target):
+		# Pick nearest walkable neighbor (e.g. repairing a damaged console/wall)
+		var best_dist := 9999
+		for dir in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = to_gp + dir
+			if is_in_bounds(n) and not astar.is_point_solid(n):
+				var d := absi(n.x - from_gp.x) + absi(n.y - from_gp.y)
+				if d < best_dist:
+					best_dist = d
+					target = n
+	if astar.is_point_solid(target):
+		return out
+	var pts := astar.get_id_path(from_gp, target)
+	for p in pts:
+		out.append(p)
+	return out
+
+
+func spawn_cargo(item_id: String, gp: Vector2i, is_ext: bool, hp_id: String) -> String:
+	var uid := "cargo_%03d" % _next_cargo_seq
+	_next_cargo_seq += 1
+	cargo[uid] = {
+		"uid": uid,
+		"item_id": item_id,
+		"grid_pos": gp,
+		"is_external": is_ext,
+		"hardpoint_id": hp_id,
+		"carried_by": "",
+	}
+	return uid
+
+
+func get_cargo_at(gp: Vector2i) -> Dictionary:
+	for c in cargo.values():
+		if str(c.get("carried_by", "")).is_empty() and c["grid_pos"] == gp:
+			return c
+	return {}
+
+
+func get_hardpoint_at(gp: Vector2i) -> Dictionary:
+	for hp in hardpoints.values():
+		if hp["grid_pos"] == gp:
+			return hp
+	return {}
+
+
+func move_cargo(uid: String, target_gp: Vector2i) -> Dictionary:
+	if not cargo.has(uid):
+		return {"ok": false, "reason": "Unbekannte Fracht."}
+	var c: Dictionary = cargo[uid]
+	var item_def := DataRegistry.get_by_id("items", str(c["item_id"]))
+	var is_ext_pod := bool(item_def.get("external_pod", false))
+	var target_hp := get_hardpoint_at(target_gp)
+
+	if not target_hp.is_empty():
+		if not str(target_hp.get("cargo_uid", "")).is_empty():
+			return {"ok": false, "reason": "Außen-Hardpoint bereits belegt!"}
+		if float(item_def.get("mass_kg", 20.0)) > float(target_hp.get("max_mass_kg", 150.0)):
+			return {"ok": false, "reason": "Zu schwer für diesen Hardpoint!"}
+		_clear_cargo_from_hardpoint(uid)
+		var old_gp: Vector2i = c["grid_pos"]
+		c["grid_pos"] = target_gp
+		c["is_external"] = true
+		c["hardpoint_id"] = target_hp["id"]
+		target_hp["cargo_uid"] = uid
+		EventBus.cargo_moved.emit(uid, old_gp, target_gp)
+		return {"ok": true, "reason": "Außen-Container angeklinkt (wirft Scan-Schatten!)."}
+
+	if is_ext_pod:
+		return {"ok": false, "reason": "Große Außen-Pods passen nur an Mag-Clamp-Hardpoints!"}
+
+	var tt := get_tile(target_gp)
+	if tt in ["VOID", "WALL", "REACTOR", "THRUSTER", "SECRET_WALL", "COCKPIT_HELM"]:
+		return {"ok": false, "reason": "Hier kann keine Fracht abgelegt werden."}
+	var occ := get_cargo_at(target_gp)
+	if not occ.is_empty() and str(occ["uid"]) != uid:
+		return {"ok": false, "reason": "Kachel bereits durch andere Kiste belegt."}
+
+	_clear_cargo_from_hardpoint(uid)
+	var old_pos: Vector2i = c["grid_pos"]
+	c["grid_pos"] = target_gp
+	c["is_external"] = false
+	c["hardpoint_id"] = ""
+	EventBus.cargo_moved.emit(uid, old_pos, target_gp)
+
+	if tt == "HIDDEN_HATCH":
+		return {"ok": true, "reason": "Im Doppelboden versteckt (100% Vorbeiflug-Schutz!)."}
+	if tt == "SECRET_FLOOR":
+		return {"ok": true, "reason": "Im Geheimraum hinter Falschwand verstaut!"}
+	return {"ok": true, "reason": "Fracht auf Deck platziert."}
+
+
+func _clear_cargo_from_hardpoint(uid: String) -> void:
+	for hp in hardpoints.values():
+		if str(hp.get("cargo_uid", "")) == uid:
+			hp["cargo_uid"] = ""
+
+
+func add_damage(gp: Vector2i, damage_type: String, severity: float, label: String) -> void:
+	if not is_in_bounds(gp) or get_tile(gp) == "VOID":
+		return
+	damage_map[gp] = {
+		"grid_pos": gp,
+		"damage_type": damage_type,
+		"severity": clampf(severity, 0.1, 1.0),
+		"label": label,
+	}
+	EventBus.tile_damaged.emit(gp, damage_type, severity)
+
+
+func repair_damage(gp: Vector2i) -> bool:
+	if not damage_map.has(gp):
+		return false
+	damage_map.erase(gp)
+	EventBus.tile_repaired.emit(gp)
+	return true
+
+
+func find_tile_of_type(tile_type: String) -> Vector2i:
+	for y in range(height):
+		for x in range(width):
+			if get_tile(Vector2i(x, y)) == tile_type:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func compute_metrics() -> Dictionary:
+	var hull_tiles := 0
+	var visible_interior := 0
+	var hidden_tiles := 0
+	var weighted_pos := Vector2.ZERO
+	var total_mass := base_mass_t
+
+	# Structural mass distributed across non-void ship tiles
+	var non_void := 0
+	for y in range(height):
+		for x in range(width):
+			var t := get_tile(Vector2i(x, y))
+			if t != "VOID":
+				non_void += 1
+				hull_tiles += 1
+				if t == "SECRET_FLOOR":
+					hidden_tiles += 1
+				elif t != "WALL" and t != "SECRET_WALL":
+					visible_interior += 1
+
+	var tile_mass := base_mass_t / float(maxi(1, non_void))
+	for y in range(height):
+		for x in range(width):
+			if get_tile(Vector2i(x, y)) != "VOID":
+				weighted_pos += Vector2(float(x) + 0.5, float(y) + 0.5) * tile_mass
+
+	var exposed_contra := 0
+	var hidden_contra := 0
+	var legal_count := 0
+	for c in cargo.values():
+		var item_def := DataRegistry.get_by_id("items", str(c["item_id"]))
+		var m_t := float(item_def.get("mass_kg", 25.0)) / 10.0 # gameplay-amplified mass weight for perceptible CoM!
+		var gp: Vector2i = c["grid_pos"]
+		total_mass += m_t
+		weighted_pos += Vector2(float(gp.x) + 0.5, float(gp.y) + 0.5) * m_t
+		var illegal := bool(item_def.get("illegal", false))
+		var tile_t := get_tile(gp)
+		if illegal:
+			if tile_t == "HIDDEN_HATCH" or tile_t == "SECRET_FLOOR":
+				hidden_contra += 1
+			else:
+				exposed_contra += 1
+		else:
+			legal_count += 1
+
+	var com_grid := weighted_pos / maxf(1.0, total_mass)
+	var geom_center := Vector2(float(width) * 0.5, float(height) * 0.5)
+	var com_offset := com_grid - geom_center
+	# Lateral (Y) offset relative to thrust axis (+X) produces torque drift!
+	var raw_drift_deg := com_offset.y * 2.4
+	var nav_comp := 0.40 if nav_ai_tier == 1 else (0.75 if nav_ai_tier == 2 else 1.0)
+	var pil_skill := int(GameState.captain.get("skills", {}).get("piloting", 2))
+	var total_comp := clampf(nav_comp + float(pil_skill) * 0.04, 0.0, 1.0)
+	var eff_drift_deg := raw_drift_deg * (1.0 - total_comp)
+
+	# Cosmoteer piecewise Thrust/Mass speed formula (Research Wiki 02!)
+	var tm_ratio := base_thrust_kn / maxf(1.0, total_mass)
+	var max_speed := 2.5 * tm_ratio
+	if max_speed >= 80.0:
+		max_speed = 35.0 * pow(tm_ratio, 0.24)
+
+	var void_ratio := float(hidden_tiles) / float(maxi(1, hull_tiles))
+	var profile_m := base_sensor_profile_m + (1000.0 if GameState.transponder_active else 0.0)
+	var sp := GameState.get_species()
+	var sensor_bonus := 1.15 if "SHARP_SENSORS" in sp.get("traits", []) else 1.0
+
+	return {
+		"total_mass_t": total_mass,
+		"max_speed_ms": max_speed,
+		"com_grid": com_grid,
+		"raw_drift_deg": raw_drift_deg,
+		"effective_drift_deg": eff_drift_deg,
+		"rcs_compensation_pct": roundi(total_comp * 100.0),
+		"hull_tiles": hull_tiles,
+		"visible_interior_tiles": visible_interior,
+		"hidden_tiles": hidden_tiles,
+		"hidden_void_ratio": void_ratio,
+		"exposed_contraband": exposed_contra,
+		"hidden_contraband": hidden_contra,
+		"legal_cargo": legal_count,
+		"active_damage_count": damage_map.size(),
+		"sensor_strength_m": sensor_strength_m * sensor_bonus,
+		"sensor_profile_m": profile_m,
+	}
