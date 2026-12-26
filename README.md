@@ -43,6 +43,7 @@ FREEPORT VECTOR/
 * **Addendum (16-Bit & Erweiterte Mechaniken):** [docs/gdd/freeport_vector_addendum_16bit_mechanics.md](docs/gdd/freeport_vector_addendum_16bit_mechanics.md)
 * **Charakter-Generator, Morphologie & Cyberware:** [docs/gdd/character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md)
 * **Research-Wiki & Balancing-Datenbank:** [docs/research_wiki/INDEX.md](docs/research_wiki/INDEX.md)
+* **Art Direction & Mockup Decision Log:** [docs/references/ART_DECISION_LOG.md](docs/references/ART_DECISION_LOG.md)
 * **Referenzen, Stilanker & Visions-Mockups:** [docs/references/README.md](docs/references/README.md)
 * **Art-, Zoom- & Asset-Pipeline (Rev. 2):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
 * **Automatisches Selbst-Testing (QA):** [docs/architecture/qa_and_self_testing.md](docs/architecture/qa_and_self_testing.md)

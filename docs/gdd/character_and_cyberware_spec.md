@@ -12,7 +12,10 @@ Spieler erstellen zum Spielstart ihren eigenen Captain (statt fixem Charakter) �
 
 * **Vollständig entkoppelte Identität (*Baldur's Gate 3*-Vorbild – KEINE Zwangsbindung wie in *Cyberpunk 2077*!):**
   * **Name & Rufzeichen (Callsign):** Frei wählbar (z. B. *Capt. Nova*, *Kestrel-Actual*, *Unit-7*) + Zufallsgenerator.
-  * **Körpertyp / Silhouette:** `Typ A`, `Typ B`, `Androgyn`, `Schwer/Alien`, `Robotisch` (frei kombinierbar mit allen Frisuren, Farben & Outfits – z. B. blauhaariger Femboy-Pilot, klassischer Schmuggler, Alien oder Voll-Maschine).
+  * **Aussehen & Anpassung (Modular im Char-Gen & für `NpcGenerator`):**
+    * Frei kombinierbare **Frisuren**, **Haarfarben** (inkl. kräftiger Neo-Anime-Töne wie Himmelblau, Silberweiß, Magenta, Naturtöne), **Gesichts-Presets**, **Augen-/Visier-Akzente**, **Körperbau/Silhouette** (`Typ A`, `Typ B`, `Androgyn / Femboy`, `Schwer/Alien`, `Robotisch`) und **Outfit-Farbschemata**.
+    * **Charmante, stilvolle Crew & Wusel-Wiedererkennbarkeit:** Alle Crewmitglieder dürfen Charme und Ausstrahlung haben. Damit man im **Top-Down-Wusel-Modus** jederzeit sofort erkennt, *wer wer ist*, teilen Portrait und Top-Down-Sprite dieselben Daten-Tokens (4-Layer-Sprite: Körper + Arm-Silhouette + Jacken-/Akzentfarbe + markante Haarfarbe/Visier/Spine-Port).
+    * **Prozeduraler `NpcGenerator`:** Erzeugt automatisch charmante, vielfältige & unterscheidbare Passagiere, Bar-Gäste, anwerbbare Crew-Mitglieder, Fixer, Piraten & Zöllner aus denselben JSON-Baukästen.
   * **Stimme / Audio-Profil:** `Weich`, `Neutral`, `Tief`, `Synth-Vocoder`, `Terminal-Beep` (100 % unabhängig von Pronomen & Körper!).
   * **Pronomen / Anrede (`pronoun_profile`):** `er/ihm`, `sie/ihr`, `dey/deren`, `neutral (nur Name/Rang)` sowie **komplett frei definierbar** (`{nom}`, `{acc}`, `{dat}`, `{poss}`, `{title}`) für alle Funk-, Bar- und Fahndungstexte.
 * **Spezies / Chassis (`data/species.json`, copyright-frei):**
@@ -21,7 +24,7 @@ Spieler erstellen zum Spielstart ihren eigenen Captain (statt fixem Charakter) �
   3. **Veylan (Sensoren-Nomade):** Hochspezialisierte Bio-Wahrnehmung (`+15 %` eigene Sensor-Klarheit beim Rauszoomen, `+1` Start-`PILOTING`/`ENGINEERING`), geringere Basis-HP (`-10 %`).
   4. **Silt (Chamäleon-Schmuggler):** Meister der Mimikry (`+1` Start-`SUBTERFUGE`, `-10 %` Verdachts-Aufbau bei Zöllner-Sichtkontakt), geringere Grund-Traglast (`-15 kg`).
   5. **Synth-Hybride (Alt-Konzern-Umbau):** Höhere Start-Cyberware-Kapazität (`+10` Cap, Start-Optik-Slot frei), immun gegen Gift/Betrunkenheit, aber **`+12 %` EM-Zoll-Signatur** bei Körper-Scans.
-  6. **Voll-Roboter / Autonome Einheit (`autonomous_robot`):** Spieler spielt komplett als freier Droide!
+  6. **Voll-Roboter / Autonome Einheit (`autonomous_robot`):** Spieler spielt komplett als freier Droide – wahlweise im **Industrie-Chassis** oder als elegante **Synthetik-Hülle (*Ghost-in-the-Shell*-Stil:** glatte synthetische „Haut“ mit technischen Segment-Nähten, Anschlüssen, taktischem Gurtzeug & modularen Werkzeug-/Chassis-Platten, die sensible Bereiche stilvoll abdecken)!
      * **Stärken:** **`+20` Modul-/Cyberware-Kapazität**, direkte Schiff-Terminal-Schnittstelle (`+1` Start-`ENGINEERING`, schnelleres Konsole-Bedienen), **immun gegen Trägheitsdämpfer-Stolpern** (Magnetfüße!) und biologische Effekte, kann eigene Programm-Chips an der Bot-Werkbank tauschen.
      * **Tradeoffs:** **`-3 CHARISMA`** (sozialer Charme deutlich eingeschränkt – menschliche Zöllner, Bar-Gäste & Bürokraten misstrauen unregistrierten freien Droiden; höhere Funk-Bluff-Hürden, außer mit speziellem *Empathie-/Stimm-Modul*!), heilt über **Reparatur-Kits / Schweiß-Bots** statt Medizin, höhere Basis-EM-Signatur (`+15 %`).
 

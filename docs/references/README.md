@@ -30,14 +30,16 @@ Diese Bilder stammen aus der Phase vor dem finalen 16-Bit-Pixel-Art-Stilwechsel.
 
 Die feste 16-Bit-Farbpalette wurde direkt aus den drei Stilankern (`style_anchors/`) abgeleitet und liegt unter `palette/` als JSON, GIMP/Aseprite `.gpl` und visuelle Swatch-PNG vor (siehe `tools/extract_palette.py` und `docs/architecture/art_and_asset_pipeline.md`).
 
-## 5. Neue Visions-Mockups – Form Follows Function & Char-Gen (`vision_mockups/`)
+## 5. Visions-Mockups & Stil-Exploration (`vision_mockups/`)
 
-Per Nano Banana erzeugte Weiterentwicklungen (Low-End Tactical Cyberpunk × 90er-Anime, 1080p–4K-HUD & weites Strategic Zooming):
+> **Vollständiges Bewertungs- & Lock-Protokoll:** Siehe [ART_DECISION_LOG.md](ART_DECISION_LOG.md) (dokumentiert exakt, was eingelockt, verworfen oder noch in Abstimmung ist).
 
-| Datei | Zweck & dargestellte Features |
+| Datei | Zweck & Status |
 | :--- | :--- |
-| `vision_mockups/style_a_clean_neo_anime_roof_zoom.jpg` | **Stil-Option A (Clean Neo-Tokyo Cel-Anime):** Keine Brauntöne! Titan-Weiß-Hülle mit Cyan-Holo-Scanline-Dach-Übergang, kühle Schieferblau-Decks, farbcodierte Bots, Pilot-Bot-Kurslinie & Frosted-Indigo-HUD. |
-| `vision_mockups/style_b_minimal_vector_tactical_zoom.jpg` | **Stil-Option B (Minimal Vector-Blueprint Tactical):** Maximal „Form Follows Function“ (*Mini Motorways* × *Heat Signature* × *FTL*): eisweiße Architektur-Decks, halbtransparente Dach-Silhouette beim Rauszoomen, minimalistische bunte Bots, gestochen scharfe 4K-Vektoren & rote Scan-Kegel. |
-| `vision_mockups/style_c_clean_chargen_femboy_robot.jpg` | **Clean Neo-Anime Charakter-Generator:** Blauhaariger Femboy-Captain im cleanen Frosted-Navy/Cyan-UI, komplett entkoppelte BG3-Identität (`Body`, `Pronouns`, `Voice`, `Arms`), plus `AUTONOMOUS ROBOT`-Chassis-Toggle (`-3 CHARISMA / +20 MOD CAP`). |
-| `vision_mockups/vision_01_tactical_zoom_cyberpunk_style.jpg` | *(Früherer Entwurf – brauner/dreckiger)* Tactical Zoom & Sensor-Blase im dunklen Rost-Cyberpunk-Stil. |
-| `vision_mockups/vision_02_char_generator_multi_arm_cyberware.jpg` | *(Früherer Entwurf – brauner/dreckiger)* Charakter-Generator mit 4-Arm-Keth & Cyberware-Loadout. |
+| `vision_mockups/style_c_clean_chargen_femboy_robot.jpg` | **EINGELOCKT (Charakter- & UI-Vorlage):** Clean Neo-Anime Charakter-Generator mit blauhaarigem Femboy-Captain, BG3-entkoppelter Identität & `AUTONOMOUS ROBOT`-Switch. |
+| `vision_mockups/style_d_asymmetric_wc4_lego_syndicate_ship.jpg` | **NEU (2026-12-26) – Asymmetrisches WC3/4 × LEGO-Space × Syndicate-RTS-Schiff:** Süßer A+B-Hybrid, seitliches Cockpit, vordere Mandibles, *Wing-Commander-4*-Streifen, *Syndicate*-4er-Squad-HUD, RTS-Box-Select & `[GRP 1]/[GRP 2]`. |
+| `vision_mockups/style_e_crew_portrait_to_wusel.jpg` | **NEU (2026-12-26) – Crew-Roster Portrait → Wusel-Lesbarkeit:** Zeigt 4 charmante Crew-Archetypen (Blauhaariger Femboy, *Ghost-in-the-Shell*-Synthetik-Android, 4-Arm-Keth, *Shadowrun*-Fixer) inkl. sofort erkennbarer `1×/3×`-Top-Down-Wusel-Sprites. |
+| `vision_mockups/style_a_clean_neo_anime_roof_zoom.jpg` | **Gute Teil-Basis (Stil A):** Clean Neo-Tokyo Cel-Anime, Titan-Dach mit Cyan-Holo-Scanline-Übergang. |
+| `vision_mockups/style_b_minimal_vector_tactical_zoom.jpg` | **Allein zu abstrakt (Stil B):** Minimal Vector-Blueprint – liefert Taktik-Overlay & Performance-DNA für unseren A+B-Hybrid. |
+| `vision_mockups/vision_01_tactical_zoom_cyberpunk_style.jpg` | **Verworfen (zu braun/illustriert):** Früherer Rost-Cyberpunk-Entwurf; nur Sensor-Blasen-Idee übernommen. |
+| `vision_mockups/vision_02_char_generator_multi_arm_cyberware.jpg` | **Verworfen (zu braun/illustriert):** Früherer Char-Gen-Entwurf; nur 4-Arm-Tradeoff- & Overclock-Ideen übernommen. |

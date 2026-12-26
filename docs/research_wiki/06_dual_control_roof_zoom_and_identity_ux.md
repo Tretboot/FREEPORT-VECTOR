@@ -35,8 +35,9 @@ Aus `r/starsector` ([Autopilot-Diskussion](https://www.reddit.com/r/starsector/c
 | **Mausrad** | Zoom rein/raus (öffnet/schließt Dach nahtlos) | Zoom rein/raus (öffnet/schließt Dach nahtlos) |
 | **`W / A / S / D`** | Captain im Schiff bewegen *(oder Kamera pannen, umschaltbar in Optionen)* | **Sofortige Handsteuerung (Manual Helm):** Schub vor/zurück + Drehen *(bricht Autopilot automatisch ab, sobald gedrückt!)* |
 | **`Q / E`** | Quick-Slot / Interagieren | **Seitliches RCS-Strafen** (perfekt für manuelles *Ports-of-Call*-Docking!) |
-| **Linksklick (`LMB`)** | Kisten Drag-&-Drop, Bots/Passagiere auswählen, Konsolen-Panel öffnen | Kontakte/Stationen/Patrouillen inspizieren (zeigt *Starsector*-Sensor-Ring & Scan-Reichweite!) |
-| **Rechtsklick (`RMB`)** | Geh-/Trage-/Arbeitsbefehl an Captain oder ausgewählten Bot | **Pilot-Bot- / Autopilot-Kurs setzen:** Zeichnet cyanfarbene Flugroute zum Zielpunkt/Ort → Pilot-Bot fliegt selbstständig los! |
+| **Linksklick (`LMB`)** | Einzel-Auswahl, Kisten Drag-&-Drop, Konsolen-Panel; **`LMB`-Ziehen = RTS-Auswahlrahmen (Box-Select)** für Crew & Bots! | Kontakte/Stationen/Patrouillen inspizieren (zeigt *Starsector*-Sensor-Ring & Scan-Reichweite!) |
+| **`Strg+1..4` / `1..4`** | **RTS-/Syndicate-Squad-Gruppen** speichern & anwählen (mit Kopf-Badge `[1]`–`[4]` + Squad-Haltung `AUTO / WACHE / ENTERN / OVERDRIVE`) | Direktzugriff auf Squad-Status im HUD (Doppelklick zoomt direkt ins Schiff zum Squad!) |
+| **Rechtsklick (`RMB`)** | Geh-/Formations-/Trage-/Arbeitsbefehl an ausgewählten Captain oder kompletten RTS-Squad | **Pilot-Bot- / Autopilot-Kurs setzen:** Zeichnet cyanfarbene Flugroute zum Zielpunkt/Ort → Pilot-Bot fliegt selbstständig los! |
 | **`Leertaste`** | Taktische Pause (wie *FTL* / *Cosmoteer*) | Taktische Pause / Befehle in Ruhe planen |
 | **`Tab`** | Kurz rausspähen (Sensor-HUD) | Dach-Röntgenblick ein/aus |
 | **`R`** | — | **Autopilot / Pilot-Bot wieder aufnehmen** (zurück auf aktive Kurslinie) |

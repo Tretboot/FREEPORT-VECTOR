@@ -15,10 +15,10 @@
   - **Firecrawl** & **Nano Banana (`image-generator`)** aktiv im Workflow.
 - [x] **Große Research-Datenbank / Wiki angelegt (`docs/research_wiki/`):**
   - Empirische Formeln, Balancing-Kurven, Performance-Patterns und Anti-Patterns aus *Starsector*, *Ostranauts*, *Contraband Police*, *Prison Architect*, *Cosmoteer*, *Factorio (FFF #421)*, *Caves of Qud*, *Cyberpunk 2077 (2.0/2.1)* und *Supreme Commander*.
-- [x] **Erweiterte Design- & Architektur-Specs erstellt:**
-  - [character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md) (Charakter-Generator nach BG3-Vorbild mit komplett entkoppelten Body/Voice/Pronomen, inkl. **Voll-Roboter-Chassis**, Aliens, 2–4 Armen, 6 transparenten Kernskills & Cyberware-Roadmap).
-  - [06_dual_control_roof_zoom_and_identity_ux.md](docs/research_wiki/06_dual_control_roof_zoom_and_identity_ux.md) (Nahtloser Dach-Übergang beim Rauszoomen, Dual-Steuerung Innenraum ↔ Flug, Pilot-Bot-Autopilot vs. Handsteuerung).
-  - [art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md) (Native 1080p–4K via `canvas_items`, 3-Stufen Semantic Zoom; Stil-Entscheidung zwischen Clean Neo-Anime A, Minimal Vector-Blueprint B oder Hybrid ausstehend).
+- [x] **Erweiterte Design-, Art- & Architektur-Specs erstellt:**
+  - [ART_DECISION_LOG.md](docs/references/ART_DECISION_LOG.md) (Vollständige Mockup-Bewertungs-Historie; **Charakter-/Portrait-Stil `style_c` EINGELOCKT**; keine Brauntöne; Ziel-Mix Stil A+B mit *Wing Commander 3/4* × *Blade Runner* × *Syndicate* × *LEGO Space*).
+  - [character_and_cyberware_spec.md](docs/gdd/character_and_cyberware_spec.md) (BG3-entkoppelte Identität, volle Frisur-/Haar-/Gesichts-/Körper-Anpassung, *Ghost-in-the-Shell*-Voll-Roboter-Hülle, charmante Crew mit 4-Layer-Wusel-Wiedererkennbarkeit & prozeduraler `NpcGenerator`).
+  - [06_dual_control_roof_zoom_and_identity_ux.md](docs/research_wiki/06_dual_control_roof_zoom_and_identity_ux.md) & [07_scifi_aesthetics_syndicate_rts_and_modular_ships.md](docs/research_wiki/07_scifi_aesthetics_syndicate_rts_and_modular_ships.md) (Dach-Zoom-Steuerung, **RTS-/Syndicate-Squad-Markieren & Gruppieren (`Strg+1..4`, Overdrive)**, *Blade Runner*/*Shadowrun*/*WC3-4*/*LEGO Space* Deep Research).
 
 ---
 
@@ -38,12 +38,12 @@
 ## 3. Aktualisierte Roadmap & Todo-Liste
 
 - [x] **Phase 0 & 0.5:** Setup, Git, Toolchain/Blender-MCP-Fix, Research-Wiki, Zoom-/Charakter-/Cyberware-Specs & Visions-Mockups
-- [ ] **Meilenstein 1 – Daten-Kern, 1080p–4K Semantic Zoom, Charakter-Start, `ShipGrid` & Wusel-Bots:**
-  - `project.godot` auf `1920×1080` (`canvas_items`, `expand`) + 3-Stufen-`Camera2D`-Zoom + Sensor-Blasen-Vorschau umstellen.
+- [ ] **Meilenstein 1 – Daten-Kern, 1080p–4K Dach-Zoom, Charakter-Start, Asymmetrisches `ShipGrid` & RTS-/Syndicate-Wusel-Crew:**
+  - `project.godot` auf `1920×1080` (`canvas_items`, `expand`), nahtloser Dach-Übergang (Innenraum ↔ Außenhülle) & Sensor-Blase.
   - Autoloads: `EventBus`, `GameState`, `DataRegistry` (inkl. `user://mods/` Override + `pytest`-Validierung), `QaCapture`.
-  - Kompakter **Charakter-Generator zum Start** (Name, Pronomen `m/w/divers/custom`, Spezies inkl. Aliens, 2–4 Arme mit Point-Buy-Tradeoff, 6 Kernskills aus `data/species.json`, `data/skills.json`, `data/morphology.json`; `data/cyberware.json` als Schema bereits angelegt).
-  - `ShipGrid` (*MV Kestrel-7* aus `ships.json`, Geheimwand, Doppelboden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen-Anzeige), Fracht-Drag-&-Drop (inkl. Arm-Traglast-Effekt beim Captain!).
-  - 4+ autonome Wusel-Bots (geteiltes `AStarGrid2D`, distanzgewichtete Event-Pull-Queue, Sleep-When-Idle, Programm-Slots inkl. `PROTOCOL` & 3 witzige Fehlbesetzungs-Ereignisse).
+  - **Charakter-Generator zum Start** (eingelockter Clean-Neo-Anime-Look: Frisur/Haarfarbe/Gesicht/Körperbau, BG3-Pronomen, Spezies inkl. Aliens & *GitS*-Voll-Roboter, 2–4 Arme, 6 Kernskills) + prozeduraler **`NpcGenerator`** & 4-Layer-Wusel-Sprites (jeder sofort erkennbar!).
+  - Asymmetrisches Startschiff (*MV Kestrel-7*, LEGO-Space/WC4-inspiriertes `ShipGrid` mit Geheimwand, Doppelboden, Außen-Hardpoints, Live-Masse/`CoM`/Volumen), Fracht-Drag-&-Drop (inkl. Arm-Traglast).
+  - **RTS-/Syndicate-Crew- & Bot-Steuerung:** Box-Select (`LMB`-Ziehen), Control Groups (`Strg+1..4` / `1..4`), Squad-Haltungen (`AUTO / WACHE / ENTERN / OVERDRIVE`), geteiltes `AStarGrid2D`, Sleep-When-Idle & 3 witzige Fehlbesetzungs-Ereignisse.
 - [ ] **Meilenstein 2 – Zoll-Inspektion, Passagier-Chaos & Taktile Konsolen-Panels:**
   - `InspectorAI` (deterministische Versteck-Tiers, Volumen-Abgleich `> 15 %`, Deckfracht-Zeitverdünnung, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagiere (Crowd-Cover, Abschnallen/Knöpfe drücken, Protokolldroiden, Undercover-Piraten), Köder-Fach, Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder*) & Amiga-/Cyberpunk-Detail-Panels (inkl. Trägheitsdämpfer-Schub-Trick).
 - [ ] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking:**
