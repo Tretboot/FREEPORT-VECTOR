@@ -17,6 +17,7 @@
 | [05_strategic_zoom_and_form_follows_function.md](05_strategic_zoom_and_form_follows_function.md) | Weites Herauszoomen (1080p–4K), Sensor-Fog-of-War, Semantic Zoom LOD & kostensparender Stil | **Supreme Commander**, **Cosmoteer**, **Heat Signature**, **Godot 4** |
 | [06_dual_control_roof_zoom_and_identity_ux.md](06_dual_control_roof_zoom_and_identity_ux.md) | Nahtloser Dach-Übergang (Innenraum ↔ Flug), Pilot-Bot vs. Handsteuerung & entkoppelte BG3-Identität/Pronomen | **Heat Signature**, **Starsector**, **Cosmoteer**, **Baldur's Gate 3**, **Cyberpunk 2077** |
 | [07_scifi_aesthetics_syndicate_rts_and_modular_ships.md](07_scifi_aesthetics_syndicate_rts_and_modular_ships.md) | Neo-Noir-Farbtheorie ohne Braun, *Wing Commander 3/4* × *LEGO Space* asymmetrische Schiffe, *Syndicate*-RTS-Squads, *Shadowrun*-Fixer & *GitS*-Androiden | **Blade Runner**, **Wing Commander 3/4**, **Syndicate**, **Shadowrun**, **Ghost in the Shell**, **LEGO Space** |
+| [08_docking_maneuvers_and_player_feedback.md](08_docking_maneuvers_and_player_feedback.md) | Manuelles vs. Schlepper-Andocken, Zero-Overshoot-RCS, PD-Controller, 3-Werte-Telemetrie (`VREL`/`VCRS`/`BRG`), Cold-Coast & Spieler-Feedback aus Foren | **Ports of Call**, **Ostranauts**, **Heat Signature**, **Space Station 14**, **KSP (DPAI)**, **Elite Dangerous**, **Starfield** |
 
 ---
 
