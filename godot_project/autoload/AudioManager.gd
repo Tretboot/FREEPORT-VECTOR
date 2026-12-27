@@ -1,0 +1,435 @@
+extends Node
+## Global Retro Audio & ProTracker MOD Director (Autoload: AudioManager).
+##
+## Discovers `.mod` files across:
+##   1. `<repo_root>/mod/`
+##   2. `user://mod/`
+##   3. `res://assets/audio/mod/` (bundled original fallback `.mod` tracks)
+##
+## Features:
+## - Context-aware Dynamic Music Director (`AUTO` | `RADIO` | `MUTE`)
+## - Moods: `POLICE`, `TENSE`, `DOCKED`, `SECTOR`
+## - Live MOD-sample harvesting for all game SFX via `ModSampleSfx`
+## - Defensive EventBus signal wiring (works with M2 + M3 signals)
+## - Safe headless / Dummy audio driver degradation
+
+signal audio_track_changed(track_info: Dictionary)
+
+const MODE_AUTO: String = "AUTO"
+const MODE_RADIO: String = "RADIO"
+const MODE_MUTE: String = "MUTE"
+
+const MOOD_POLICE: String = "POLICE"
+const MOOD_TENSE: String = "TENSE"
+const MOOD_DOCKED: String = "DOCKED"
+const MOOD_SECTOR: String = "SECTOR"
+
+const MOOD_KEYWORDS: Dictionary = {
+	MOOD_POLICE: ["polizei", "police", "zoll", "customs", "siren"],
+	MOOD_TENSE: ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat"],
+	MOOD_DOCKED: ["wonderful", "smalltown", "breathe", "oh yeah", "whisk", "basehead", "bass madness", "break free", "take on me", "ooops", "power"],
+	MOOD_SECTOR: ["stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan", "oldfield", "wall", "sector"],
+}
+
+var mode: String = MODE_AUTO
+var current_mood: String = MOOD_SECTOR
+var master_volume: float = 0.80
+var paula_filter_enabled: bool = true
+
+var synth: ModSynthEngine = null
+var sfx: ModSampleSfx = null
+
+var _playlist: Array[Dictionary] = [] # {path, file_name, title, mood, source_root}
+var _mood_buckets: Dictionary = {
+	MOOD_POLICE: [],
+	MOOD_TENSE: [],
+	MOOD_DOCKED: [],
+	MOOD_SECTOR: [],
+}
+var _current_index: int = -1
+var _current_track: Dictionary = {}
+var _parsed_cache: Dictionary = {} # path -> ModParser
+var _headless: bool = false
+
+
+func _ready() -> void:
+	_headless = ModSynthEngine.is_audio_output_disabled()
+	synth = ModSynthEngine.new()
+	synth.name = "ModSynthEngine"
+	add_child(synth)
+
+	sfx = ModSampleSfx.new()
+	sfx.name = "ModSampleSfx"
+	add_child(sfx)
+
+	discover_mods()
+	_connect_event_bus()
+	set_master_volume(master_volume)
+	set_paula_filter(paula_filter_enabled)
+
+	if not _playlist.is_empty():
+		_play_mood(MOOD_SECTOR, false)
+
+
+# ---------------------------------------------------------------------------
+# Discovery & Mood Classification
+# ---------------------------------------------------------------------------
+
+func discover_mods() -> Array[Dictionary]:
+	_playlist.clear()
+	for k in _mood_buckets.keys():
+		_mood_buckets[k] = []
+
+	var seen_files: Dictionary = {}
+	var roots := _get_search_roots()
+	var harvested_paths: Array = []
+
+	for root_info in roots:
+		var root_path := String(root_info["path"])
+		var root_tag := String(root_info["tag"])
+		var found := _scan_mod_dir(root_path)
+		for file_path in found:
+			var fname := file_path.get_file()
+			var key := fname.to_lower()
+			if seen_files.has(key):
+				continue
+			seen_files[key] = true
+			var title := ModParser.read_title(file_path)
+			if title.is_empty():
+				title = fname.get_basename()
+			var mood := classify_mood(fname, title)
+			var entry := {
+				"path": file_path,
+				"file_name": fname,
+				"title": title,
+				"mood": mood,
+				"source_root": root_tag,
+			}
+			_playlist.append(entry)
+			(_mood_buckets[mood] as Array).append(_playlist.size() - 1)
+			harvested_paths.append(file_path)
+
+	if sfx != null and not harvested_paths.is_empty():
+		sfx.harvest_from_paths(harvested_paths)
+
+	return _playlist
+
+
+func _get_search_roots() -> Array[Dictionary]:
+	var res_abs := ProjectSettings.globalize_path("res://").trim_suffix("/").trim_suffix("\\")
+	var repo_mod := res_abs.get_base_dir().path_join("mod")
+	var user_mod := ProjectSettings.globalize_path("user://mod")
+	var bundled_mod := "res://assets/audio/mod"
+	return [
+		{"tag": "repo", "path": repo_mod},
+		{"tag": "user", "path": user_mod},
+		{"tag": "bundled", "path": bundled_mod},
+	]
+
+
+func _scan_mod_dir(dir_path: String) -> Array[String]:
+	var results: Array[String] = []
+	var da := DirAccess.open(dir_path)
+	if da == null:
+		return results
+	da.list_dir_begin()
+	while true:
+		var fname := da.get_next()
+		if fname.is_empty():
+			break
+		if da.current_is_dir():
+			continue
+		if fname.to_lower().ends_with(".mod"):
+			results.append(dir_path.path_join(fname))
+	da.list_dir_end()
+	results.sort()
+	return results
+
+
+static func classify_mood(file_name: String, title: String = "") -> String:
+	var hay := (file_name + " " + title).to_lower()
+	for mood in [MOOD_POLICE, MOOD_TENSE, MOOD_DOCKED, MOOD_SECTOR]:
+		for kw in MOOD_KEYWORDS[mood]:
+			if hay.contains(String(kw)):
+				return mood
+	return MOOD_SECTOR
+
+
+# ---------------------------------------------------------------------------
+# Public Controls (Radio, Mode, Volume, Filter, SFX)
+# ---------------------------------------------------------------------------
+
+func set_mode(new_mode: String) -> void:
+	if new_mode not in [MODE_AUTO, MODE_RADIO, MODE_MUTE]:
+		return
+	mode = new_mode
+	if mode == MODE_MUTE:
+		if synth != null:
+			synth.set_paused(true)
+	else:
+		if synth != null:
+			synth.set_paused(false)
+		if mode == MODE_AUTO:
+			_play_mood(current_mood, false)
+		elif _current_index < 0 and not _playlist.is_empty():
+			_play_index(0, true)
+	_emit_track_changed()
+
+
+func cycle_mode() -> String:
+	match mode:
+		MODE_AUTO:
+			set_mode(MODE_RADIO)
+		MODE_RADIO:
+			set_mode(MODE_MUTE)
+		_:
+			set_mode(MODE_AUTO)
+	return mode
+
+
+func next_track() -> void:
+	if _playlist.is_empty():
+		return
+	if mode == MODE_AUTO:
+		mode = MODE_RADIO
+	if sfx != null:
+		sfx.play_sfx("radio_static", randf_range(0.95, 1.08), -10.0)
+	var next_idx := (_current_index + 1) % _playlist.size()
+	_play_index(next_idx, true)
+
+
+func prev_track() -> void:
+	if _playlist.is_empty():
+		return
+	if mode == MODE_AUTO:
+		mode = MODE_RADIO
+	if sfx != null:
+		sfx.play_sfx("radio_static", randf_range(0.90, 1.04), -10.0)
+	var prev_idx := (_current_index - 1 + _playlist.size()) % _playlist.size()
+	_play_index(prev_idx, true)
+
+
+func set_master_volume(linear_0_1: float) -> void:
+	master_volume = clampf(linear_0_1, 0.0, 1.0)
+	var db := linear_to_db(maxf(master_volume, 0.0001)) if master_volume > 0.001 else -80.0
+	if synth != null:
+		synth.set_music_volume_db(db)
+	if sfx != null:
+		sfx.set_sfx_volume_db(db)
+
+
+func set_paula_filter(enabled: bool) -> void:
+	paula_filter_enabled = enabled
+	if synth != null:
+		synth.set_paula_filter(enabled)
+
+
+func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> void:
+	if mode == MODE_MUTE or sfx == null:
+		return
+	sfx.play_sfx(sfx_id, pitch_scale, vol_db)
+
+
+func set_engine_thrust(thrust_0_1: float, rcs_active: bool) -> void:
+	if sfx == null:
+		return
+	if mode == MODE_MUTE:
+		sfx.set_engine_thrust(0.0, false)
+	else:
+		sfx.set_engine_thrust(thrust_0_1, rcs_active)
+
+
+func get_channel_levels() -> PackedFloat32Array:
+	if synth == null or mode == MODE_MUTE:
+		return PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	return synth.channel_levels
+
+
+func get_harvest_report() -> Dictionary:
+	return sfx.get_harvest_report() if sfx != null else {}
+
+
+func get_playlist() -> Array[Dictionary]:
+	return _playlist.duplicate(true)
+
+
+func get_current_track_info() -> Dictionary:
+	return {
+		"title": String(_current_track.get("title", "NO SIGNAL")),
+		"file_name": String(_current_track.get("file_name", "")),
+		"mood": current_mood,
+		"mode": mode,
+		"index": _current_index,
+		"total": _playlist.size(),
+		"paula_filter": paula_filter_enabled,
+		"master_volume": master_volume,
+	}
+
+
+# ---------------------------------------------------------------------------
+# Internal Playback & Mood Switching
+# ---------------------------------------------------------------------------
+
+func _play_mood(mood: String, force_restart: bool) -> void:
+	current_mood = mood
+	if mode != MODE_AUTO or _playlist.is_empty():
+		_emit_track_changed()
+		return
+	# Avoid jarring restarts if already playing a track from the same mood (except POLICE!)
+	if not force_restart and _current_index >= 0 and String(_current_track.get("mood", "")) == mood and mood != MOOD_POLICE:
+		_emit_track_changed()
+		return
+	var bucket: Array = _mood_buckets.get(mood, [])
+	if bucket.is_empty():
+		bucket = _mood_buckets.get(MOOD_SECTOR, [])
+	if bucket.is_empty():
+		_play_index(0, true)
+		return
+	var pick_idx := int(bucket[0])
+	if bucket.size() > 1 and pick_idx == _current_index:
+		pick_idx = int(bucket[1])
+	_play_index(pick_idx, true)
+
+
+func _play_index(idx: int, use_fade: bool) -> void:
+	if idx < 0 or idx >= _playlist.size():
+		return
+	_current_index = idx
+	_current_track = _playlist[idx]
+	var path := String(_current_track["path"])
+	var parsed: ModParser = _parsed_cache.get(path, null) as ModParser
+	if parsed == null:
+		parsed = ModParser.load_file(path, true)
+		if parsed.ok:
+			_parsed_cache[path] = parsed
+	if parsed != null and parsed.ok and synth != null:
+		if use_fade:
+			synth.fade_to_mod(parsed, 1.2)
+		else:
+			synth.load_mod(parsed)
+		synth.set_paused(mode == MODE_MUTE)
+	_emit_track_changed()
+
+
+func _emit_track_changed() -> void:
+	audio_track_changed.emit(get_current_track_info())
+
+
+# ---------------------------------------------------------------------------
+# Defensive EventBus Wiring (M2 + M3 Signals)
+# ---------------------------------------------------------------------------
+
+func _connect_event_bus() -> void:
+	var bus := get_node_or_null("/root/EventBus")
+	if bus == null:
+		return
+	# Existing M2 signals
+	_bind(bus, &"inspection_started", _on_inspection_started)
+	_bind(bus, &"inspection_finished", _on_inspection_finished)
+	_bind(bus, &"inspection_emergency_window", _on_emergency_window)
+	_bind(bus, &"tile_damaged", _on_tile_damaged)
+	_bind(bus, &"distraction_triggered", _on_distraction_triggered)
+	_bind(bus, &"dampener_jolt_triggered", _on_dampener_jolt)
+	_bind(bus, &"tactile_panel_requested", _on_tactile_panel)
+	_bind(bus, &"captain_created", _on_captain_created)
+	# New M3 signals
+	_bind(bus, &"docking_state_changed", _on_docking_state_changed)
+	_bind(bus, &"docking_clamp_locked", _on_docking_clamp_locked)
+	_bind(bus, &"docking_impact", _on_docking_impact)
+	_bind(bus, &"thruster_state_changed", _on_thruster_state_changed)
+	_bind(bus, &"weapon_fired", _on_weapon_fired)
+	_bind(bus, &"patrol_pursuit_changed", _on_patrol_pursuit_changed)
+	_bind(bus, &"sector_zone_changed", _on_sector_zone_changed)
+	_bind(bus, &"prox_alarm_ping", _on_prox_alarm_ping)
+	_bind(bus, &"ui_click", _on_ui_click)
+
+
+func _bind(bus: Node, sig: StringName, cb: Callable) -> void:
+	if bus.has_signal(sig) and not bus.is_connected(sig, cb):
+		bus.connect(sig, cb)
+
+
+func _on_inspection_started(_inspector_name: String, _void_warning: bool) -> void:
+	play_sfx("alarm_klaxon", 1.0, -6.0)
+	_play_mood(MOOD_POLICE, true)
+
+
+func _on_inspection_finished(_passed: bool, _summary: String) -> void:
+	_play_mood(MOOD_SECTOR, false)
+
+
+func _on_emergency_window(_reason: String, _seconds_left: float, _bribe_cost: int, _bribe_chance: float) -> void:
+	play_sfx("alarm_klaxon", 1.12, -4.0)
+	_play_mood(MOOD_TENSE, false)
+
+
+func _on_tile_damaged(_grid_pos: Vector2i, _damage_type: String, severity: float) -> void:
+	play_sfx("explosion" if severity >= 0.6 else "hull_scrape", randf_range(0.9, 1.1), -5.0)
+
+
+func _on_distraction_triggered(_kind: String, _grid_pos: Vector2i) -> void:
+	play_sfx("radar_ping", 1.15, -8.0)
+
+
+func _on_dampener_jolt(_abuse_count: int) -> void:
+	play_sfx("dock_clamp", 0.85, -6.0)
+
+
+func _on_tactile_panel(_tile_pos: Vector2i, _interactable_def: Dictionary) -> void:
+	play_sfx("ui_click", 1.0, -8.0)
+
+
+func _on_captain_created(_profile: Dictionary) -> void:
+	play_sfx("ui_click", 1.2, -6.0)
+	_play_mood(MOOD_DOCKED, false)
+
+
+func _on_docking_state_changed(state_name: String, _location_id: String = "") -> void:
+	var low := state_name.to_lower()
+	if low.contains("docked"):
+		play_sfx("airlock_hiss", 1.0, -6.0)
+		_play_mood(MOOD_DOCKED, false)
+	elif low.contains("undock") or low.contains("flight") or low.contains("sector"):
+		play_sfx("airlock_hiss", 1.15, -8.0)
+		_play_mood(MOOD_SECTOR, false)
+
+
+func _on_docking_clamp_locked(_location_id: String = "") -> void:
+	play_sfx("dock_clamp", 1.0, -4.0)
+	play_sfx("airlock_hiss", 1.0, -7.0)
+	_play_mood(MOOD_DOCKED, false)
+
+
+func _on_docking_impact(intensity: float = 0.5) -> void:
+	play_sfx("hull_scrape", lerpf(0.85, 1.15, clampf(intensity, 0.0, 1.0)), -5.0)
+
+
+func _on_thruster_state_changed(thrust_0_1: float, rcs_active: bool = false) -> void:
+	set_engine_thrust(thrust_0_1, rcs_active)
+
+
+func _on_weapon_fired(_weapon_id: String = "") -> void:
+	play_sfx("weapon_laser", randf_range(0.94, 1.08), -5.0)
+
+
+func _on_patrol_pursuit_changed(in_pursuit: bool, _threat_level: float = 1.0) -> void:
+	if in_pursuit:
+		play_sfx("alarm_klaxon", 1.0, -5.0)
+		_play_mood(MOOD_POLICE, true)
+	else:
+		_play_mood(MOOD_SECTOR, false)
+
+
+func _on_sector_zone_changed(_zone_id: String, danger_level: float = 0.0) -> void:
+	if danger_level >= 0.65:
+		_play_mood(MOOD_TENSE, false)
+	else:
+		_play_mood(MOOD_SECTOR, false)
+
+
+func _on_prox_alarm_ping(urgency: float = 0.5) -> void:
+	play_sfx("radar_ping", lerpf(0.9, 1.45, clampf(urgency, 0.0, 1.0)), -7.0)
+
+
+func _on_ui_click() -> void:
+	play_sfx("ui_click", randf_range(0.96, 1.06), -9.0)
