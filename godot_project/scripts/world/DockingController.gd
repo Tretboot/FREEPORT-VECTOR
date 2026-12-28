@@ -74,7 +74,7 @@ var _tug_beam_light: PointLight2D = null
 var _dock_anim_t: float = 0.0
 
 
-func setup(p_ship: ShipEntity, p_contacts: Array, p_locations: Array = []) -> void:
+func setup(p_ship: ShipEntity, p_contacts: Array, p_locations: Array = [], include_patrols: bool = true) -> void:
 	ship = p_ship
 	contacts = p_contacts
 	system_locations = p_locations if not p_locations.is_empty() else DataRegistry.get_list("locations")
@@ -82,7 +82,8 @@ func setup(p_ship: ShipEntity, p_contacts: Array, p_locations: Array = []) -> vo
 	_collar_tex = PortraitRenderer.load_tex(COLLAR_RING_TEX)
 	_tug_tex = PortraitRenderer.load_tex(TUG_TEX)
 	_setup_docking_ambient_lights()
-	_build_patrol_contacts()
+	if include_patrols:
+		_build_patrol_contacts()
 	_hud = DockingHudOverlay.new()
 	_hud.name = "DockingHud"
 	add_child(_hud)

@@ -162,6 +162,20 @@
       "stealth_boarding_bonus": 0.42,
       "icon_path": "res://assets/sprites/modules/stealth_dock_clamp.png",
       "desc": "Als Wartungsluke getarnte Schleich-Schleuse! Ermöglicht lautloses Andocken an fremde Schiffe (sogar während fremder Zoll-Inspektionen) mit -42% Entdeckungsrisiko!"
+    },
+    {
+      "id": "mod_transporter_pad",
+      "name": "Teleporter-Pad (Beamen)",
+      "slot_type": "INTERIOR_OVERLAY",
+      "target_tile_type": "FLOOR",
+      "cost_credits": 1400,
+      "mass_t": 4.5,
+      "void_reduction": 0.0,
+      "sensor_bonus_m": 150.0,
+      "thrust_bonus_kn": 0.0,
+      "enables_teleporter": true,
+      "icon_path": "res://assets/sprites/modules/transporter_pad.png",
+      "desc": "Schaltet Taktisches Beamen frei! Beame deine Crew punktgenau in jeden Raum eines fremden Schiffs oder Wracks, sobald dessen Schilde unten sind!"
     }
   ]
 }

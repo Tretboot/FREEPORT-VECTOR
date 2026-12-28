@@ -187,8 +187,9 @@ func begin_landing(system_def: Dictionary, ship_hull_path: String, skip_cutscene
 	_ship_tex = PortraitRenderer.load_tex(ship_hull_path)
 	_local_recruits.clear()
 	var bname := str(_planet_data.get("bar_name", "Bar"))
-	for _i in range(2):
-		_local_recruits.append(NpcGenerator.generate_crew_candidate(_rng, bname, false))
+	var q_pick: String = str(["tiny_tinkerer", "giant_loader", "holo_mystic"][_rng.randi() % 3])
+	_local_recruits.append(NpcGenerator.generate_quirky_specialist(_rng, q_pick, bname, false))
+	_local_recruits.append(NpcGenerator.generate_crew_candidate(_rng, bname, false))
 
 	visible = true
 	if skip_cutscene:
@@ -256,6 +257,18 @@ func _enter_hub_ui() -> void:
 
 	_rebuild_quests_ui()
 	_rebuild_crew_ui()
+	# Story Campaign Auto-Progression on key planetary bar visits!
+	var sys_id := str(_system_data.get("id", ""))
+	if sys_id == "kestrel_rand" and GameState.story_stage == 1:
+		GameState.advance_story(2)
+		GameState.unlock_lore("valkyr_conspiracy")
+		_dialogue_lbl.text = "%s:\n„Ich hab deine Vektor-Blackbox entschlüsselt! Spur führt zur Schmelze Argus-9 im VALKYR-GÜRTEL — schau ins Logbuch [L]!“" % str(_planet_data.get("bartender_name", "Maren"))
+	elif sys_id == "nyx_nebel" and GameState.story_stage == 3:
+		GameState.advance_story(4)
+		GameState.unlock_lore("nyx_underworld")
+		_dialogue_lbl.text = "%s:\n„Hier ist der Transponder-Generalschlüssel! Jetzt ab ins SOLIS-ZENTRUM — dort entscheidest du über das Schicksal des Freihafens!“" % str(_planet_data.get("bartender_name", "Lyra"))
+	elif sys_id == "solis_zentrum" and GameState.story_stage == 4:
+		_dialogue_lbl.text = "%s:\n„Das Vektor-Protokoll ist bereit! Öffne nach dem Start dein Logbuch [L] im Orbit, um deine finale Entscheidung zu treffen!“" % str(_planet_data.get("bartender_name", "Soren"))
 	EventBus.planet_landed.emit(str(_planet_data.get("location_id", "")), str(_planet_data.get("planet_name", "")))
 
 

@@ -25,6 +25,9 @@ const CATALOG_FILES := [
 	"locations",
 	"factions",
 	"star_systems",
+	"boarding_layouts",
+	"npc_encounters",
+	"story_lore",
 ]
 
 var _catalogs: Dictionary = {}

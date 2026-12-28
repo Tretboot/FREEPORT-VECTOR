@@ -93,6 +93,7 @@ var _graze_light: PointLight2D = null
 # Visual / Roof transition / Lighting / Hover state
 var roof_alpha: float = 0.0
 var roof_peek_enabled: bool = false
+var force_interior_open: bool = false
 var show_secret_overlay: bool = true
 var alert_mode: String = "NORMAL"  # "NORMAL" | "RED_ALERT"
 var drag_cargo_uid: String = ""
@@ -116,6 +117,7 @@ var _int_tex: Dictionary = {}
 var _hull_tex: Dictionary = {}
 var _prop_tex: Dictionary = {}
 var _mod_tex: Dictionary = {}
+var _dmg_tex: Dictionary = {}
 var _spark_anim: float = 0.0
 var _explosion_vfx_timer: float = 0.0
 var _explosion_vfx_pos: Vector2 = Vector2.ZERO
@@ -241,6 +243,19 @@ func _preload_textures() -> void:
 			var t := PortraitRenderer.load_tex(ipath)
 			if t != null:
 				_mod_tex[mid] = t
+	# Bump-mapped Hull & Deck Damage Decal Textures (CanvasTexture + tangent-space normal maps!)
+	for dk in ["scorch_crater", "hull_breach_crack", "plasma_burn"]:
+		var dd := PortraitRenderer.load_tex("res://assets/sprites/damage/%s.png" % dk)
+		if dd == null:
+			continue
+		var dn := PortraitRenderer.load_tex("res://assets/sprites/damage/%s_normal.png" % dk)
+		if dn != null:
+			var ct := CanvasTexture.new()
+			ct.diffuse_texture = dd
+			ct.normal_texture = dn
+			_dmg_tex[dk] = ct
+		else:
+			_dmg_tex[dk] = dd
 
 
 func _load_sculpted_hull_canvas_tex() -> void:
@@ -626,8 +641,37 @@ func _on_distraction_signal(kind: String, gp: Vector2i) -> void:
 
 func _recompute_metrics() -> void:
 	metrics = grid.compute_metrics()
+	# Apply live FTL-Style Crew Station Manning Bonuses!
+	var manned := get_station_manning_summary()
+	metrics["manned_stations"] = manned
+	if bool(manned.get("HELM", false)):
+		metrics["max_speed_ms"] = float(metrics.get("max_speed_ms", 120.0)) * 1.18
+	if bool(manned.get("REACTOR", false)):
+		metrics["total_thrust_kn"] = float(metrics.get("total_thrust_kn", 5000.0)) * 1.22
+		metrics["max_speed_ms"] = float(metrics.get("max_speed_ms", 120.0)) * 1.08
+	if bool(manned.get("SENSORS", false)):
+		metrics["sensor_strength_m"] = float(metrics.get("sensor_strength_m", 2600.0)) * 1.30
 	EventBus.ship_metrics_updated.emit(metrics)
 	queue_redraw()
+
+
+## Returns live manned/unmanned map for all 4 FTL-style ship stations (HELM, REACTOR, SENSORS, AIRLOCK).
+func get_station_manning_summary() -> Dictionary:
+	var summary := {"HELM": false, "REACTOR": false, "SENSORS": false, "AIRLOCK": false}
+	var st_tiles := {
+		"HELM": grid.find_tile_of_type("COCKPIT_HELM"),
+		"REACTOR": grid.find_tile_of_type("REACTOR"),
+		"SENSORS": grid.find_tile_of_type("CONSOLE"),
+		"AIRLOCK": grid.find_tile_of_type("AIRLOCK"),
+	}
+	for u in units:
+		if u.is_disabled or u.kind in [CrewUnit.Kind.PASSENGER, CrewUnit.Kind.CRITTER]:
+			continue
+		for st_id in st_tiles.keys():
+			var t: Vector2i = st_tiles[st_id]
+			if t != Vector2i(-1, -1) and absi(u.current_tile.x - t.x) + absi(u.current_tile.y - t.y) <= 1:
+				summary[st_id] = true
+	return summary
 
 
 func has_active_pilot_or_nav() -> bool:
@@ -679,7 +723,7 @@ func get_engine_layout() -> Dictionary:
 
 func set_roof_alpha_from_zoom(zoom_val: float) -> void:
 	# Smooth cyan holographic scanline sweep between 1.38x (open interior) and 0.82x (closed armored hull)!
-	var target_a := clampf((1.38 - zoom_val) / (1.38 - 0.82), 0.0, 1.0)
+	var target_a := 0.0 if force_interior_open else clampf((1.38 - zoom_val) / (1.38 - 0.82), 0.0, 1.0)
 	if roof_peek_enabled and target_a > 0.35:
 		target_a = 0.35
 	var should_vis := target_a > 0.01
@@ -1184,8 +1228,9 @@ func _draw() -> void:
 			elif tt == "SECRET_FLOOR" and show_secret_overlay:
 				draw_rect(r.grow(-1), Color(1.0, 0.24, 0.54, 0.14))
 
-	# 2a. Subtle Architectural Deck Zone Stencils (instant room orientation at a glance!)
+	# 2a. Subtle Architectural Deck Zone Stencils + FTL-Style Manned/Unmanned Station Rings!
 	_draw_deck_zone_stencils(ts, half)
+	_draw_ftl_station_rings()
 
 	# 2b. PASS 2 — HALF-THICKNESS (~11px) CONNECTED ARCHITECTURAL INTERIOR DIVIDING WALLS!
 	for gp in thin_walls:
@@ -1261,21 +1306,31 @@ func _draw() -> void:
 		if mtex != null:
 			draw_texture_rect(mtex, mr, false)
 
-	# 4. Persistent Visible Damage (scorch marks, bullet holes, electrical sparks!)
+	# 4. Persistent Visible Bump-Mapped Damage Decals (scorch craters, hull cracks, sparks!)
 	for dmg in grid.damage_map.values():
 		var dgp: Vector2i = dmg["grid_pos"]
 		var dc := grid.tile_to_local_center(dgp)
 		var dtype := str(dmg.get("damage_type", "scorch_mark"))
 		var sev := float(dmg.get("severity", 0.5))
+		var dsz := 26.0 + sev * 18.0
+		var dr := Rect2(dc - Vector2(dsz, dsz) * 0.5, Vector2(dsz, dsz))
 		if dtype == "explosion_scorch" or dtype == "scorch_mark":
-			draw_circle(dc, 11.0 * sev + 4.0, Color(0.05, 0.07, 0.11, 0.74))
-			draw_arc(dc, 9.5 * sev + 3.5, 0.4, 5.2, 14, Color("#F2B134"), 1.3)
-		elif dtype == "bullet_holes":
-			for off in [Vector2(-6, -4), Vector2(4, -6), Vector2(-2, 5), Vector2(7, 3)]:
-				draw_circle(dc + off, 2.4, Color("#0B1220"))
-				draw_arc(dc + off, 3.1, 0, TAU, 8, Color("#DCE6F0"), 1.0)
+			var dt: Texture2D = _dmg_tex.get("scorch_crater")
+			if dt != null:
+				draw_texture_rect(dt, dr, false)
+			else:
+				draw_circle(dc, 11.0 * sev + 4.0, Color(0.05, 0.07, 0.11, 0.74))
+		elif dtype == "bullet_holes" or dtype == "dock_scrape":
+			var bt: Texture2D = _dmg_tex.get("hull_breach_crack")
+			if bt != null:
+				draw_texture_rect(bt, dr, false)
+			else:
+				for off in [Vector2(-6, -4), Vector2(4, -6), Vector2(-2, 5), Vector2(7, 3)]:
+					draw_circle(dc + off, 2.4, Color("#0B1220"))
 		elif dtype == "console_spark":
-			draw_circle(dc, 8.0, Color(0.06, 0.08, 0.14, 0.65))
+			var pt: Texture2D = _dmg_tex.get("plasma_burn")
+			if pt != null:
+				draw_texture_rect(pt, dr, false, Color(1, 1, 1, 0.85))
 			if int(_spark_anim * 8.0) % 2 == 0:
 				draw_line(dc, dc + Vector2(10, -9), Color("#FFE066"), 2.0)
 				draw_line(dc, dc + Vector2(-8, -10), Color("#22E3FF"), 1.6)
@@ -1414,6 +1469,29 @@ func _draw_deck_zone_stencils(_ts: float, _half: Vector2) -> void:
 		draw_string(font, p, "FRACHTDECK", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
 
 
+func _draw_ftl_station_rings() -> void:
+	## Clear FTL-style Crew Station Assignment Rings on Deck (Green = Manned Bonus Active, Amber = Unmanned).
+	var manned := get_station_manning_summary()
+	var font := UiThemeFactory.get_mono_font()
+	var defs := [
+		["HELM", grid.find_tile_of_type("COCKPIT_HELM"), "+18% TEMPO"],
+		["REACTOR", grid.find_tile_of_type("REACTOR"), "+22% SCHUB"],
+		["SENSORS", grid.find_tile_of_type("CONSOLE"), "+30% SENSOR"],
+		["AIRLOCK", grid.find_tile_of_type("AIRLOCK"), "+35% ENTER"],
+	]
+	for d in defs:
+		var st_id := str(d[0])
+		var gp: Vector2i = d[1]
+		if gp == Vector2i(-1, -1):
+			continue
+		var c := grid.tile_to_local_center(gp)
+		var is_m := bool(manned.get(st_id, false))
+		var rcol := Color(0.24, 0.91, 0.62, 0.68) if is_m else Color(0.95, 0.69, 0.20, 0.34)
+		draw_arc(c, 19.0, 0.0, TAU, 24, rcol, 1.8 if is_m else 1.2)
+		if is_m:
+			draw_string(font, c + Vector2(-24, -22), str(d[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#3CE89E"))
+
+
 func _draw_slim_sliding_door(gp: Vector2i, ts: float, half: Vector2, is_red: bool) -> void:
 	## Slim axis-aligned bulkhead blast door seated seamlessly inside our thin dividing walls!
 	var r := Rect2(Vector2(gp.x * ts, gp.y * ts) - half, Vector2(ts, ts))
@@ -1532,3 +1610,18 @@ func _draw_roof_hull() -> void:
 			if mtex != null:
 				var er := Rect2(grid.tile_to_local_center(mgp) - Vector2(21.0, 19.0), Vector2(42.0, 38.0))
 				roof_layer.draw_texture_rect(mtex, er, false)
+
+	# Persistent Visible Exterior Hull Damage Scars (Bump-Mapped Scorch Craters & Plasma Burns in Space!)
+	for dmg in grid.damage_map.values():
+		var dgp: Vector2i = dmg["grid_pos"]
+		var dc := grid.tile_to_local_center(dgp)
+		var dtype := str(dmg.get("damage_type", "scorch_mark"))
+		var sev := float(dmg.get("severity", 0.5))
+		var dsz := 38.0 + sev * 26.0
+		var dr := Rect2(dc - Vector2(dsz, dsz) * 0.5, Vector2(dsz, dsz))
+		var tex_k := "hull_breach_crack" if dtype in ["bullet_holes", "dock_scrape"] else ("plasma_burn" if dtype == "console_spark" else "scorch_crater")
+		var dt: Texture2D = _dmg_tex.get(tex_k)
+		if dt != null:
+			roof_layer.draw_texture_rect(dt, dr, false, Color(1, 1, 1, 0.92))
+		if int(_spark_anim * 6.0 + float(dgp.x)) % 4 == 0:
+			roof_layer.draw_circle(dc, 3.5, Color("#FFE066"))

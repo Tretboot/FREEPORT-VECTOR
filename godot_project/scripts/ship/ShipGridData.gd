@@ -26,6 +26,7 @@ var base_thrust_kn: float = 5600.0
 var sensor_strength_m: float = 1200.0
 var base_sensor_profile_m: float = 450.0
 var nav_ai_tier: int = 1
+var has_builtin_teleporter: bool = false
 var captain_spawn: Vector2i = Vector2i(14, 7)
 
 var tiles: Array = []
@@ -68,6 +69,7 @@ func load_from_catalog(id: String) -> bool:
 	sensor_strength_m = float(def.get("sensor_strength_m", 1200.0))
 	base_sensor_profile_m = float(def.get("base_sensor_profile_m", 450.0))
 	nav_ai_tier = int(def.get("nav_ai_tier", 1))
+	has_builtin_teleporter = bool(def.get("has_builtin_teleporter", false))
 
 	var sp_arr: Array = def.get("captain_spawn", [14, 7])
 	captain_spawn = Vector2i(int(sp_arr[0]), int(sp_arr[1]))
@@ -470,6 +472,7 @@ func compute_metrics() -> Dictionary:
 	var profile_reduction := 0.0
 	var extra_dock_ports := 0
 	var stealth_boarding_bonus := 0.0
+	var has_teleporter := has_builtin_teleporter or GameState.teleporter_unlocked
 
 	var non_void := 0
 	for y in range(height):
@@ -508,6 +511,8 @@ func compute_metrics() -> Dictionary:
 		profile_reduction += float(mdef.get("sensor_profile_reduction_m", 0.0))
 		extra_dock_ports += int(mdef.get("docking_port_bonus", 0))
 		stealth_boarding_bonus = maxf(stealth_boarding_bonus, float(mdef.get("stealth_boarding_bonus", 0.0)))
+		if bool(mdef.get("enables_teleporter", false)):
+			has_teleporter = true
 
 	var exposed_contra := 0
 	var hidden_contra := 0
@@ -569,4 +574,5 @@ func compute_metrics() -> Dictionary:
 		"sensor_profile_m": profile_m,
 		"extra_dock_ports": extra_dock_ports,
 		"stealth_boarding_bonus": stealth_boarding_bonus,
+		"has_teleporter": has_teleporter,
 	}

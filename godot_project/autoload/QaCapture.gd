@@ -38,6 +38,11 @@ var cli_open_map: String = ""
 var cli_open_planet: bool = false
 var cli_open_boarding: bool = false
 var cli_nebula_demo: bool = false
+var cli_open_hail: bool = false
+var cli_open_codex: bool = false
+var cli_physical_board: bool = false
+var cli_system: String = ""
+var cli_expr: String = ""
 var _audio_probed: bool = false
 
 var _frames: int = 0
@@ -100,9 +105,21 @@ func _ready() -> void:
 			cli_open_boarding = true
 		elif arg == "--qa-nebula-demo":
 			cli_nebula_demo = true
+		elif arg == "--qa-open-hail":
+			cli_open_hail = true
+		elif arg == "--qa-open-codex":
+			cli_open_codex = true
+		elif arg == "--qa-physical-board":
+			cli_physical_board = true
+		elif arg.begins_with("--qa-system="):
+			cli_system = arg.substr("--qa-system=".length()).strip_edges()
+		elif arg.begins_with("--qa-expr="):
+			cli_expr = arg.substr("--qa-expr=".length()).strip_edges()
 		elif arg == "--qa-quit":
 			cli_quit = true
 
+	if not cli_system.is_empty():
+		GameState.current_system_id = cli_system
 	if not cli_ship.is_empty():
 		GameState.active_ship_id = cli_ship
 	if not cli_livery.is_empty():

@@ -22,6 +22,16 @@ var completed_quest_ids: Array[String] = []
 var tutorial_dismissed: bool = false
 var game_paused: bool = false
 
+# True Fullscreen Display Mode ("windowed" | "borderless" | "exclusive_fullscreen")
+var display_mode: String = "windowed"
+
+# Multi-Chapter Main Story ("Das Kestrel-Vektor-Protokoll"), Factions & Lore Codex
+var story_stage: int = 0
+var story_choices: Dictionary = {}
+var unlocked_lore: Array[String] = ["kestrel_rand", "cpc_customs", "freight_guild", "kobal_cartel", "kestrel_protocol"]
+var faction_rep: Dictionary = {"cpc_customs": 0, "freight_guild": 10, "kobal_cartel": 0}
+var teleporter_unlocked: bool = false
+
 # Controls & Accessibility Settings (Keyboard/Mouse + Gamepad Controller)
 var controls_config: Dictionary = {
 	"flight_steering": "cursor_steer", # "cursor_steer" | "direct_rcs"
@@ -105,6 +115,77 @@ const SETTINGS_VERSION := 2
 func _ready() -> void:
 	_init_starter_crew()
 	load_settings()
+	if not DisplayServer.get_name().to_lower().contains("headless"):
+		apply_display_mode(display_mode, false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+
+
+## Switches between Windowed, Borderless Fullscreen, and True Exclusive Fullscreen (hides Windows taskbar!).
+func apply_display_mode(mode_id: String, persist: bool = true) -> void:
+	if mode_id not in ["windowed", "borderless", "exclusive_fullscreen"]:
+		mode_id = "windowed"
+	display_mode = mode_id
+	if not DisplayServer.get_name().to_lower().contains("headless"):
+		match mode_id:
+			"exclusive_fullscreen":
+				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			"borderless":
+				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+				var scr := DisplayServer.window_get_current_screen()
+				DisplayServer.window_set_position(DisplayServer.screen_get_position(scr))
+				DisplayServer.window_set_size(DisplayServer.screen_get_size(scr))
+			_:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+				DisplayServer.window_set_size(Vector2i(1280, 720))
+				var scr2 := DisplayServer.window_get_current_screen()
+				var s_pos := DisplayServer.screen_get_position(scr2)
+				var s_sz := DisplayServer.screen_get_size(scr2)
+				DisplayServer.window_set_position(s_pos + (s_sz - Vector2i(1280, 720)) / 2)
+	EventBus.display_mode_changed.emit(display_mode)
+	if persist:
+		save_settings()
+
+
+func toggle_fullscreen() -> String:
+	var nxt := "windowed" if display_mode in ["exclusive_fullscreen", "borderless"] else "exclusive_fullscreen"
+	apply_display_mode(nxt, true)
+	return nxt
+
+
+func cycle_display_mode() -> String:
+	var order := ["windowed", "borderless", "exclusive_fullscreen"]
+	var idx := order.find(display_mode)
+	var nxt: String = order[(idx + 1) % order.size()]
+	apply_display_mode(nxt, true)
+	return nxt
+
+
+func advance_story(next_stage: int, choice_key: String = "", choice_val: String = "") -> void:
+	if next_stage > story_stage:
+		story_stage = next_stage
+	if not choice_key.is_empty():
+		story_choices[choice_key] = choice_val
+	var ch := DataRegistry.get_by_id("story_lore", "chapter_%d" % story_stage)
+	var title := str(ch.get("title", "Kapitel %d" % story_stage))
+	EventBus.story_progressed.emit(story_stage, title)
+
+
+func unlock_lore(lore_id: String) -> void:
+	if not lore_id.is_empty() and not (lore_id in unlocked_lore):
+		unlocked_lore.append(lore_id)
+
+
+func add_faction_rep(fac_id: String, delta_rep: int) -> void:
+	faction_rep[fac_id] = clampi(int(faction_rep.get(fac_id, 0)) + delta_rep, -100, 100)
 
 
 func _init_starter_crew() -> void:
@@ -156,6 +237,11 @@ func start_new_career() -> void:
 	active_quests.clear()
 	completed_quest_ids.clear()
 	tutorial_dismissed = false
+	story_stage = 0
+	story_choices.clear()
+	unlocked_lore = ["kestrel_rand", "cpc_customs", "freight_guild", "kobal_cartel", "kestrel_protocol"]
+	faction_rep = {"cpc_customs": 0, "freight_guild": 10, "kobal_cartel": 0}
+	teleporter_unlocked = false
 	hired_crew.clear()
 	_init_starter_crew()
 	EventBus.engine_changed.emit(active_engine_id)
@@ -336,6 +422,10 @@ func load_settings() -> void:
 			for k in gc:
 				if gfx_config.has(k):
 					gfx_config[k] = (gc as Dictionary)[k]
+		if src.has("display_mode"):
+			var dm := str(src["display_mode"])
+			if dm in ["windowed", "borderless", "exclusive_fullscreen"]:
+				display_mode = dm
 	EventBus.controls_config_changed.emit(controls_config)
 	EventBus.gfx_config_changed.emit(gfx_config)
 
@@ -344,5 +434,5 @@ func save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"version": SETTINGS_VERSION, "controls": controls_config, "gfx": gfx_config}))
+	f.store_string(JSON.stringify({"version": SETTINGS_VERSION, "display_mode": display_mode, "controls": controls_config, "gfx": gfx_config}))
 	f.close()

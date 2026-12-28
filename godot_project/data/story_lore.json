@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "campaign_title": "DAS KESTREL-VEKTOR-PROTOKOLL",
+  "items": [
+    {
+      "id": "chapter_0",
+      "stage": 0,
+      "title": "Kapitel 1: Signal aus der Drift",
+      "system_id": "kestrel_rand",
+      "objective": "Fliege zu WRACK: DRIFT-04 (oder einem SOS-Notruf), docke physisch an, betritt das fremde Deck über die Schleusenbrücke, schweiße das eingestürzte Schott auf und rette den Überlebenden!",
+      "summary": "Am äußeren Kestrel-Rand wiederholt ein altes Großwrack ein verschlüsseltes Notsignal mit Kernwelt-Signatur. Gerüchte sprechen von einem verschollenen Datenblock namens 'Vektor-Protokoll'."
+    },
+    {
+      "id": "chapter_1",
+      "stage": 1,
+      "title": "Kapitel 2: Spuren in der Rostigen Düse",
+      "system_id": "kestrel_rand",
+      "objective": "Lande auf PLANET: VESPERA-IV ([E] im Orbit) und sprich in der Bar 'Zur Rostigen Düse' mit Maren Voss über die geborgene Vektor-Blackbox.",
+      "summary": "Der gerettete Überlebende übergab dir ein Bruchstück des Vektor-Protokolls: Es listet geheime CPC-Blockadecodes und eine geheime Gießerei-Lieferung im Valkyr-Gürtel."
+    },
+    {
+      "id": "chapter_2",
+      "stage": 2,
+      "title": "Kapitel 3: Hochofen-Verschwörung",
+      "system_id": "valkyr_guertel",
+      "objective": "Öffne die Galaxie-Karte ([M]), springe in den VALKYR-GÜRTEL und funke einen Frachter an oder docke an die Schmelz-Station ARGUS-9!",
+      "summary": "Maren entschlüsselte den Fracht-Stempel: Der Kernrat lässt im Valkyr-Gürtel heimlich automatische Sprungtor-Sperren fertigen, um alle Freihäfen vom Handel abzuschneiden."
+    },
+    {
+      "id": "chapter_3",
+      "stage": 3,
+      "title": "Kapitel 4: Flüstern im Nyx-Nebel",
+      "system_id": "nyx_nebel",
+      "objective": "Springe in den NYX-NEBEL, besuche den Schwarzmarkt-Turm FREIHAFEN NACHTWACHE oder den Club 'Neon-Spiegel' auf SABLE-IX und sichere dir den Transponder-Generalschlüssel.",
+      "summary": "Im schillernden Plasma-Nebel von Nyx hütet das Kobal-Kartell den letzten alten Freihafen-Schlüssel, mit dem sich die Sperren im Solis-Zentrum umgehen oder deaktivieren lassen."
+    },
+    {
+      "id": "chapter_4",
+      "stage": 4,
+      "title": "Kapitel 5: Schicksal des Freihafens",
+      "system_id": "solis_zentrum",
+      "objective": "Springe ins SOLIS-ZENTRUM, lande auf AURELIA-III oder docke an die AEGIS-ZITADELLE und entscheide über die Zukunft des gesamten Randsektors!",
+      "summary": "Mit dem vollständigen Vektor-Protokoll in deinen Händen liegt die Zukunft des Kestrel-Rands bei dir: Veröffentliche die Beweise für freie Handelsrouten, verkaufe sie dem Syndikat oder sichere dir einen dauerhaften Freihafen-Freibrief!"
+    },
+    {
+      "id": "chapter_5",
+      "stage": 5,
+      "title": "Epilog: Legende des Randsektors",
+      "system_id": "solis_zentrum",
+      "objective": "Kampagne abgeschlossen! Erkunde alle 4 Systeme frei, baue deine Traum-Crew & Flotte aus oder sieh dir die End-Credits ([F1]) an!",
+      "summary": "Dein Name hallt durch jede Raumhafen-Bar zwischen Vespera-IV und Aurelia-III. Die Raumrouten bleiben lebendig — und deine Geschichte geht im freien Spiel weiter."
+    }
+  ],
+  "lore_entries": [
+    {
+      "id": "kestrel_rand",
+      "category": "SYSTEME",
+      "title": "Kestrel-Rand (Freihafen-Grenzsektor)",
+      "body": "Vor drei Generationen als Versorgungs-Korridor für Tiefraum-Schlepper gegründet, entwickelte sich der Kestrel-Rand zum pulsierenden Schmelztiegel zwischen Kernwelt-Bürokratie und ungezähmtem Rand-Schmuggel. Kestrel-Hub dient als riesige Werft-Drehscheibe, während die M.S. Fortuna Rex sich als halb-souveräne Kasino-Oase jeder Zoll-Hoheit entzieht."
+    },
+    {
+      "id": "cpc_customs",
+      "category": "FRAKTIONEN",
+      "title": "CPC — Central Patrol & Customs",
+      "body": "Das Zoll-Schutzkommando der Kernwelten. Nach außen unbestechlich in poliertem Weiß-Rot, intern jedoch zerfressen von Budget-Kürzungen und geheimen Handelsmonopol-Deals. Ihre Scanner erkennen jeden ausgeschalteten Transponder — es sei denn, du nutzt Kalt-Kurs (Cold Coast), Außen-Scan-Schatten oder Ionen-Nebel."
+    },
+    {
+      "id": "freight_guild",
+      "category": "FRAKTIONEN",
+      "title": "Die Freie Frachtführer-Gilde",
+      "body": "Ein pragmatischer Zusammenschluss unabhängiger Kapitäne, Schlepper-Crews und Raffinerie-Meister. Wer Frachtern in Not hilft oder sauber an den Docks anlegt, genießt ihren Rückhalt, bessere Ersatzteilpreise und vertrauliche Routen-Tipps."
+    },
+    {
+      "id": "kobal_cartel",
+      "category": "FRAKTIONEN",
+      "title": "Das Kobal-Kartell",
+      "body": "Schatten-Syndikat aus dem Nyx-Nebel. Spezialisiert auf unregistrierte KI-Splitter, modifizierte Tarn-Dockingports und schnelle Kaper-Korvetten. Sie respektieren nur zwei Währungen: harte Credits und überlegene Feuerkraft."
+    },
+    {
+      "id": "kestrel_protocol",
+      "category": "STORY",
+      "title": "Das Vektor-Protokoll",
+      "body": "Ein versiegelter Kernwelt-Erlass, der ursprünglich vor dem großen Schiffsbruch von DRIFT-04 transportiert wurde. Er enthält die Baupläne für automatische Hyperraum-Zollschranken, mit denen alle freien Stationen des äußeren Rands wirtschaftlich abgewürgt werden sollen."
+    },
+    {
+      "id": "valkyr_conspiracy",
+      "category": "SYSTEME",
+      "title": "Valkyr-Gürtel & Schmelze Argus-9",
+      "body": "Um den orangen Riesen Valkyr-B glühen dutzende Asteroidenschmieden. Die sechseckige Hochofen-Station Argus-9 veredelt Schwer-Titan für den gesamten Sektor — und liefert nebenbei heimlich Panzerplatten für ein mysteriöses Kernwelt-Projekt."
+    },
+    {
+      "id": "nyx_underworld",
+      "category": "SYSTEME",
+      "title": "Nyx-Nebel & Freihafen Nachtwache",
+      "body": "Ein violett-magenta leuchtender Ionen-Schleier, der Langstreckensensoren schluckt und Funksignale wie unter Wasser dämpft. Die ideale Heimat für den schiefen Schwarzmarkt-Turm 'Nachtwache' und den legendären Club 'Neon-Spiegel' auf dem Mond Sable-IX."
+    },
+    {
+      "id": "vrix_and_goliath",
+      "category": "SPEZIES",
+      "title": "Vrix-Tüftler, Koloss-Lader & Solari-Optiker",
+      "body": "An den Rand-Raumhäfen fliegen längst nicht nur Menschen: Winzige Vrix-Tüftler kriechen mit gigantischen Schweißbrillen durch Reaktorrohre und übertakten Antriebe um 65 %; sanftmütige Koloss-Lader heben ganze Frachtcontainer im Alleingang; und rätselhafte Solari-Navigatoren lesen mit ihren Dreifach-Optiken jede Hyperraum-Strömung."
+    },
+    {
+      "id": "transporter_tech",
+      "category": "TECHNIK",
+      "title": "Schleusenbrücken, Schweißbrenner & Taktisches Beamen",
+      "body": "Moderne Freihafen-Schiffe koppeln über ausfahrbare Druck-Schleusenbrücken direkt an fremde Wracks oder Frachter an — die Crew läuft physisch hinüber, schneidet verklemmte Schotts mit dem Schweißbrenner auf und speist Notstrom über die Versorgungsleitung ein. Wer ein Teleporter-Pad installiert, kann Crew-Mitglieder sogar punktgenau in fremde Räume beamen, sobald die feindlichen Schilde unten sind!"
+    }
+  ]
+}

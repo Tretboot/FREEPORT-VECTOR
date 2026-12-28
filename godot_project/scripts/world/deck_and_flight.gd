@@ -10,6 +10,7 @@ extends Node2D
 ##     and all 3 Active Chaos Distractions (Exploding-Head Bot, Short-Circuit Fire, Rost-Marder + Tip)!
 
 var ship: ShipEntity
+var boarded_vessel: BoardedVesselEntity
 var cam: Camera2D
 var world_backdrop: Node2D
 var selection_overlay: Node2D
@@ -18,11 +19,13 @@ var world_modulate: CanvasModulate
 var space_sun: DirectionalLight2D
 var _sector_lights_root: Node2D
 var _current_system_locations: Array = []
+var _current_sector_theme: Dictionary = {}
 var _nearby_planet_id: String = ""
 var _nearby_planet_name: String = ""
 var _nearby_boardable: Dictionary = {}
 var _event_director: SectorEventDirector = null
 var _world_anim_t: float = 0.0
+var _space_zoom_out_gate: int = 0
 
 # Dock state (Upgrades, Building, Paint & Hangar strictly require being docked at a Space Station!)
 var is_docked: bool = true
@@ -97,6 +100,13 @@ var _tutorial_overlay: TutorialOverlay
 var _star_map: StarMapOverlay
 var _planet_hub: PlanetHubOverlay
 var _boarding_overlay: ShipBoardingOverlay
+var _comms_overlay: CommsHailOverlay
+var _codex_overlay: CodexStoryOverlay
+var _boarding_bar: PanelContainer
+var _boarding_bar_lbl: Label
+var _beam_btn: Button
+var _station_strip_lbl: Label
+var _display_mode_btn: Button
 var _squad_status_panel: PanelContainer
 var _squad_status_lbl: Label
 var _controls_modal: PanelContainer
@@ -155,6 +165,39 @@ func _ready() -> void:
 	ship = ShipEntity.new()
 	add_child(ship)
 
+	# v0.1.2: Physical Walkable Coupled Vessel Deck + Docking Bridge + Tactical Beaming!
+	boarded_vessel = BoardedVesselEntity.new()
+	boarded_vessel.name = "BoardedVesselEntity"
+	add_child(boarded_vessel)
+	boarded_vessel.vessel_loot_collected.connect(func(iid: String, cr: int, lbl: String):
+		GameState.credits += cr
+		if not iid.is_empty():
+			ship.grid.stow_retrieved_pod(iid)
+			ship._recompute_metrics()
+			ship.queue_redraw()
+		_push_log("BERGUNG", "%s (+%d Cr)!" % [lbl, cr])
+		_update_dynamic_hud()
+	)
+	boarded_vessel.survivor_rescued.connect(func(vname: String, rew: int, story_txt: String):
+		GameState.credits += rew
+		GameState.rescued_crew_count += 1
+		if GameState.story_stage == 0:
+			GameState.advance_story(1)
+			GameState.unlock_lore("kestrel_protocol")
+		var cand := NpcGenerator.generate_crew_candidate(_rng, vname, true)
+		GameState.add_hired_crew(cand)
+		ship.add_crew_member(cand)
+		_rebuild_squad_hud()
+		_push_log("RETTUNG", "%s — %s tritt deiner Crew bei (+%d Cr)! Logbuch [L] aktualisiert!" % [story_txt, str(cand["name"]), rew])
+		_update_dynamic_hud()
+	)
+	boarded_vessel.vessel_status_updated.connect(func(txt: String):
+		_push_log("ENTER-DECK", txt)
+		_update_boarding_bar_ui()
+	)
+	boarded_vessel.vessel_shields_changed.connect(func(_sh: int): _update_boarding_bar_ui())
+	_apply_sector_theme()
+
 	# v0.0.1.2: Triebwerk-Sound-Layout (links/rechts je nach THRUSTER-Tiles) ans Audio.
 	_setup_engine_audio_layout()
 
@@ -162,7 +205,7 @@ func _ready() -> void:
 	docking = DockingController.new()
 	docking.name = "DockingController"
 	add_child(docking)
-	docking.setup(ship, _sector_contacts, _current_system_locations)
+	docking.setup(ship, _sector_contacts, _current_system_locations, GameState.current_system_id == "kestrel_rand")
 	EventBus.docking_state_changed.connect(_on_docking_state_changed)
 
 	selection_overlay = Node2D.new()
@@ -196,9 +239,12 @@ func _ready() -> void:
 	EventBus.inspection_emergency_window.connect(func(rsn, sec, cost, ch): _tactile_overlay.open_emergency_window(rsn, sec, cost, ch))
 	EventBus.inspection_finished.connect(_on_inspection_finished)
 
-	if QaCapture.cli_undocked or QaCapture.cli_docking_demo or QaCapture.cli_jettison_demo or QaCapture.cli_combat_demo:
+	if QaCapture.cli_undocked or QaCapture.cli_docking_demo or QaCapture.cli_jettison_demo or QaCapture.cli_combat_demo or GameState.current_system_id != "kestrel_rand":
 		_set_docked(false, "")
-		if QaCapture.cli_undocked and not QaCapture.cli_docking_demo and not QaCapture.cli_jettison_demo and not QaCapture.cli_combat_demo:
+		if GameState.current_system_id != "kestrel_rand":
+			ship.global_position = Vector2(0, 760)
+			ship.rotation = -PI * 0.5
+		elif QaCapture.cli_undocked and not QaCapture.cli_docking_demo and not QaCapture.cli_jettison_demo and not QaCapture.cli_combat_demo:
 			ship.global_position = Vector2(-580, 420)
 	else:
 		_set_docked(true, "STATION: KESTREL-HUB")
@@ -280,6 +326,39 @@ func _ready() -> void:
 		ship.set_roof_alpha_from_zoom(current_zoom)
 		_event_director.current_nebula_depth = 0.85
 		_event_director.current_nebula_name = str(neb0["name"])
+	if QaCapture.cli_open_hail:
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
+		for ct in _sector_contacts:
+			if str(ct.get("type", "")) == "npc_ship":
+				_open_npc_hail(ct)
+				break
+	if QaCapture.cli_open_codex:
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
+		_open_codex()
+	if QaCapture.cli_physical_board:
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
+		GameState.teleporter_unlocked = true
+		var tink := NpcGenerator.generate_quirky_specialist(_rng, "tiny_tinkerer", "Crew", true)
+		var goli := NpcGenerator.generate_quirky_specialist(_rng, "giant_loader", "Crew", true)
+		GameState.add_hired_crew(tink)
+		GameState.add_hired_crew(goli)
+		ship.add_crew_member(tink)
+		ship.add_crew_member(goli)
+		_rebuild_squad_hud()
+		_begin_physical_boarding("WRACK: DRIFT-04", "wreck_rescue_drift", "", 0)
+		if ship.units.size() >= 2:
+			boarded_vessel.deploy_unit_via_bridge(ship.captain_unit)
+			boarded_vessel.deploy_unit_via_bridge(ship.units[1])
+		boarded_vessel.beam_targeting_active = true
+		target_zoom = 0.96
+		current_zoom = 0.96
+		cam.zoom = Vector2(current_zoom, current_zoom)
+		cam.rotation = ship.rotation
+		cam_pan_offset = ship.to_global(boarded_vessel.get_ideal_camera_local_offset(ship)) - ship.global_position
+		ship.set_roof_alpha_from_zoom(current_zoom)
 
 
 func _setup_world_lighting_and_bloom() -> void:
@@ -418,24 +497,28 @@ func _build_distress_events() -> void:
 		]
 		_sector_contacts.append({
 			"name": "GILDE-FRACHTER: MERCATOR-2",
-			"pos": Vector2(1480, 140),
+			"pos": Vector2(1680, 220),
 			"type": "npc_ship",
 			"tex_key": "npc_guild_courier",
+			"encounter_id": "npc_guild_trader",
 			"size": 600.0,
 			"color": "#3CE89E",
 			"profile_m": 2200.0,
 			"angle": deg_to_rad(-35.0),
+			"orbit_center": Vector2(1800, 120),
+			"orbit_r": 950.0,
+			"orbit_speed": 0.045,
+			"orbit_phase": 0.4,
 			"location_id": "",
 			"boardable": true,
 			"under_inspection": false,
 		})
-		# Live Foreign Customs Inspection Ship-Pair! CPC Corvette is ALREADY docked onto Freighter 'Vega-4'
-		# -> prime opportunity to sneak-dock at the stern via Exterior/Stealth Docking Port & steal cargo!
 		_sector_contacts.append({
 			"name": "FRACHTER 'VEGA-4' [ZOLL-INSPEKTION!]",
-			"pos": Vector2(-1580, -780),
+			"pos": Vector2(-1780, -880),
 			"type": "npc_ship",
 			"tex_key": "npc_heavy_barge",
+			"encounter_id": "npc_inspected_freighter",
 			"size": 760.0,
 			"color": "#FF3E8A",
 			"profile_m": 2600.0,
@@ -443,7 +526,61 @@ func _build_distress_events() -> void:
 			"location_id": "",
 			"boardable": true,
 			"under_inspection": true,
-			"inspector_tex_key": "patrol_corvette",
+			"inspector_tex_key": "npc_customs_cutter",
+		})
+		_sector_contacts.append({
+			"name": "ERZ-BAGGER: TITAN-7",
+			"pos": Vector2(2850, -2100),
+			"type": "npc_ship",
+			"tex_key": "npc_mining_rig",
+			"encounter_id": "npc_mining_barge",
+			"size": 660.0,
+			"color": "#F2B134",
+			"profile_m": 2400.0,
+			"angle": deg_to_rad(110.0),
+			"orbit_center": Vector2(2600, -1600),
+			"orbit_r": 1200.0,
+			"orbit_speed": -0.032,
+			"orbit_phase": 1.8,
+			"location_id": "",
+			"boardable": true,
+			"under_inspection": false,
+		})
+		_sector_contacts.append({
+			"name": "VRIX-TÜFTLERBOOT: 'FUNKEN-1'",
+			"pos": Vector2(-2850, -180),
+			"type": "npc_ship",
+			"tex_key": "npc_raider_scout",
+			"encounter_id": "npc_tinkerer_shuttle",
+			"size": 440.0,
+			"color": "#22E3FF",
+			"profile_m": 1800.0,
+			"angle": deg_to_rad(42.0),
+			"orbit_center": Vector2(-2200, 120),
+			"orbit_r": 1050.0,
+			"orbit_speed": 0.055,
+			"orbit_phase": 2.6,
+			"location_id": "",
+			"boardable": true,
+			"under_inspection": false,
+		})
+		_sector_contacts.append({
+			"name": "KOBAL-RAIDER: 'ROSTKLINGE'",
+			"pos": Vector2(-3650, 1950),
+			"type": "npc_ship",
+			"tex_key": "npc_kobal_raider",
+			"encounter_id": "npc_pirate_raider",
+			"size": 580.0,
+			"color": "#FF3E8A",
+			"profile_m": 2200.0,
+			"angle": deg_to_rad(-18.0),
+			"orbit_center": Vector2(-2900, 1650),
+			"orbit_r": 1350.0,
+			"orbit_speed": 0.048,
+			"orbit_phase": 0.9,
+			"location_id": "",
+			"boardable": true,
+			"under_inspection": false,
 		})
 	else:
 		var ev_id := "distress_%s_01" % sys_id
@@ -451,7 +588,7 @@ func _build_distress_events() -> void:
 			{
 				"id": ev_id,
 				"name": "SOS-NOTRUF: HAVARIST '%s-7'" % sys_id.substr(0, 4).to_upper(),
-				"pos": Vector2(-1480, 740),
+				"pos": Vector2(-1880, 940),
 				"tex_key": "npc_heavy_barge_wreck",
 				"size": 720.0,
 				"angle": deg_to_rad(42.0),
@@ -460,11 +597,41 @@ func _build_distress_events() -> void:
 				"story": "Danke für die Rettung in diesem Sektor, Captain! Ich kenne mich im System bestens aus und komme gern an Bord!",
 			},
 		]
+		# Populate EVERY other star system with bustling moving NPC trade/mining/pirate traffic too!
+		var sys_npcs := [
+			["GILDE-KONVOI: 'NORDSTERN'", Vector2(2200, -450), "npc_guild_courier", "npc_guild_trader", "#3CE89E", 600.0, 1450.0, 0.042],
+			["SCHWER-SCHÜRFER: 'EISENKERN'", Vector2(-2400, -1450), "npc_mining_rig", "npc_mining_barge", "#F2B134", 660.0, 1650.0, -0.036],
+			["FREIHAFEN-TÜFTLER: 'VOLT-3'", Vector2(1850, 2100), "npc_raider_scout", "npc_tinkerer_shuttle", "#22E3FF", 450.0, 1200.0, 0.052],
+			["KOBAL-KAPERER: 'SCHATTENZAHN'", Vector2(-3200, 1850), "npc_kobal_raider", "npc_pirate_raider", "#FF3E8A", 590.0, 1750.0, 0.046],
+		]
+		for ni in range(sys_npcs.size()):
+			var sn: Array = sys_npcs[ni]
+			_sector_contacts.append({
+				"name": str(sn[0]),
+				"pos": sn[1],
+				"type": "npc_ship",
+				"tex_key": str(sn[2]),
+				"encounter_id": str(sn[3]),
+				"size": float(sn[5]),
+				"color": str(sn[4]),
+				"profile_m": 2400.0,
+				"angle": float(ni) * 1.1,
+				"orbit_center": sn[1],
+				"orbit_r": float(sn[6]),
+				"orbit_speed": float(sn[7]),
+				"orbit_phase": float(ni) * 1.5,
+				"location_id": "",
+				"boardable": true,
+				"under_inspection": false,
+			})
 
 
 func _roll_crew_market() -> void:
 	_crew_candidates.clear()
-	for _i in range(3):
+	# Always feature 1 signature quirky alien specialist (Tiny Tinkerer / Giant Loader / Holo-Navigator) + 2 varied crew!
+	var q_pick: String = str(["tiny_tinkerer", "giant_loader", "holo_mystic"][_rng.randi() % 3])
+	_crew_candidates.append(NpcGenerator.generate_quirky_specialist(_rng, q_pick, "Station", false))
+	for _i in range(2):
 		_crew_candidates.append(NpcGenerator.generate_crew_candidate(_rng, "Station", false))
 
 
@@ -505,11 +672,18 @@ func _build_sector_contacts() -> void:
 
 
 func _load_sector_textures() -> void:
-	var normal_capable := ["station_kestrel_hub", "fortuna_rex", "wreck_drift_04"]
+	var normal_capable := [
+		"station_kestrel_hub", "station_argus_foundry", "station_nyx_spire", "station_aegis_citadel",
+		"fortuna_rex", "wreck_drift_04", "patrol_corvette",
+		"npc_guild_courier", "npc_heavy_barge", "npc_raider_scout",
+		"npc_customs_cutter", "npc_mining_rig", "npc_kobal_raider",
+	]
 	for k in [
-		"patrol_corvette", "station_kestrel_hub", "wreck_drift_04", "fortuna_rex",
+		"patrol_corvette", "station_kestrel_hub", "station_argus_foundry", "station_nyx_spire", "station_aegis_citadel",
+		"wreck_drift_04", "fortuna_rex",
 		"planet_vespera_iv", "planet_ferrum_prime", "planet_sable_ix", "planet_aurelia_iii",
 		"npc_guild_courier", "npc_heavy_barge", "npc_raider_scout",
+		"npc_customs_cutter", "npc_mining_rig", "npc_kobal_raider",
 		"npc_guild_courier_wreck", "npc_heavy_barge_wreck", "npc_raider_scout_wreck",
 	]:
 		var diff := PortraitRenderer.load_tex("res://assets/sprites/sector/%s.png" % k)
@@ -526,20 +700,36 @@ func _load_sector_textures() -> void:
 		_sector_tex[k] = diff
 
 
+func _apply_sector_theme() -> void:
+	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	_current_sector_theme = sys.get("sector_theme", {})
+	if space_sun != null and not _current_sector_theme.is_empty():
+		space_sun.color = Color(str(_current_sector_theme.get("sun_color", "#F5FAFF")))
+		space_sun.rotation = deg_to_rad(float(_current_sector_theme.get("sun_angle_deg", -36.0)))
+	var bg_hex := str(_current_sector_theme.get("bg_tint", "#091426"))
+	RenderingServer.set_default_clear_color(Color(bg_hex))
+
+
 func _generate_starfield() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424299 + GameState.current_system_id.hash()
+	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	var theme_d: Dictionary = sys.get("sector_theme", {})
+	var pal_hex: Array = theme_d.get("star_palette", ["#CFE6FF", "#7CC4FF", "#FFE5B4", "#8EA8C9"])
 	_stars.clear()
-	for _i in range(540):
+	for _i in range(680):
+		var col_h := str(pal_hex[rng.randi() % maxi(1, pal_hex.size())])
 		_stars.append({
-			"pos": Vector2(rng.randf_range(-11500, 11500), rng.randf_range(-9000, 9000)),
-			"r": rng.randf_range(1.1, 3.2),
-			"col": [Color("#CFE6FF"), Color("#7CC4FF"), Color("#FFE5B4"), Color("#8EA8C9")][rng.randi_range(0, 3)],
-			"alpha": rng.randf_range(0.30, 0.88),
+			"pos": Vector2(rng.randf_range(-14500, 14500), rng.randf_range(-11500, 11500)),
+			"r": rng.randf_range(1.1, 3.4),
+			"col": Color(col_h),
+			"alpha": rng.randf_range(0.32, 0.92),
 		})
 
 
 func _is_flight_mode() -> bool:
+	if boarded_vessel != null and boarded_vessel.active:
+		return false
 	return current_zoom <= 0.95
 
 
@@ -586,6 +776,19 @@ func _process(delta: float) -> void:
 	_world_anim_t += delta
 	if not GameState.game_paused and docking != null:
 		docking.step(delta)
+	# Animate lively moving NPC trade/mining/pirate ships gliding through the sector!
+	if not GameState.game_paused:
+		for ct in _sector_contacts:
+			if str(ct.get("type", "")) == "npc_ship" and ct.has("orbit_center"):
+				var ph := float(ct.get("orbit_phase", 0.0)) + float(ct.get("orbit_speed", 0.04)) * delta
+				ct["orbit_phase"] = ph
+				var oc: Vector2 = ct["orbit_center"]
+				var orad := float(ct.get("orbit_r", 1000.0))
+				var new_p := oc + Vector2(cos(ph) * orad, sin(ph) * orad * 0.72)
+				var move_v := new_p - (ct["pos"] as Vector2)
+				if move_v.length() > 0.2:
+					ct["angle"] = move_v.angle()
+				ct["pos"] = new_p
 	if not GameState.game_paused and _event_director != null and ship != null:
 		_event_director.step(delta, ship.global_position, is_docked)
 		var am_neb := get_node_or_null("/root/AudioManager")
@@ -606,7 +809,8 @@ func _process(delta: float) -> void:
 	_update_audio_atmosphere()
 
 	var align_inside := bool(GameState.controls_config.get("auto_align_interior_camera", true))
-	var desired_rot := ship.rotation if (align_inside and current_zoom >= 1.15) else 0.0
+	var boarding_now := boarded_vessel != null and boarded_vessel.active
+	var desired_rot := ship.rotation if (align_inside and (current_zoom >= 1.15 or boarding_now)) else 0.0
 	cam.rotation = lerp_angle(cam.rotation, desired_rot, clampf(delta * 6.0, 0.0, 1.0))
 
 	if not _is_flight_mode() and not GameState.game_paused:
@@ -642,8 +846,9 @@ func _process(delta: float) -> void:
 	if world_modulate != null:
 		world_modulate.color = world_modulate.color.lerp(ship.get_desired_world_ambient(), clampf(delta * 7.0, 0.0, 1.0))
 	if space_sun != null:
-		var deck_sun := 0.04 if (ship.grid.lights_off or ship.alert_mode == "RED_ALERT") else 0.12
-		space_sun.energy = lerpf(deck_sun, 0.62, ship.roof_alpha)
+		var deck_sun := 0.04 if (ship.grid.lights_off or ship.alert_mode == "RED_ALERT") else 0.14
+		var space_sun_e := float(_current_sector_theme.get("sun_energy", 0.72))
+		space_sun.energy = lerpf(deck_sun, space_sun_e, ship.roof_alpha)
 
 	cam.global_position = ship.global_position + cam_pan_offset
 
@@ -665,6 +870,12 @@ func _update_hover_feedback() -> void:
 
 	var mouse_world := get_global_mouse_position()
 	var mouse_screen := get_viewport().get_mouse_position()
+	# 0. Coupled Walkable Boarded Vessel Hover Tooltips (Jammed Doors, Power Nodes, Beam Targets!)
+	if boarded_vessel != null and boarded_vessel.active:
+		var b_tip := boarded_vessel.update_hover(mouse_world)
+		if not b_tip.is_empty():
+			_show_tooltip(b_tip, mouse_screen, "#3CE89E" if boarded_vessel.beam_targeting_active else "#F2B134")
+			return
 	var local_p := ship.to_local(mouse_world)
 	var gp := ship.grid.local_to_tile(local_p)
 
@@ -804,12 +1015,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_F:
 			if not _nearby_distress.is_empty():
-				_open_rescue_dialog(_nearby_distress)
+				_begin_physical_boarding(str(_nearby_distress.get("name", "SOS-HAVARIST")), "wreck_rescue_drift", str(_nearby_distress.get("id", "")), 0)
 			elif _event_director != null and not _event_director.active_event.is_empty() and not bool(_event_director.active_event.get("claimed", true)) and ship.global_position.distance_to(_event_director.active_event["pos"]) <= 620.0:
 				_claim_active_random_event()
 			elif not _nearby_boardable.is_empty():
-				_open_ship_boarding(_nearby_boardable)
+				_open_npc_hail(_nearby_boardable)
 			return
+		if event.keycode == KEY_L:
+			if _codex_overlay != null and _codex_overlay.visible:
+				_codex_overlay.close_codex()
+			else:
+				_open_codex()
+			return
+		if event.keycode == KEY_H:
+			if not _nearby_boardable.is_empty():
+				_open_npc_hail(_nearby_boardable)
+				return
 		if event.keycode == KEY_C:
 			cam_pan_offset = Vector2.ZERO
 			return
@@ -823,7 +1044,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_ESCAPE:
 			if _star_map != null and _star_map.visible:
-				_star_map.close_map(0.30)
+				_star_map.close_map(0.24)
+			elif _comms_overlay != null and _comms_overlay.visible:
+				_comms_overlay.close_comms()
+			elif _codex_overlay != null and _codex_overlay.visible:
+				_codex_overlay.close_codex()
+			elif boarded_vessel != null and boarded_vessel.active and boarded_vessel.beam_targeting_active:
+				boarded_vessel.beam_targeting_active = false
+				_update_boarding_bar_ui()
 			elif _boarding_overlay != null and _boarding_overlay.visible:
 				_boarding_overlay.visible = false
 				GameState.game_paused = false
@@ -880,15 +1108,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			target_zoom = clampf(target_zoom * 1.16, 0.13, 2.8)
+			_space_zoom_out_gate = 0
+			target_zoom = clampf(target_zoom * 1.16, 0.105, 2.8)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			var next_z := target_zoom / 1.16
-			if next_z < 0.145 and _star_map != null and not _star_map.visible and (_planet_hub == null or not _planet_hub.visible):
-				# Seamless Zoom-Out beyond Sector Flight -> Opens Solar System Star Map!
-				target_zoom = 0.15
-				_open_star_map(StarMapOverlay.MODE_SOLAR)
+			if next_z <= 0.112 and _star_map != null and not _star_map.visible and (_planet_hub == null or not _planet_hub.visible):
+				# Graduated Zoom-Gate: 3 intentional scroll-out ticks at wide sector edge -> Solar System Map!
+				target_zoom = 0.108
+				_space_zoom_out_gate += 1
+				if _space_zoom_out_gate >= 3:
+					_space_zoom_out_gate = 0
+					_open_star_map(StarMapOverlay.MODE_SOLAR)
 			else:
-				target_zoom = clampf(next_z, 0.13, 2.8)
+				_space_zoom_out_gate = 0
+				target_zoom = clampf(next_z, 0.105, 2.8)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			_mid_panning = event.pressed
 			_last_mouse_screen = event.position
@@ -913,9 +1146,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_lmb_down() -> void:
-	if _is_flight_mode():
-		return
 	var mouse_world := get_global_mouse_position()
+	# In Space Flight Mode: Left-click any NPC Ship to Hail / Trade / Rob / Board!
+	if _is_flight_mode():
+		for ct in _sector_contacts:
+			if str(ct.get("type", "")) == "npc_ship":
+				var hit_r := maxf(240.0, float(ct.get("size", 560.0)) * 0.45)
+				if mouse_world.distance_to(ct["pos"]) <= hit_r:
+					_open_npc_hail(ct)
+					return
+		return
+	# Inside Deck Mode: Check clicks inside the Physically Coupled Boarded Vessel first!
+	if boarded_vessel != null and boarded_vessel.active:
+		if boarded_vessel.handle_world_click(mouse_world, false, ship):
+			_update_boarding_bar_ui()
+			return
 	var local_p := ship.to_local(mouse_world)
 	var gp := ship.grid.local_to_tile(local_p)
 
@@ -1016,6 +1261,12 @@ func _on_rmb_down() -> void:
 		_push_log("FLUG", "Pilot-Bot-Kurs gesetzt! Du kannst zuschauen oder reinzoomen und an Bord arbeiten.")
 		return
 
+	# Right-click inside Physically Coupled Boarded Vessel sends crew across the docking bridge!
+	if boarded_vessel != null and boarded_vessel.active:
+		if boarded_vessel.handle_world_click(mouse_world, true, ship):
+			_update_boarding_bar_ui()
+			return
+
 	var local_p := ship.to_local(mouse_world)
 	var target_gp := ship.grid.local_to_tile(local_p)
 	if not ship.grid.is_in_bounds(target_gp):
@@ -1103,10 +1354,18 @@ func _draw_sector_space() -> void:
 	## Deep Midnight-Blue Sector Starfield + Subtle Neo-Noir Nebula + Sensor Bubble + REAL Sector Ship Sprites!
 	var center := ship.global_position
 
-	# 1. Subtle deep-space cosmic nebula halos (scaled to grand multi-station sector!)
-	world_backdrop.draw_circle(Vector2(1800, -1400), 2600.0, Color(0.06, 0.22, 0.38, 0.14))
-	world_backdrop.draw_circle(Vector2(-2600, 1400), 2400.0, Color(0.14, 0.10, 0.30, 0.14))
-	world_backdrop.draw_circle(Vector2(4400, 1600), 2800.0, Color(0.30, 0.08, 0.26, 0.11))
+	# 1. Per-Sector Cosmic Nebula Halos (distinct atmosphere per star system!)
+	var halos: Array = _current_sector_theme.get("nebula_halos", [])
+	if not halos.is_empty():
+		for h in halos:
+			var hp_arr: Array = h.get("pos", [0, 0])
+			var hc := Color(str(h.get("color", "#11446E")))
+			hc.a = float(h.get("alpha", 0.14))
+			world_backdrop.draw_circle(Vector2(float(hp_arr[0]), float(hp_arr[1])), float(h.get("radius", 3000.0)), hc)
+	else:
+		world_backdrop.draw_circle(Vector2(1800, -1400), 2600.0, Color(0.06, 0.22, 0.38, 0.14))
+		world_backdrop.draw_circle(Vector2(-2600, 1400), 2400.0, Color(0.14, 0.10, 0.30, 0.14))
+		world_backdrop.draw_circle(Vector2(4400, 1600), 2800.0, Color(0.30, 0.08, 0.26, 0.11))
 
 	# 1b. Glowing Multi-Layer Ion-Nebulae, Drifting Ion Spores & Active Random Events!
 	var font := UiThemeFactory.get_mono_font()
@@ -1198,7 +1457,7 @@ func _draw_sector_space() -> void:
 					world_backdrop.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 				var bp := 0.5 + 0.5 * sin(_world_anim_t * 6.0)
 				world_backdrop.draw_arc(pos - Vector2.RIGHT.rotated(ang) * (sz * 0.42), 28.0 + bp * 16.0, 0.0, TAU, 24, Color("#FF3E8A"), 2.4)
-			var tag_ext := " [LANDUNG / BAR]" if bool(ct.get("landable", false)) else (" [SCHLEICH-DOCK: F]" if bool(ct.get("boardable", false)) else "")
+			var tag_ext := " [LANDUNG / BAR]" if bool(ct.get("landable", false)) else (" [KLICK/F: FUNK & ENTERN]" if bool(ct.get("boardable", false)) else "")
 			world_backdrop.draw_string(font, pos + Vector2(sz * 0.36, -sz * 0.22), "%s%s (%.0fm)" % [str(ct["name"]), tag_ext, dist], HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, col)
 		elif dist <= sensor_r * 2.4:
 			world_backdrop.draw_arc(pos, 38.0, 0, TAU, 20, Color(0.95, 0.69, 0.2, 0.62), 2.8)
@@ -1302,11 +1561,22 @@ func _build_hud() -> void:
 	UiThemeFactory.style_button(_map_btn, false, "#F2B134")
 	_map_btn.pressed.connect(func():
 		if _star_map != null and _star_map.visible:
-			_star_map.close_map(0.30)
+			_star_map.close_map(0.24)
 		else:
 			_open_star_map(StarMapOverlay.MODE_SOLAR)
 	)
 	thbox.add_child(_map_btn)
+
+	var log_btn := Button.new()
+	log_btn.text = "📖 STORY [L]"
+	UiThemeFactory.style_button(log_btn, false, "#3CE89E")
+	log_btn.pressed.connect(func():
+		if _codex_overlay != null and _codex_overlay.visible:
+			_codex_overlay.close_codex()
+		else:
+			_open_codex()
+	)
+	thbox.add_child(log_btn)
 
 	_drawer_toggle_btn = Button.new()
 	_drawer_toggle_btn.text = "☰ WERFT/CREW"
@@ -1385,7 +1655,7 @@ func _build_hud() -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	left_panel.offset_left = 14
-	left_panel.offset_right = 306
+	left_panel.offset_right = 332
 	left_panel.offset_top = 66
 	left_panel.offset_bottom = -84
 	left_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091324", "#22E3FF", 1, 6, 0.90))
@@ -1396,9 +1666,13 @@ func _build_hud() -> void:
 	left_panel.add_child(lvbox)
 
 	var sq_title := Label.new()
-	sq_title.text = "◈ SQUAD-KOMMANDO // RTS"
+	sq_title.text = "◈ SQUAD & STATIONEN (CREW-POSTEN)"
 	UiThemeFactory.style_header_label(sq_title, 12, "#22E3FF")
 	lvbox.add_child(sq_title)
+
+	# Live FTL-Style Ship Station Manning Strip!
+	_station_strip_lbl = UiThemeFactory.make_label("POSTEN: BRÜCKE ○  REAKTOR ○  SENSOR ○  SCHLEUSE ○", 9, "#F2B134", true)
+	lvbox.add_child(_station_strip_lbl)
 
 	# 1-Click Squad Group Selection Tabs [ALLE | 1 | 2 | 3 | 4]
 	var grp_row := HBoxContainer.new()
@@ -1511,9 +1785,9 @@ func _build_hud() -> void:
 	UiThemeFactory.style_mono_label(_dock_drawer_banner, 11, "#3CE89E")
 	dvbox.add_child(_dock_drawer_banner)
 
-	# Wreck Salvage & Survivor Rescue Button (shown when docked at WRACK: DRIFT-04!)
+	# Wreck Salvage & Physical Airlock Boarding Button (shown when docked at any Wreck!)
 	_wreck_salvage_btn = Button.new()
-	_wreck_salvage_btn.text = "★ WRACK DURCHSUCHEN & ÜBERLEBENDE RETTEN!"
+	_wreck_salvage_btn.text = "⚓ SCHLEUSENBRÜCKE KOPPELN — AN BORD GEHEN!"
 	_wreck_salvage_btn.visible = false
 	UiThemeFactory.style_cta_button(_wreck_salvage_btn, "#F2B134", "#FFE08A")
 	_wreck_salvage_btn.pressed.connect(_trigger_wreck_rescue)
@@ -1628,7 +1902,7 @@ func _build_hud() -> void:
 	# --- LIVE SHIP-BUILD / MODULE OUTFITTING BAR ([B] KEY!) ---
 	_build_bar = PanelContainer.new()
 	_build_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_build_bar.offset_left = 304
+	_build_bar.offset_left = 340
 	_build_bar.offset_right = -14
 	_build_bar.offset_top = -178
 	_build_bar.offset_bottom = -82
@@ -1717,14 +1991,65 @@ func _build_hud() -> void:
 	UiThemeFactory.style_cta_button(rbtn, "#3CE89E", "#A6FFD6")
 	rbtn.pressed.connect(func():
 		if not _nearby_distress.is_empty():
-			_open_rescue_dialog(_nearby_distress)
+			_begin_physical_boarding(str(_nearby_distress.get("name", "SOS-HAVARIST")), "wreck_rescue_drift", str(_nearby_distress.get("id", "")), 0)
 		elif _event_director != null and not _event_director.active_event.is_empty() and not bool(_event_director.active_event.get("claimed", true)) and ship.global_position.distance_to(_event_director.active_event["pos"]) <= 620.0:
 			_claim_active_random_event()
 		elif not _nearby_boardable.is_empty():
-			_open_ship_boarding(_nearby_boardable)
+			_open_npc_hail(_nearby_boardable)
 	)
 	rh.add_child(rbtn)
 	root.add_child(_rescue_prompt_panel)
+
+	# --- LIVE PHYSICAL BOARDING BRIDGE & TELEPORTER CONTROL BAR ---
+	_boarding_bar = PanelContainer.new()
+	_boarding_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boarding_bar.offset_left = -385
+	_boarding_bar.offset_right = 385
+	_boarding_bar.offset_top = 64
+	_boarding_bar.offset_bottom = 122
+	_boarding_bar.visible = false
+	_boarding_bar.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0C1A2E", "#3CE89E", 2, 7, 0.96, "#3CE89E"))
+	var bbh := HBoxContainer.new()
+	bbh.add_theme_constant_override("separation", 8)
+	_boarding_bar.add_child(bbh)
+	_boarding_bar_lbl = UiThemeFactory.make_label("⚓ SCHLEUSENBRÜCKE AKTIV", 11, "#3CE89E", true)
+	_boarding_bar_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bbh.add_child(_boarding_bar_lbl)
+	var b_walk := Button.new()
+	b_walk.text = "🚶 CREW RÜBER"
+	UiThemeFactory.style_button(b_walk, true, "#22E3FF")
+	b_walk.pressed.connect(func():
+		if boarded_vessel == null or not boarded_vessel.active:
+			return
+		for u in ship.units:
+			if u.selected and not u.is_disabled and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
+				boarded_vessel.deploy_unit_via_bridge(u)
+		if boarded_vessel.away_units.is_empty():
+			boarded_vessel.deploy_unit_via_bridge(ship.captain_unit)
+		_update_boarding_bar_ui()
+	)
+	bbh.add_child(b_walk)
+	_beam_btn = Button.new()
+	_beam_btn.text = "⚡ BEAMEN"
+	UiThemeFactory.style_button(_beam_btn, false, "#F2B134")
+	_beam_btn.pressed.connect(_toggle_beam_targeting)
+	bbh.add_child(_beam_btn)
+	var b_rec := Button.new()
+	b_rec.text = "↩ RÜCK-BEAM"
+	UiThemeFactory.style_button(b_rec, false, "#3CE89E")
+	b_rec.pressed.connect(func():
+		if boarded_vessel != null:
+			var n := boarded_vessel.recall_all_away_units()
+			_push_log("TELEPORTER", "%d Crew-Mitglied(er) sicher zurück an Bord geholt!" % n)
+			_update_boarding_bar_ui()
+	)
+	bbh.add_child(b_rec)
+	var b_dec := Button.new()
+	b_dec.text = "🔓 ABKOPPELN"
+	UiThemeFactory.style_button(b_dec, false, "#E63956")
+	b_dec.pressed.connect(_end_physical_boarding)
+	bbh.add_child(b_dec)
+	root.add_child(_boarding_bar)
 
 	# --- INTERACTIVE GUIDED TUTORIAL OVERLAY (Top-Right, collapsible & skippable!) ---
 	_tutorial_overlay = TutorialOverlay.new()
@@ -1756,7 +2081,7 @@ func _build_hud() -> void:
 	bvbox.add_theme_constant_override("separation", 3)
 	bottom.add_child(bvbox)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "MAUSRAD: Zoom -> Holo -> Sternenkarte  |  M: Galaxie/Hyperraum  |  LMB: Konsolen/Fracht  |  RMB: Squad/Autopilot  |  E: Andocken/Landen  |  R: Bremse  |  T: Schlepper  |  B: Bau"
+	keys_lbl.text = "MAUSRAD: Zoom (Deck ↔ Flug ↔ System ↔ Galaxie)  |  LMB: Konsolen / NPC-Funk  |  RMB: Squad / Autopilot  |  E: Dock/Landen  |  F: Entern  |  L: Story/Lore  |  F11: Vollbild"
 	UiThemeFactory.style_mono_label(keys_lbl, 11, "#22E3FF")
 	bvbox.add_child(keys_lbl)
 
@@ -1856,6 +2181,42 @@ func _build_hud() -> void:
 	)
 	root.add_child(_boarding_overlay)
 
+	# --- SHIP-TO-SHIP INTERACTIVE NPC HAILING, TRADE, ROBBERY & AID OVERLAY ---
+	_comms_overlay = CommsHailOverlay.new()
+	_comms_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_comms_overlay.comms_closed.connect(func(): GameState.game_paused = false; _update_dynamic_hud())
+	_comms_overlay.trade_item_acquired.connect(func(iid: String, cr_d: int, lbl: String):
+		GameState.credits = maxi(0, GameState.credits + cr_d)
+		if not iid.is_empty():
+			ship.grid.stow_retrieved_pod(iid)
+			ship._recompute_metrics()
+			ship.queue_redraw()
+		_push_log("FUNK-DEAL", "%s (%+d Cr)" % [lbl, cr_d])
+		_update_dynamic_hud()
+	)
+	_comms_overlay.crew_recruited_from_hail.connect(func(q_body: String, _cname: String):
+		var cand := NpcGenerator.generate_quirky_specialist(_rng, q_body, "Funk-Rekrut", true)
+		GameState.add_hired_crew(cand)
+		ship.add_crew_member(cand)
+		_rebuild_squad_hud()
+		_push_log("CREW", "%s hat sich deiner Crew per Funk angeschlossen!" % str(cand["name"]))
+	)
+	_comms_overlay.physical_boarding_requested.connect(func(tct: Dictionary, lid: String, sh: int):
+		GameState.game_paused = false
+		_begin_physical_boarding(str(tct.get("name", "FREMDES SCHIFF")), lid, str(tct.get("name", "")), sh)
+	)
+	root.add_child(_comms_overlay)
+
+	# --- MULTI-CHAPTER STORY CAMPAIGN & UNLOCKABLE LORE CODEX ([L]) ---
+	_codex_overlay = CodexStoryOverlay.new()
+	_codex_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_codex_overlay.codex_closed.connect(func(): GameState.game_paused = false)
+	_codex_overlay.finale_choice_made.connect(func(_cid: String, summary: String):
+		_push_log("KAMPAGNE", summary)
+		_update_dynamic_hud()
+	)
+	root.add_child(_codex_overlay)
+
 
 func _build_controls_modal() -> PanelContainer:
 	var modal := PanelContainer.new()
@@ -1896,6 +2257,17 @@ func _build_controls_modal() -> PanelContainer:
 		wasd_btn.text = "Innenraum WASD: %s  [Klick zum Wechseln]" % ("KAMERA SCHWENKEN" if nxt == "camera_pan" else "CAPTAIN BEWEGEN")
 	)
 	vb.add_child(wasd_btn)
+
+	# True Exclusive Fullscreen Mode Switcher (hides Windows Taskbar completely!)
+	_display_mode_btn = Button.new()
+	_display_mode_btn.text = _display_mode_label()
+	UiThemeFactory.style_button(_display_mode_btn, GameState.display_mode != "windowed", "#3CE89E")
+	_display_mode_btn.pressed.connect(func():
+		GameState.cycle_display_mode()
+		_display_mode_btn.text = _display_mode_label()
+		UiThemeFactory.style_button(_display_mode_btn, GameState.display_mode != "windowed", "#3CE89E")
+	)
+	vb.add_child(_display_mode_btn)
 
 	# GFX & Retro-FX (Downscale, Scanlines, Farbtiefe, …) — eigenes Modal.
 	_gfx_open_btn = Button.new()
@@ -2358,15 +2730,94 @@ func _close_rescue_modal() -> void:
 
 
 func _trigger_wreck_rescue() -> void:
-	if "die_drift" in GameState.salvaged_locations:
-		_push_log("WRACK", "WRACK: DRIFT-04 wurde bereits vollständig durchsucht.")
+	_drawer_panel.visible = false
+	_begin_physical_boarding(docked_station_name if not docked_station_name.is_empty() else "WRACK: DRIFT-04", "wreck_rescue_drift", "die_drift", 0)
+
+
+func _display_mode_label() -> String:
+	match GameState.display_mode:
+		"exclusive_fullscreen":
+			return "BILDSCHIRM: ECHTES VOLLBILD (OHNE TASKLEISTE) [F11 / Alt+Enter]"
+		"borderless":
+			return "BILDSCHIRM: RANDLOSES VOLLBILD [F11 / Alt+Enter]"
+	return "BILDSCHIRM: FENSTERMODUS (1280×720) [Klick oder F11 für Vollbild]"
+
+
+func _open_npc_hail(ct: Dictionary) -> void:
+	if _comms_overlay == null:
 		return
-	_open_rescue_dialog({
-		"id": "die_drift",
-		"name": "WRACK: DRIFT-04 (ÜBERLEBENDER GEFUNDEN!)",
-		"reward_credits": 1250,
-		"story": "Endlich dockt jemand an diesem verdammten Wrack an! Ich habe mich 3 Tage in der Luftschleuse verschanzt — nehmen Sie den Bergungs-Kern und heuern Sie mich an!",
-	})
+	ship.velocity = Vector2.ZERO
+	ship.clear_autopilot()
+	GameState.game_paused = true
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_sfx"):
+		am.call("play_sfx", "comms_blip", 1.05, -5.0)
+	_comms_overlay.open_hail(ct)
+
+
+func _open_codex() -> void:
+	if _codex_overlay == null:
+		return
+	GameState.game_paused = true
+	_codex_overlay.open_codex()
+
+
+func _begin_physical_boarding(vname: String, lid: String, contact_id: String, shields_val: int) -> void:
+	if boarded_vessel == null:
+		return
+	ship.velocity = Vector2.ZERO
+	ship.clear_autopilot()
+	if not boarded_vessel.couple_to_player_ship(ship, lid, vname, contact_id, shields_val):
+		return
+	ship.force_interior_open = true
+	ship.set_roof_alpha_from_zoom(current_zoom)
+	target_zoom = 0.96
+	cam_pan_offset = ship.to_global(boarded_vessel.get_ideal_camera_local_offset(ship)) - ship.global_position
+	_update_boarding_bar_ui()
+	_push_log("ENTER-BRÜCKE", "Schleusenbrücke zu %s gekoppelt! Klicke ins fremde Deck, um Crew rüberzuschicken, Schotts aufzuschweißen & Notstrom zu geben!" % vname)
+
+
+func _end_physical_boarding() -> void:
+	if boarded_vessel == null or not boarded_vessel.active:
+		return
+	boarded_vessel.recall_all_away_units()
+	boarded_vessel.decouple()
+	ship.force_interior_open = false
+	ship.set_roof_alpha_from_zoom(current_zoom)
+	cam_pan_offset = Vector2.ZERO
+	_update_boarding_bar_ui()
+	_push_log("ENTER-BRÜCKE", "Schleusenbrücke eingezogen — Schiff abgekoppelt!")
+
+
+func _toggle_beam_targeting() -> void:
+	if boarded_vessel == null or not boarded_vessel.active:
+		return
+	if boarded_vessel.shields > 0:
+		_push_log("TELEPORTER", "Beamen blockiert: Zielschilde sind aktiv (%d%%)! Erst Schildgenerator sabotieren!" % boarded_vessel.shields)
+		return
+	var has_tp := bool(ship.metrics.get("has_teleporter", false)) or boarded_vessel.vessel_kind == "rescue"
+	if not has_tp:
+		_push_log("TELEPORTER", "Kein Teleporter-Pad installiert! Baue ein Teleporter-Pad ([B] im Dock) oder schicke deine Crew über die Schleusenbrücke.")
+		return
+	boarded_vessel.beam_targeting_active = not boarded_vessel.beam_targeting_active
+	_update_boarding_bar_ui()
+	if boarded_vessel.beam_targeting_active:
+		_push_log("TELEPORTER", "⚡ BEAM-ZIELMODUS AKTIV: Klicke einen beliebigen begehbaren Raum im fremden Schiff, um deine Crew direkt hinein zu beamen!")
+
+
+func _update_boarding_bar_ui() -> void:
+	if _boarding_bar == null:
+		return
+	var act := boarded_vessel != null and boarded_vessel.active
+	_boarding_bar.visible = act
+	if not act:
+		return
+	var sh_s := "SCHILDE AUS" if boarded_vessel.shields <= 0 else "SCHILDE %d%%" % boarded_vessel.shields
+	_boarding_bar_lbl.text = "⚓ GEKOPPELT: %s  |  %s  |  AUSSENTEAM: %d" % [boarded_vessel.vessel_name, sh_s, boarded_vessel.away_units.size()]
+	if _beam_btn != null:
+		var can_b := boarded_vessel.shields <= 0
+		_beam_btn.text = "⚡ ZIEL KLICKEN!" if boarded_vessel.beam_targeting_active else ("⚡ BEAMEN" if can_b else "🛡 SCHILDE AN")
+		UiThemeFactory.style_button(_beam_btn, boarded_vessel.beam_targeting_active, "#3CE89E" if boarded_vessel.beam_targeting_active else ("#F2B134" if can_b else "#E63956"))
 
 
 func _complete_tutorial(step_id: String) -> void:
@@ -2481,12 +2932,19 @@ func _execute_hyperspace_jump(target_system_id: String, fuel_cost: int) -> void:
 	if not (target_system_id in GameState.visited_systems):
 		GameState.visited_systems.append(target_system_id)
 	_set_docked(false, "")
+	if boarded_vessel != null and boarded_vessel.active:
+		_end_physical_boarding()
 	if _event_director != null:
 		_event_director.setup_for_system(target_system_id)
 	_build_sector_contacts()
 	_build_distress_events()
+	_apply_sector_theme()
 	_generate_starfield()
 	_rebuild_sector_lights()
+	if target_system_id == "valkyr_guertel" and GameState.story_stage == 2:
+		GameState.unlock_lore("valkyr_conspiracy")
+	elif target_system_id == "nyx_nebel" and GameState.story_stage == 3:
+		GameState.unlock_lore("nyx_underworld")
 	if docking != null:
 		docking.load_system(_sector_contacts, _current_system_locations, target_system_id == "kestrel_rand")
 	# Place ship cleanly in arrival orbit outside the system's main station
@@ -2579,7 +3037,7 @@ func _update_dock_gating_ui() -> void:
 	if _repair_btn != null:
 		UiThemeFactory.style_button(_repair_btn, false, "#3CE89E" if is_docked else "#5A6E85")
 	if _wreck_salvage_btn != null:
-		var at_wreck := is_docked and docked_station_name.contains("DRIFT-04") and not ("die_drift" in GameState.salvaged_locations)
+		var at_wreck := is_docked and (docked_station_name.contains("WRACK") or docked_station_name.contains("DRIFT-04"))
 		_wreck_salvage_btn.visible = at_wreck
 	_refresh_engine_buttons()
 	_refresh_ship_switch_buttons()
@@ -2756,13 +3214,26 @@ func _rebuild_squad_hud() -> void:
 		var st := Label.new()
 		st.text = "%s" % u.get_status_label()
 		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		st.clip_text = true
 		UiThemeFactory.style_mono_label(st, 9, "#E63956" if u.is_disabled else "#8AA1BC")
 		st_row_u.add_child(st)
-		for prog in u.programs.slice(0, 2):
+		if u.kind == CrewUnit.Kind.CREW or u.kind == CrewUnit.Kind.BOT:
+			var post_b := Button.new()
+			post_b.text = CrewUnit.get_station_label(u.assigned_station)
+			post_b.tooltip_text = "Klick: Schiffs-Posten zuweisen (FREI / BRÜCKE / REAKTOR / SENSOR / SCHLEUSE)"
+			post_b.add_theme_font_size_override("font_size", 9)
+			UiThemeFactory.style_button(post_b, u.assigned_station != "NONE", "#3CE89E" if u.is_manning_assigned_station() else "#F2B134")
+			post_b.pressed.connect(func():
+				u.cycle_assigned_station()
+				ship._recompute_metrics()
+				_rebuild_squad_hud()
+			)
+			st_row_u.add_child(post_b)
+		for prog in u.programs.slice(0, 1):
 			var pchip := PanelContainer.new()
 			var pcol := "#22E3FF" if str(prog) == "PILOT" else ("#3CE89E" if str(prog) in ["REPAIR", "MEDIC"] else "#F2B134")
 			pchip.add_theme_stylebox_override("panel", UiThemeFactory.make_badge_style(pcol))
-			var pl := UiThemeFactory.make_label(str(prog), 8, pcol)
+			var pl := UiThemeFactory.make_label(str(prog).substr(0, 3), 8, pcol)
 			pchip.add_child(pl)
 			st_row_u.add_child(pchip)
 		info.add_child(st_row_u)
@@ -2806,9 +3277,21 @@ func _on_metrics_updated(m: Dictionary) -> void:
 
 func _update_dynamic_hud() -> void:
 	var mode_tag := "FLUG-MODUS (HÜLLE ZU)" if _is_flight_mode() else ("HOLO-SWEEP" if ship.roof_alpha > 0.05 else "DECK-MODUS (INNEN)")
-	if ship.alert_mode == "RED_ALERT":
+	if _space_zoom_out_gate > 0:
+		mode_tag = "WEITER RAUSZOOMEN → SYSTEMKARTE [%d/3]" % _space_zoom_out_gate
+	elif ship.alert_mode == "RED_ALERT":
 		mode_tag = "ROT-ALARM!"
 	_zoom_mode_lbl.text = "ZOOM %.2fx  [%s]" % [current_zoom, mode_tag]
+	if _station_strip_lbl != null:
+		var mn := ship.get_station_manning_summary()
+		_station_strip_lbl.text = "POSTEN: BRÜ %s  REAK %s  SENS %s  SCHL %s" % [
+			"●" if bool(mn.get("HELM", false)) else "○",
+			"●" if bool(mn.get("REACTOR", false)) else "○",
+			"●" if bool(mn.get("SENSORS", false)) else "○",
+			"●" if bool(mn.get("AIRLOCK", false)) else "○",
+		]
+		var any_m := bool(mn.get("HELM", false)) or bool(mn.get("REACTOR", false)) or bool(mn.get("SENSORS", false)) or bool(mn.get("AIRLOCK", false))
+		_station_strip_lbl.add_theme_color_override("font_color", Color("#3CE89E") if any_m else Color("#F2B134"))
 	_zoom_mode_lbl.add_theme_color_override("font_color", Color("#FF3E56") if ship.alert_mode == "RED_ALERT" else Color("#F2B134"))
 	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
 	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
@@ -2878,7 +3361,7 @@ func _update_dynamic_hud() -> void:
 		elif not nearby_event_title.is_empty():
 			_rescue_prompt_lbl.text = "✦ %s — [F] BERGEN / AUSLESEN" % nearby_event_title
 		elif not _nearby_boardable.is_empty():
-			_rescue_prompt_lbl.text = "⚓ %s — [F] AUSSEN-DOCKING & SCHLEICH-ENTER" % str(_nearby_boardable.get("name", "SCHIFF"))
+			_rescue_prompt_lbl.text = "📡 %s — [F / KLICK] FUNK, HANDEL, ÜBERFALL & ENTERN" % str(_nearby_boardable.get("name", "SCHIFF"))
 
 	# Update Left-Panel Sector / Nebula / Quest Telemetry Footer
 	if _squad_status_lbl != null:

@@ -1,8 +1,8 @@
 # HANDOFF.md – FREEPORT VECTOR (Kontext-Übergabe für künftige Chats & Agenten)
 
 **Letzter Stand:** 2026-12-28  
-**Aktuelle Phase:** **v0.1.0 RELEASE — Großes Schiffs-, Stations-Scale-, 3D-Interior-, CharGen-, Triebwerks-, Sternenkarten-, Planeten-Bar-, Schleich-Docking-, Nebel- & Audio-Overhaul (56/56 `pytest`, Win-`.zip` + Linux-`.tar.gz` + `.sha256` Checksummen, EXE- & Docker-Smoke-Test bestanden)**
-**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt, `Research/` und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tags: `v0.0.1`, `v0.0.1.2`, `v0.0.1.3`, `v0.1.0` (aktuell).
+**Aktuelle Phase:** **v0.1.2 READY — Physische Enter-Brücke & Taktisches Beamen, FTL-Crew-Posten & skurrile Alien-Spezies, 3 neue einzigartige Sektor-Stationen & 2 neue Spielerschiffe + Bump-Mapping/Schadens-Decals, interaktiver NPC-Schiffs-Funk, 5-Kapitel-Story & Lore-Codex, reparierte Mimik/Lip-Sync, abgestufter System-Zoom + RMB-Autopilot, ruhiger Musik-Director & Echtes Vollbild (`F11`) (60/60 `pytest`, 9 HD-Screenshots verifiziert)**
+**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt, `Research/` und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tags: `v0.0.1`, `v0.0.1.2`, `v0.0.1.3`, `v0.1.0`, lokal bereit für **`v0.1.2`**.
 **Pflicht-Lektüre für jeden Agenten:** **[AGENTS.md](AGENTS.md)** — Verhaltensregeln, Release-Checkliste & Lessons-Learned (v0.0.2-Incident).
 
 ---
@@ -181,4 +181,37 @@ python -m pytest -v tests\test_data_schemas.py
   - `SectorEventDirector.gd` steuert mehrschichtige leuchtende Ionen-Nebel mit Lichtpools & Sporen sowie dynamische Sektor-Zufallsereignisse (Schmuggel-Cache, Daten-Sonde, Ionen-Sturm, Konvoi-Boje).
   - **Nebel-Unterwasser-LFO & Positional Audio:** Im Nebel moduliert ein sanfter 0,26-Hz-LFO den bestehenden Paula-LPF auf `ModMusic` (620–1140 Hz, glasklar ohne Dröhnen); neuer `ModSfxSpatial`-Bus mit 6× `AudioStreamPlayer2D` + zoom-/nebel-abhängigem Raumhall (`AudioEffectReverb`).
 - **Verifiziert:** 56/56 `pytest` grün, Godot-4.7-Headless-Import & Boot fehlerfrei über alle Szenen, frische QA-Galerie + kompakte `.zip`/`.tar.gz`-Release-Archive mit SHA-256-Checksummen.
+
+---
+
+## 8. Meilenstein v0.1.2 — Physisches Entern & Beamen, Crew-Posten & Skurrile Spezies, Sektor-Stile, NPC-Funk, Story-Codex & Playtest-Polish (2026-12-28)
+
+**Auslöser & Ziel:** Direktes Playtest-Feedback aus `v0.1.0` plus großes Kreativ- & Content-Update (inspiriert via `/firecrawl`-Design-Research zu FTL/Ostranauts/Heat Signature/Escape Velocity Nova).
+
+- **Echtes Exklusives Vollbild (`GameState.gd`, `deck_and_flight.gd`, `char_gen.gd`):**
+  - Neuer `display_mode` (`windowed` / `borderless` / `exclusive_fullscreen` via `WINDOW_MODE_EXCLUSIVE_FULLSCREEN` — blendet die Windows-Taskleiste komplett aus!), jederzeit per **`F11`** oder **`Alt+Enter`**, sowie im `[F1]`-Menü und CharGen-Header umschaltbar & in `user://freeport_settings.json` persistiert.
+- **Abgestufter System-Zoom, Rechtsklick-Autopilot & Belebte Systeme (`StarMapOverlay.gd`, `deck_and_flight.gd`, `star_systems.json`):**
+  - Kein abrupter Sprung mehr direkt vom Flug in die Galaxie: Flug-Zoom reicht bis `0.13×` mit 3-Tick-Wechsel-Gate in die Sonnensystem-Karte; in der Sonnensystem-Karte stufenloser Zoom (`2.0× ↔ 0.58×`) + 3-Tick-Gate in die Galaxie-Karte.
+  - **Rechtsklick irgendwo in der Sonnensystem-Karte** setzt sofort den Sektor-Autopilot (und dockt automatisch ab!).
+  - Alle 4 Sternensysteme erweitert & mit fahrenden NPC-Konvois, Erz-Schürfern, Tüftler-Shuttles und Kobal-Kaperern bevölkert.
+- **Reparierte Mimik & Lip-Sync-Sprachanimation (`PortraitRenderer.gd` v4):**
+  - Pixelgenaue, asymmetrische Augen-, Brauen- & Mund-Anker für alle 11 Portraits, Live-Hautton-Sampling (`_sample_local_skin`), weich gefiederte 3-Schicht-Maskierung (keine harten Kästen mehr!), gekrümmte 5-Visem-Anime-Münder & Stimm-Beeps.
+- **Ruhiger Musik-Director (`AudioManager.gd`):**
+  - 26-Sekunden-Hold-Hysterese (`MIN_MOOD_HOLD_MSEC = 26000`) + `danger`-Deadband (`>= 0.82` / `<= 0.42`) und weiche 1,9-s-Crossfades: Nebel steuern nur noch den sanften Unterwasser-LFO und lösen keine hektischen Track-Wechsel mehr aus!
+- **Physisch begehbare Schleusenbrücke, Schweißen, Notstrom & Taktisches Beamen (`BoardedVesselEntity.gd`, `data/boarding_layouts.json`, `ShipEntity.gd`):**
+  - Physische Luftschleusen-Kopplung über eine beleuchtete Winkel-Schleusenbrücke direkt neben das Spielerschiff (beide offenen Decks ohne Holo-Sweep-Schnitt gleichzeitig sichtbar!).
+  - Crew läuft physisch rüber, schneidet **eingestürzte Schotts** mit Funkenflug-**Schweißbrenner** auf (Vrix-Mini-Tüftler +65 % Tempo!), legt **Notstrom-Kabel** auf tote Wrack-Verteiler (live pulsierendes Cyan-Kabel + Deck-Beleuchtung springt an!), sabotiert **Schildgeneratoren**, überwältigt Bord-Wachen, räumt Tresore/Fracht und befreit eingeschlossene Überlebende.
+  - **Taktisches Beamen (`mod_transporter_pad`):** Bei deaktivierten Ziel-Schilden (`0%`) kann jeder begehbare Raum im fremden Schiff direkt als Teleporter-Ziel angeklickt werden (`⚡ BEAMEN` / `↩ RÜCK-BEAM`).
+- **3 neue einzigartige Sektor-Stationen, 2 neue Spielerschiffe, 3 neue NPC-Schiffe, Sektor-Licht & Bump-Mapping (`render_v020_expansion.py`, `generate_damage_decals.py`):**
+  - **Jede Station mit eigenem Architektur-Stil + 3D-Normal-Map:** `station_argus_foundry` (Valkyr-Gürtel Hexagonal-Erzschmelze), `station_nyx_spire` (Nyx-Nebel Obsidian-Neon-Schwarzmarkt-Spire), `station_aegis_citadel` (Solis-Zentrum 8-zackige Elfenbein-Gold-Zitadelle) — jedes System mit eigenem `sector_theme` (Sonnenfarbe, Winkel, Hintergrundtönung, Sternpalette).
+  - **2 neue spielbare Schiffe (+ Normal Maps):** `sv_vanguard_gunship` (**SV Korsar-Mk.II**, Enter-Korvette mit eingebautem Teleporter) & `mv_leviathan_hauler` (**MV Mastodon-8**, modularer Container-Riese).
+  - **3 neue NPC-Schiffe + Normal Maps für alle NPC-Schiffe** (`npc_customs_cutter`, `npc_mining_rig`, `npc_kobal_raider`) sowie **Bump-Mapped Schadens-Decals** (`assets/sprites/damage/*{,_normal}.png`) für Hülle & Innenraum.
+- **FTL-Crew-Posten, Autonomes Crew-Chaos & 3 skurrile Alien-Spezies (`CrewUnit.gd`, `species.json`, `tools/build_quirky_portraits.py`):**
+  - Klickbare Stations-Zuweisung (`FREI` / `BRÜCKE` +18 % Speed / `REAKTOR` +22 % Schub / `SENSOR` +30 % Reichweite / `SCHLEUSE`) mit Deck-Status-Ringen & Live-Anzeige im linken Squad-Panel.
+  - Autonomes Crew-Leben (Kaffee-Pause, Werkbank-Bastelei, kleine Pannen/Funkenflug, eigene Spezies-Sprüche) + **3 neue Nano-Banana-Portraits & unterschiedlich skalierte Deck-Wusel:** `vrix_tinkerer` (winziger 0,68×-Mini-Tüftler), `goliath_bulwark` (riesiger 1,34×-Schwerlaster) & `solari_optic` (Drei-Augen-Holo-Navigator).
+- **Interaktiver NPC-Schiffs-Funk, 5-Kapitel-Story & Lore-Codex (`CommsHailOverlay.gd`, `CodexStoryOverlay.gd`, `data/npc_encounters.json`, `data/story_lore.json`):**
+  - Jedes NPC-Schiff im Sektor anklickbar (oder `[F]`): **„Hallo“** (Sektor-Infos/Lore), **„Handeln“**, **„DAS IST EIN ÜBERFALL!“** (Einschüchterung / Frachtabwurf), **„Hilfe anbieten“** (Ruf/Credits/Rekruten) oder direkt **physische Schleusenbrücke koppeln / Beamen**!
+  - 5-Kapitel-Hauptstory (**„Das Kestrel-Vektor-Protokoll“**), 9 freischaltbare Lore-Einträge & 3 Fraktions-Ruf-Balken jederzeit unter **`[L]`**.
+- **Verifiziert:** **60/60 `pytest`** grün (`tests/test_v012_expansion.py` + Schema-/IP-Hygiene-/Audio-Guards), Godot-4.7-Headless-Import & Boot mit **20 Katalogen / 0 Warnungen**, 9 saubere HD-Screenshots visuell geprüft.
+
 

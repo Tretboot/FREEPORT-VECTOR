@@ -67,6 +67,21 @@ func _ready() -> void:
 			_apply_preset_robot()
 		"keth":
 			_apply_preset_keth()
+		"tinkerer":
+			_select_species("vrix_tinkerer")
+			_profile["name"] = "Pip-Nik"
+			_name_edit.text = "Pip-Nik"
+			_refresh_all()
+		"giant":
+			_select_species("goliath_bulwark")
+			_profile["name"] = "Bram-9"
+			_name_edit.text = "Bram-9"
+			_refresh_all()
+		"mystic":
+			_select_species("solari_optic")
+			_profile["name"] = "Vela-7"
+			_name_edit.text = "Vela-7"
+			_refresh_all()
 		"silt_morph":
 			_apply_preset_athletic_m()
 			_profile["species_id"] = "silt_chameleon"
@@ -83,6 +98,13 @@ func _ready() -> void:
 			_refresh_all()
 		_:
 			_refresh_all()
+
+	if not QaCapture.cli_expr.is_empty() and _portrait != null:
+		if QaCapture.cli_expr == "talking":
+			_portrait.set_expression("happy")
+			_portrait.set_talking(true)
+		else:
+			_portrait.set_expression(QaCapture.cli_expr)
 
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("play_menu_music"):
@@ -141,6 +163,15 @@ func _build_ui() -> void:
 		UiThemeFactory.style_button(b, false)
 		b.pressed.connect(Callable(self, preset_cfg["fn"]))
 		hbox.add_child(b)
+
+	var fs_btn := Button.new()
+	fs_btn.text = "⛶ VOLLBILD [F11]"
+	UiThemeFactory.style_button(fs_btn, GameState.display_mode != "windowed", "#F2B134")
+	fs_btn.pressed.connect(func():
+		var m := GameState.toggle_fullscreen()
+		UiThemeFactory.style_button(fs_btn, m != "windowed", "#F2B134")
+	)
+	hbox.add_child(fs_btn)
 
 	var sub_col := VBoxContainer.new()
 	sub_col.add_theme_constant_override("separation", 0)
@@ -755,7 +786,13 @@ func _select_species(id: String) -> void:
 		_profile["body_type_id"] = "heavy_alien"
 	elif id == "silt_chameleon":
 		_profile["body_type_id"] = "silt_noir"
-	elif str(_profile["body_type_id"]) in ["synth_shell", "heavy_alien", "industrial_bot"]:
+	elif id == "vrix_tinkerer":
+		_profile["body_type_id"] = "tiny_tinkerer"
+	elif id == "goliath_bulwark":
+		_profile["body_type_id"] = "giant_loader"
+	elif id == "solari_optic":
+		_profile["body_type_id"] = "holo_mystic"
+	elif str(_profile["body_type_id"]) in ["synth_shell", "heavy_alien", "industrial_bot", "tiny_tinkerer", "giant_loader", "holo_mystic"]:
 		_profile["body_type_id"] = "athletic_m"
 	_profile["hairstyle_id"] = "standard"
 	_clamp_skills_to_budget()

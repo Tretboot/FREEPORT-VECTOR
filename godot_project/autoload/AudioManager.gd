@@ -134,6 +134,8 @@ var _lpf_auto_applied: bool = false
 var _lpf_before_auto: bool = true
 var _zoom_fraction: float = 0.0
 var _nebula_depth: float = 0.0
+var _last_mood_switch_msec: int = -60000
+const MIN_MOOD_HOLD_MSEC: int = 26000  # Hysteresis: prevents jittery song switches near ships/nebulae!
 
 
 func _ready() -> void:
@@ -508,9 +510,17 @@ func _play_mood(mood: String, force_restart: bool) -> void:
 	# Event den nächsten Track ziehen -> hörbares Springen alle paar Sekunden.
 	# Die Fair-Rotation gilt damit: Queue rückt erst beim echten Mood-Wechsel vor.
 	if not force_restart and _current_index >= 0 \
-			and String(_current_track.get("mood", "")) == mood and mood != MOOD_POLICE:
+			and String(_current_track.get("mood", "")) == mood:
 		_emit_track_changed()
 		return
+	# v0.1.2 Mood Hysteresis: Don't abruptly yank away a playing track on brief casual
+	# zone/ship brushes! Urgent transitions (POLICE/MENU/force_restart) still respond smoothly.
+	var now_ms := Time.get_ticks_msec()
+	var is_urgent := force_restart or mood == MOOD_POLICE or mood == MOOD_MENU or _current_index < 0
+	if not is_urgent and (now_ms - _last_mood_switch_msec) < MIN_MOOD_HOLD_MSEC:
+		_emit_track_changed()
+		return
+	_last_mood_switch_msec = now_ms
 	
 	# FAIR ROTATION Logic: Use a shuffle-queue per mood
 	if _current_queue.is_empty() or String(_current_track.get("mood", "")) != mood:
@@ -559,7 +569,7 @@ func _play_index(idx: int, use_fade: bool) -> void:
 			_parsed_cache[path] = parsed
 	if parsed != null and parsed.ok and synth != null:
 		if use_fade:
-			synth.fade_to_mod(parsed, 1.2)
+			synth.fade_to_mod(parsed, 1.9)
 		else:
 			synth.load_mod(parsed)
 		synth.set_paused(mode == MODE_MUTE)
@@ -726,15 +736,22 @@ func _on_weapon_fired(_weapon_id: String = "") -> void:
 func _on_patrol_pursuit_changed(in_pursuit: bool, _threat_level: float = 1.0) -> void:
 	if in_pursuit:
 		play_sfx("alarm_klaxon", 1.0, -5.0)
-		_play_mood(MOOD_POLICE, true)
+		# Never force-restart if already playing POLICE music!
+		_play_mood(MOOD_POLICE, current_mood != MOOD_POLICE)
 	else:
-		_play_mood(MOOD_SECTOR, false)
+		if current_mood == MOOD_POLICE:
+			_play_mood(MOOD_SECTOR, false)
 
 
 func _on_sector_zone_changed(_zone_id: String, danger_level: float = 0.0) -> void:
-	if danger_level >= 0.65:
+	# v0.1.2 Hysteresis: Nebulae & nearby ships only modulate the LFO filter — never
+	# bounce the soundtrack back and forth! Only truly dangerous zones (>= 0.82) shift to TENSE,
+	# and only calm zones (<= 0.42) fade back to SECTOR once the hold cooldown elapsed.
+	if current_mood == MOOD_POLICE or current_mood == MOOD_DOCKED:
+		return
+	if danger_level >= 0.82 and current_mood != MOOD_TENSE:
 		_play_mood(MOOD_TENSE, false)
-	else:
+	elif danger_level <= 0.42 and current_mood == MOOD_TENSE:
 		_play_mood(MOOD_SECTOR, false)
 
 

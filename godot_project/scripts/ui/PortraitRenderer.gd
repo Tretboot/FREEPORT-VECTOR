@@ -1,10 +1,16 @@
 class_name PortraitRenderer
 extends Control
-## Studio-Grade Clean Neo-Anime Character Portrait & Top-Down Wusel Compositor (v3).
-## Uses cohesive, unchopped Nano Banana full portraits for Bodyshapes A (Athletic M),
-## B (Athletic F), C (Androgynous), D (Corpulent/Heavy Magnate), plus Synth, Keth,
-## Silt & Industrial Bot — driven by semantic RGB mask textures (R=Hair, G=Skin,
-## B=Outfit Trim) for artifact-free live hair/skin/trim tinting & proportion sculpting!
+## Studio-Grade Clean Neo-Anime Character Portrait & Top-Down Wusel Compositor (v4 — v0.1.2).
+##
+## Features:
+## - Cohesive Clean Neo-Anime studio portraits for Bodyshapes A/B/C/D, Synth, Keth, Silt,
+##   Industrial Bot, AND our 3 quirky alien crew archetypes (`tiny_tinkerer`, `giant_loader`,
+##   `holo_mystic`) with visibly distinct deck Wusel scales (`0.68x` tiny -> `1.34x` giant)!
+## - Pixel-measured ASYMMETRIC eye/brow/mouth anchors per portrait (handles 3/4 head turns
+##   cleanly with zero drift!) + live local skin-tone pixel sampling from the portrait itself!
+## - Soft feathered elliptical skin masking + smooth curved anime expressions (`neutral`,
+##   `happy`, `angry`, `surprised`, `worried`), natural eye-blinks, and organic 5-viseme
+##   lip-sync animation with subtle speaking tilt & optional voice-pitch audio blips!
 
 @export var show_wusel_preview: bool = true
 @export var compact_card_mode: bool = false
@@ -21,6 +27,9 @@ const BASE_PATHS := {
 	"keth4": "res://assets/portraits/bases/body_keth4_full.png",
 	"silt_noir": "res://assets/portraits/bases/body_silt_full.png",
 	"industrial_bot": "res://assets/portraits/bases/body_industrial_bot.png",
+	"tiny_tinkerer": "res://assets/portraits/bases/body_tiny_tinkerer.png",
+	"giant_loader": "res://assets/portraits/bases/body_giant_loader.png",
+	"holo_mystic": "res://assets/portraits/bases/body_holo_mystic.png",
 }
 
 const MASK_PATHS := {
@@ -63,6 +72,9 @@ const WUSEL_PATHS := {
 	"athletic_m": "res://assets/sprites/wusel/athletic_m.png",
 	"athletic_f": "res://assets/sprites/wusel/athletic_f.png",
 	"corpulent": "res://assets/sprites/wusel/corpulent.png",
+	"tiny_tinkerer": "res://assets/sprites/wusel/tiny_tinkerer.png",
+	"giant_loader": "res://assets/sprites/wusel/giant_loader.png",
+	"holo_mystic": "res://assets/sprites/wusel/holo_mystic.png",
 	"veylan": "res://assets/sprites/wusel/veylan.png",
 	"nova": "res://assets/sprites/wusel/nova.png",
 	"unit09": "res://assets/sprites/wusel/unit09.png",
@@ -78,20 +90,80 @@ const WUSEL_PATHS := {
 	"rost_marder": "res://assets/sprites/wusel/rost_marder.png",
 }
 
-# Measured pixel anchors on the 384x448 studio canvas for exact accessory, beard,
-# eye-blink, expression brow, and lip-sync mouth animation alignment!
+# Pixel-measured asymmetric facial landmarks on the 384x448 studio canvas!
+# (lex,ley) = viewer-left eye center, (rex,rey) = viewer-right eye center,
+# (mx,my) = exact mouth center, eye_r = half eye width, mw = natural mouth width.
 const HEAD_ANCHORS := {
-	"athletic_m": {"cx": 186.0, "eye_y": 116.0, "mouth_y": 152.0, "jaw_y": 134.0, "eye_span": 82.0, "hair_y": 10.0, "hair_s": 0.96, "arms_y": 182.0, "native_hair": "#6E4229", "native_skin": "#F4D4BC"},
-	"athletic_f": {"cx": 178.0, "eye_y": 128.0, "mouth_y": 160.0, "jaw_y": 144.0, "eye_span": 80.0, "hair_y": 24.0, "hair_s": 0.94, "arms_y": 188.0, "native_hair": "#6E4229", "native_skin": "#F4D4BC"},
-	"androgynous": {"cx": 186.0, "eye_y": 128.0, "mouth_y": 161.0, "jaw_y": 144.0, "eye_span": 84.0, "hair_y": 20.0, "hair_s": 0.98, "arms_y": 188.0, "native_hair": "#38C6FF", "native_skin": "#F4D4BC"},
-	"corpulent": {"cx": 192.0, "eye_y": 104.0, "mouth_y": 138.0, "jaw_y": 126.0, "eye_span": 86.0, "hair_y": 8.0, "hair_s": 0.96, "arms_y": 196.0, "native_hair": "#DCE6F2", "native_skin": "#F4D4BC"},
-	"unit09": {"cx": 192.0, "eye_y": 102.0, "mouth_y": 138.0, "jaw_y": 122.0, "eye_span": 78.0, "hair_y": 4.0, "hair_s": 0.90, "arms_y": 184.0, "native_hair": "#DCE6F2", "native_skin": "#E6EEF6"},
-	"keth4": {"cx": 190.0, "eye_y": 86.0, "mouth_y": 120.0, "jaw_y": 106.0, "eye_span": 82.0, "hair_y": 0.0, "hair_s": 0.90, "arms_y": 180.0, "native_hair": "#7E97B0", "native_skin": "#7E97B0"},
-	"silt_noir": {"cx": 196.0, "eye_y": 106.0, "mouth_y": 141.0, "jaw_y": 124.0, "eye_span": 80.0, "hair_y": 4.0, "hair_s": 0.90, "arms_y": 184.0, "native_hair": "#222B3D", "native_skin": "#DCAD88"},
-	"industrial_bot": {"cx": 192.0, "eye_y": 132.0, "mouth_y": 168.0, "jaw_y": 152.0, "eye_span": 80.0, "hair_y": 12.0, "hair_s": 0.85, "arms_y": 190.0, "native_hair": "#DCE6F2", "native_skin": "#DCE6F2"},
+	"athletic_m": {
+		"cx": 174.0, "lex": 150.0, "ley": 112.0, "rex": 197.0, "rey": 109.0,
+		"mx": 172.0, "my": 153.0, "mw": 30.0, "eye_r": 12.0, "brow_dy": 14.0,
+		"eye_y": 111.0, "jaw_y": 135.0, "eye_span": 80.0, "hair_y": 8.0, "hair_s": 0.96, "arms_y": 182.0,
+		"native_hair": "#6E4229", "native_skin": "#F2C9A8", "lip_tint": "#B86A5C",
+	},
+	"athletic_f": {
+		"cx": 170.0, "lex": 145.0, "ley": 121.0, "rex": 193.0, "rey": 114.0,
+		"mx": 168.0, "my": 158.0, "mw": 28.0, "eye_r": 13.0, "brow_dy": 15.0,
+		"eye_y": 118.0, "jaw_y": 141.0, "eye_span": 80.0, "hair_y": 20.0, "hair_s": 0.94, "arms_y": 188.0,
+		"native_hair": "#6E4229", "native_skin": "#F1CCB0", "lip_tint": "#C97A70",
+	},
+	"androgynous": {
+		"cx": 181.0, "lex": 157.0, "ley": 129.0, "rex": 205.0, "rey": 126.0,
+		"mx": 181.0, "my": 165.0, "mw": 27.0, "eye_r": 14.0, "brow_dy": 16.0,
+		"eye_y": 127.0, "jaw_y": 148.0, "eye_span": 82.0, "hair_y": 18.0, "hair_s": 0.98, "arms_y": 188.0,
+		"native_hair": "#38C6FF", "native_skin": "#F4D4BC", "lip_tint": "#CA7B78",
+	},
+	"corpulent": {
+		"cx": 192.0, "lex": 169.0, "ley": 95.0, "rex": 216.0, "rey": 95.0,
+		"mx": 192.0, "my": 129.0, "mw": 34.0, "eye_r": 11.0, "brow_dy": 11.0,
+		"eye_y": 95.0, "jaw_y": 118.0, "eye_span": 84.0, "hair_y": 4.0, "hair_s": 0.96, "arms_y": 196.0,
+		"native_hair": "#DCE6F2", "native_skin": "#EBC2A4", "lip_tint": "#BA7A66",
+	},
+	"unit09": {
+		"cx": 190.0, "lex": 166.0, "ley": 103.0, "rex": 214.0, "rey": 103.0,
+		"mx": 190.0, "my": 135.0, "mw": 24.0, "eye_r": 12.0, "brow_dy": 13.0,
+		"eye_y": 103.0, "jaw_y": 122.0, "eye_span": 78.0, "hair_y": 4.0, "hair_s": 0.90, "arms_y": 184.0,
+		"native_hair": "#DCE6F2", "native_skin": "#E6EEF6", "lip_tint": "#9DAAC0",
+	},
+	"keth4": {
+		"cx": 195.0, "lex": 176.0, "ley": 95.0, "rex": 214.0, "rey": 95.0,
+		"mx": 196.0, "my": 126.0, "mw": 28.0, "eye_r": 10.0, "brow_dy": 11.0,
+		"eye_y": 95.0, "jaw_y": 112.0, "eye_span": 76.0, "hair_y": 0.0, "hair_s": 0.90, "arms_y": 180.0,
+		"native_hair": "#7E97B0", "native_skin": "#7E97B0", "lip_tint": "#4E6378",
+	},
+	"silt_noir": {
+		"cx": 205.0, "lex": 186.0, "ley": 109.0, "rex": 224.0, "rey": 111.0,
+		"mx": 205.0, "my": 141.0, "mw": 26.0, "eye_r": 11.0, "brow_dy": 13.0,
+		"eye_y": 110.0, "jaw_y": 126.0, "eye_span": 76.0, "hair_y": 4.0, "hair_s": 0.90, "arms_y": 184.0,
+		"native_hair": "#222B3D", "native_skin": "#DFAF8B", "lip_tint": "#9C6552",
+	},
+	"industrial_bot": {
+		"cx": 190.0, "lex": 163.0, "ley": 140.0, "rex": 216.0, "rey": 140.0,
+		"mx": 190.0, "my": 166.0, "mw": 36.0, "eye_r": 14.0, "brow_dy": 14.0,
+		"eye_y": 140.0, "jaw_y": 154.0, "eye_span": 82.0, "hair_y": 12.0, "hair_s": 0.85, "arms_y": 190.0,
+		"native_hair": "#DCE6F2", "native_skin": "#DCE6F2", "lip_tint": "#22E3FF",
+	},
+	"tiny_tinkerer": {
+		"cx": 193.0, "lex": 162.0, "ley": 157.0, "rex": 224.0, "rey": 157.0,
+		"mx": 193.0, "my": 195.0, "mw": 36.0, "eye_r": 16.0, "brow_dy": 18.0,
+		"eye_y": 157.0, "jaw_y": 182.0, "eye_span": 92.0, "hair_y": 40.0, "hair_s": 0.92, "arms_y": 244.0,
+		"native_hair": "#252F42", "native_skin": "#8BA0BA", "lip_tint": "#586882",
+	},
+	"giant_loader": {
+		"cx": 192.0, "lex": 169.0, "ley": 102.0, "rex": 216.0, "rey": 102.0,
+		"mx": 192.0, "my": 141.0, "mw": 40.0, "eye_r": 12.0, "brow_dy": 12.0,
+		"eye_y": 102.0, "jaw_y": 130.0, "eye_span": 82.0, "hair_y": 20.0, "hair_s": 0.94, "arms_y": 200.0,
+		"native_hair": "#5E848E", "native_skin": "#70949E", "lip_tint": "#405D66",
+	},
+	"holo_mystic": {
+		"cx": 192.0, "lex": 163.0, "ley": 127.0, "rex": 221.0, "rey": 127.0,
+		"mx": 192.0, "my": 175.0, "mw": 28.0, "eye_r": 14.0, "brow_dy": 15.0,
+		"eye_y": 127.0, "jaw_y": 158.0, "eye_span": 86.0, "hair_y": 18.0, "hair_s": 0.92, "arms_y": 192.0,
+		"native_hair": "#C8C2DC", "native_skin": "#EAE2F5", "lip_tint": "#B89CC2",
+	},
 }
 
 static var _tex_cache: Dictionary = {}
+static var _skin_sample_cache: Dictionary = {}
 static var _tint_shader: Shader
 static var _morph_shader: Shader
 
@@ -99,6 +171,7 @@ var profile: Dictionary = {}
 var expression: String = "neutral"  # "neutral" | "happy" | "angry" | "surprised" | "worried"
 var talking: bool = false
 var blink_enabled: bool = true
+var voice_blips_enabled: bool = false
 
 var _stage: Control
 var _expr_overlay: Control
@@ -115,6 +188,7 @@ var _blink_timer: float = 2.8
 var _blink_amt: float = 0.0
 var _talk_timer: float = 0.0
 var _talk_phase: float = 0.0
+var _blip_cooldown: float = 0.0
 var _last_base_x: float = 0.0
 var _last_base_y: float = 0.0
 var _last_scale: float = 1.0
@@ -138,6 +212,32 @@ static func load_tex(path: String) -> Texture2D:
 	return null
 
 
+static func _sample_local_skin(fam: String, pt_x: int, pt_y: int, fallback: Color) -> Color:
+	var key := "%s_%d_%d" % [fam, pt_x, pt_y]
+	if _skin_sample_cache.has(key):
+		return _skin_sample_cache[key]
+	var tex := load_tex(BASE_PATHS.get(fam, BASE_PATHS["athletic_m"]))
+	if tex == null:
+		return fallback
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return fallback
+	var sx := clampi(pt_x, 2, img.get_width() - 3)
+	var sy := clampi(pt_y, 2, img.get_height() - 3)
+	var acc := Color(0, 0, 0, 0)
+	var cnt := 0.0
+	for dy in [-2, 0, 2]:
+		for dx in [-2, 0, 2]:
+			var c := img.get_pixel(sx + dx, sy + dy)
+			if c.a > 0.85 and c.get_luminance() > 0.22:
+				acc += c
+				cnt += 1.0
+	var out := (acc / cnt) if cnt > 0.5 else fallback
+	out.a = 1.0
+	_skin_sample_cache[key] = out
+	return out
+
+
 static func get_wusel_texture_for_profile(prof: Dictionary) -> Texture2D:
 	var explicit_key := str(prof.get("wusel_key", ""))
 	if not explicit_key.is_empty() and WUSEL_PATHS.has(explicit_key):
@@ -145,6 +245,12 @@ static func get_wusel_texture_for_profile(prof: Dictionary) -> Texture2D:
 	var body_type := str(prof.get("body_type_id", "athletic_m"))
 	var sp_id := str(prof.get("species_id", "human"))
 	var morph := str(prof.get("morphology_id", "arms_2"))
+	if body_type == "tiny_tinkerer" or sp_id == "vrix_tinkerer":
+		return load_tex(WUSEL_PATHS["tiny_tinkerer"])
+	if body_type == "giant_loader" or sp_id == "goliath_bulwark":
+		return load_tex(WUSEL_PATHS["giant_loader"])
+	if body_type == "holo_mystic" or sp_id == "solari_optic":
+		return load_tex(WUSEL_PATHS["holo_mystic"])
 	if body_type == "industrial_bot":
 		return load_tex(WUSEL_PATHS["bot_pilot"])
 	if body_type == "synth_shell" or sp_id == "autonomous_robot":
@@ -175,7 +281,7 @@ func _ready() -> void:
 
 	_stage = Control.new()
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_stage)
 
 	_tex_arms = _make_layer_rect()
@@ -198,10 +304,9 @@ func _ready() -> void:
 		_hair_mat.shader = _tint_shader
 		_tex_hair.material = _hair_mat
 
-	# Live facial expression, eye-blink & dialogue lip-sync layer (cutscene-ready!)
 	_expr_overlay = Control.new()
 	_expr_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_expr_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_expr_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_expr_overlay.draw.connect(_draw_expression_and_lipsync)
 	_stage.add_child(_expr_overlay)
 
@@ -225,14 +330,12 @@ func set_profile(p: Dictionary) -> void:
 	queue_redraw()
 
 
-## Cutscene & Dialogue API: switches live facial expression ("neutral"|"happy"|"angry"|"surprised"|"worried").
 func set_expression(expr: String) -> void:
 	expression = expr
 	if _expr_overlay != null:
 		_expr_overlay.queue_redraw()
 
 
-## Cutscene & Dialogue API: toggles continuous lip-sync speech animation.
 func set_talking(is_talking: bool) -> void:
 	talking = is_talking
 	if not talking:
@@ -241,12 +344,12 @@ func set_talking(is_talking: bool) -> void:
 		_expr_overlay.queue_redraw()
 
 
-## Plays timed speech lip-sync animation for `duration_s` seconds (ideal for radio comms & dialogue lines!).
-func speak_for(duration_s: float = 2.4, expr: String = "") -> void:
+func speak_for(duration_s: float = 2.4, expr: String = "", with_voice_blips: bool = true) -> void:
 	if not expr.is_empty():
 		expression = expr
 	_talk_timer = maxf(_talk_timer, duration_s)
 	talking = true
+	voice_blips_enabled = with_voice_blips
 	if _expr_overlay != null:
 		_expr_overlay.queue_redraw()
 
@@ -259,22 +362,36 @@ func _process(delta: float) -> void:
 		_talk_timer = maxf(0.0, _talk_timer - delta)
 		if _talk_timer <= 0.0:
 			talking = false
+			voice_blips_enabled = false
 	if talking:
-		_talk_phase += delta * 15.0
-	# Subtle alive breathing + dialogue micro-bob on the portrait bust!
+		_talk_phase += delta * 13.5
+		if voice_blips_enabled:
+			_blip_cooldown -= delta
+			if _blip_cooldown <= 0.0:
+				_blip_cooldown = 0.14 + fmod(_anim_t * 0.37, 0.09)
+				var am := get_node_or_null("/root/AudioManager")
+				if am != null and am.has_method("play_sfx"):
+					var base_p := 1.45 if _pick_base_family() == "tiny_tinkerer" else (0.72 if _pick_base_family() in ["giant_loader", "corpulent", "keth4"] else 1.05)
+					am.call("play_sfx", "comms_blip", base_p + sin(_talk_phase) * 0.10, -17.0)
+
+	# Alive subtle breathing & animated dialogue sway (never clips!)
 	if _stage != null and not compact_card_mode:
-		var breath := sin(_anim_t * 2.2) * 1.35
-		var talk_bob := (absf(sin(_talk_phase * 0.55)) * -1.4) if talking else 0.0
+		var breath := sin(_anim_t * 2.1) * 1.2
+		var talk_bob := (absf(sin(_talk_phase * 0.45)) * -1.8) if talking else 0.0
 		_stage.position.y = breath + talk_bob
-	# Natural periodic anime eye blink (every ~3.2..5.0 seconds, crisp 120ms close)
+		_stage.pivot_offset = _stage.size * Vector2(0.5, 0.85)
+		var tilt := (sin(_talk_phase * 0.32) * 0.014) if talking else (sin(_anim_t * 1.1) * 0.004)
+		_stage.rotation = tilt
+
+	# Natural anime eye blink (quick 120ms shut every 3.2..5.4s)
 	if blink_enabled:
 		_blink_timer -= delta
 		if _blink_timer <= 0.0:
 			_blink_timer = 3.2 + fmod(_anim_t * 1.37, 2.2)
 			_blink_amt = 1.0
 		elif _blink_amt > 0.0:
-			_blink_amt = maxf(0.0, _blink_amt - delta * 8.2)
-	if _expr_overlay != null and (talking or _blink_amt > 0.01 or expression != "neutral"):
+			_blink_amt = maxf(0.0, _blink_amt - delta * 8.5)
+	if _expr_overlay != null:
 		_expr_overlay.queue_redraw()
 	if not compact_card_mode:
 		queue_redraw()
@@ -283,7 +400,6 @@ func _process(delta: float) -> void:
 func _pick_base_family() -> String:
 	var body_type := str(profile.get("body_type_id", "athletic_m"))
 	var sp_id := str(profile.get("species_id", "human"))
-	# Map legacy IDs cleanly to the brand-new cohesive studio portraits!
 	match body_type:
 		"athletic_m", "smuggler_rogue", "type_a":
 			return "athletic_m"
@@ -293,6 +409,12 @@ func _pick_base_family() -> String:
 			return "androgynous"
 		"corpulent":
 			return "corpulent"
+		"tiny_tinkerer":
+			return "tiny_tinkerer"
+		"giant_loader":
+			return "giant_loader"
+		"holo_mystic":
+			return "holo_mystic"
 		"silt_noir":
 			return "silt_noir"
 		"heavy_alien":
@@ -301,6 +423,12 @@ func _pick_base_family() -> String:
 			return "unit09"
 		"industrial_bot":
 			return "industrial_bot"
+	if sp_id == "vrix_tinkerer":
+		return "tiny_tinkerer"
+	if sp_id == "goliath_bulwark":
+		return "giant_loader"
+	if sp_id == "solari_optic":
+		return "holo_mystic"
 	if sp_id == "autonomous_robot":
 		return "unit09"
 	if sp_id == "keth_hauler":
@@ -329,7 +457,6 @@ func _refresh_layers() -> void:
 
 	_tex_body.texture = load_tex(BASE_PATHS.get(fam, BASE_PATHS["athletic_m"]))
 
-	# Semantic RGB Mask Shader: Zero-bleed Hair + Skin + Outfit Trim recoloring + Proportion Morphing!
 	if _body_mat != null:
 		var mtex: Texture2D = load_tex(MASK_PATHS[fam]) if MASK_PATHS.has(fam) else null
 		_body_mat.set_shader_parameter("use_mask", mtex != null)
@@ -340,30 +467,25 @@ func _refresh_layers() -> void:
 		_body_mat.set_shader_parameter("shoulder_width", sw)
 		_body_mat.set_shader_parameter("head_center_uv", Vector2(float(anc["cx"]) / 384.0, float(anc["eye_y"]) / 448.0))
 
-		# Hair tinting directly on the studio portrait's native hair!
 		var native_hair := str(anc["native_hair"]).to_upper()
 		var hair_changed := hair_hex.to_upper() != native_hair
 		_body_mat.set_shader_parameter("hair_target", Color(hair_hex))
-		_body_mat.set_shader_parameter("hair_tint_strength", 0.94 if (hair_changed and fam not in ["keth4", "industrial_bot"]) else 0.0)
+		_body_mat.set_shader_parameter("hair_tint_strength", 0.94 if (hair_changed and mtex != null) else 0.0)
 
-		# Skin tinting directly on the face/neck mask (never touches eyes or jacket!)
 		var native_skin := str(anc["native_skin"]).to_upper()
 		var skin_changed := skin_hex.to_upper() != native_skin
 		var allow_skin := fam in ["athletic_m", "athletic_f", "androgynous", "corpulent", "silt_noir"]
 		_body_mat.set_shader_parameter("skin_target", Color(skin_hex))
 		_body_mat.set_shader_parameter("skin_tint_strength", 0.90 if (allow_skin and skin_changed) else 0.0)
 
-		# Outfit cyan trim tinting
 		_body_mat.set_shader_parameter("outfit_trim_target", outfit_trim)
-		_body_mat.set_shader_parameter("trim_tint_strength", 0.88 if outfit_trim.to_html(false).to_upper() != "22E3FF" else 0.0)
+		_body_mat.set_shader_parameter("trim_tint_strength", 0.88 if (mtex != null and outfit_trim.to_html(false).to_upper() != "22E3FF") else 0.0)
 
-	# Extra Cybernetic Arms (3 or 4 arms on non-Keth)
-	var show_extra_arms := (morph_id == "arms_3" or morph_id == "arms_4") and fam != "keth4"
+	var show_extra_arms := (morph_id == "arms_3" or morph_id == "arms_4") and fam not in ["keth4", "tiny_tinkerer", "giant_loader"]
 	_tex_arms.visible = show_extra_arms
 	if show_extra_arms:
 		_tex_arms.texture = load_tex(ACC_PATHS["extra_arms"])
 
-	# Subtle facial hair overlay (only on organic faces!)
 	var show_beard := (fam in ["athletic_m", "athletic_f", "androgynous", "corpulent", "silt_noir"]) and beard_id != "none" and BEARD_PATHS.has(beard_id)
 	_tex_beard.visible = show_beard
 	if show_beard:
@@ -372,15 +494,9 @@ func _refresh_layers() -> void:
 			_beard_mat.set_shader_parameter("tint_color", Color(hair_hex))
 			_beard_mat.set_shader_parameter("tint_strength", 0.92)
 
-	# Optional Modular Hair Override: "standard" uses the crisp native studio hair seamlessly!
-	# Only overlay a swap hairpiece when the player explicitly selects an alternate style AND
-	# not on full-headed characters where it would double-stack awkwardly.
 	var show_extra_hair := false
 	if fam in ["athletic_m", "athletic_f", "androgynous"] and hairstyle != "standard" and hairstyle != "chrome_dome" and HAIR_PATHS.has(hairstyle):
-		# Only overlay styles that cleanly frame over the base hair (ponytail / flowing / curly volume)
-		if hairstyle in ["long_ponytail", "long_flowing", "curly_volume", "tousled_anime", "smuggler_wave", "sleek_bob", "undercut_visor", "buzz_fade"]:
-			show_extra_hair = (hairstyle != "standard")
-	# Keep default & native matches 100% seamless with ZERO double-hair overlap!
+		show_extra_hair = true
 	if fam == "androgynous" and hairstyle == "tousled_anime":
 		show_extra_hair = false
 	elif fam == "athletic_m" and hairstyle == "smuggler_wave":
@@ -394,8 +510,7 @@ func _refresh_layers() -> void:
 			_hair_mat.set_shader_parameter("tint_color", Color(hair_hex))
 			_hair_mat.set_shader_parameter("tint_strength", 1.0)
 
-	# Modular Face Accessories (Pilot Glasses / AR Visor / Cyber-Eye / Scar / Freckles)
-	if fam != "industrial_bot" and ACC_PATHS.has(face_id):
+	if fam not in ["industrial_bot", "tiny_tinkerer", "giant_loader", "holo_mystic"] and ACC_PATHS.has(face_id):
 		_tex_acc_face.visible = true
 		_tex_acc_face.texture = load_tex(ACC_PATHS[face_id])
 	else:
@@ -421,7 +536,8 @@ func _layout_layers() -> void:
 		sc = maxf(w / 225.0, h / 225.0)
 		var bw := 384.0 * sc
 		var bh := 448.0 * sc
-		_position_all((w - bw) * 0.5, -bh * 0.04, sc)
+		var y_off := -bh * (0.14 if _pick_base_family() == "tiny_tinkerer" else 0.04)
+		_position_all((w - bw) * 0.5, y_off, sc)
 		return
 
 	var body_w := 384.0 * sc
@@ -464,13 +580,11 @@ func _position_all(base_x: float, base_y: float, sc: float) -> void:
 	_tex_hair.position = Vector2(base_x + hx * sc, base_y + hy * sc)
 	_tex_hair.size = Vector2(h_w * sc, h_h * sc)
 
-	# Beard anchored cleanly on the lower jaw!
 	var bw := eye_span * 0.96 * fw
 	var bh := 56.0 * fh
 	_tex_beard.position = Vector2(base_x + (cx - bw * 0.5) * sc, base_y + (jaw_y - 6.0 * fh) * sc)
 	_tex_beard.size = Vector2(bw * sc, bh * sc)
 
-	# Eye/face details anchored precisely to measured eye_y & eye_span!
 	if face_id == "visor_shades":
 		var vw := eye_span * 1.16 * fw
 		_tex_acc_face.position = Vector2(base_x + (cx - vw * 0.5) * sc, base_y + (eye_y - 24.0) * sc)
@@ -491,6 +605,92 @@ func _position_all(base_x: float, base_y: float, sc: float) -> void:
 		_expr_overlay.queue_redraw()
 
 
+func _draw_soft_ellipse(center: Vector2, rx: float, ry: float, col: Color) -> void:
+	## Draws a feathered 3-layer soft skin ellipse (NO ugly flat rectangular patch!).
+	var layers := [
+		[1.22, 0.28],
+		[1.06, 0.58],
+		[0.92, 0.94],
+	]
+	for lv in layers:
+		var mult: float = lv[0]
+		var alpha_m: float = lv[1]
+		var pts := PackedVector2Array()
+		for i in range(18):
+			var a := TAU * float(i) / 18.0
+			pts.append(center + Vector2(cos(a) * rx * mult, sin(a) * ry * mult))
+		_expr_overlay.draw_colored_polygon(pts, Color(col.r, col.g, col.b, col.a * alpha_m))
+
+
+func _draw_curved_mouth_poly(center: Vector2, half_w: float, top_drop: float, bot_drop: float, fill: Color, stroke: Color, stroke_w: float, show_teeth: bool = true) -> void:
+	var pts := PackedVector2Array()
+	var segs := 10
+	# Upper lip curve (left -> right)
+	for i in range(segs + 1):
+		var t := float(i) / float(segs)
+		var x := lerpf(-half_w, half_w, t)
+		var arch := sin(t * PI)
+		var y := -top_drop * arch
+		pts.append(center + Vector2(x, y))
+	# Lower lip curve (right -> left)
+	for i in range(segs, -1, -1):
+		var t := float(i) / float(segs)
+		var x := lerpf(-half_w, half_w, t)
+		var arch := sin(t * PI)
+		var y := bot_drop * pow(arch, 0.78)
+		pts.append(center + Vector2(x, y))
+	_expr_overlay.draw_colored_polygon(pts, fill)
+
+	# Soft curved anime upper teeth highlight + warm tongue arc inside open mouth!
+	if show_teeth and (top_drop + bot_drop) > 5.0:
+		var t_pts := PackedVector2Array()
+		var t_h := minf(3.4 * _last_scale, (top_drop + bot_drop) * 0.32)
+		for i in range(7):
+			var t := 0.14 + 0.72 * (float(i) / 6.0)
+			var x := lerpf(-half_w, half_w, t)
+			t_pts.append(center + Vector2(x, -top_drop * sin(t * PI) + 0.6))
+		for i in range(6, -1, -1):
+			var t := 0.14 + 0.72 * (float(i) / 6.0)
+			var x := lerpf(-half_w, half_w, t)
+			t_pts.append(center + Vector2(x, -top_drop * sin(t * PI) + t_h))
+		_expr_overlay.draw_colored_polygon(t_pts, Color("#F6FAFF"))
+
+		if bot_drop > 5.5 * _last_scale:
+			var tg_pts := PackedVector2Array()
+			for i in range(9):
+				var t := 0.22 + 0.56 * (float(i) / 8.0)
+				var x := lerpf(-half_w, half_w, t)
+				var s := sin(((t - 0.22) / 0.56) * PI)
+				tg_pts.append(center + Vector2(x, bot_drop * 0.90 * sin(t * PI) - s * bot_drop * 0.42))
+			for i in range(8, -1, -1):
+				var t := 0.22 + 0.56 * (float(i) / 8.0)
+				var x := lerpf(-half_w, half_w, t)
+				tg_pts.append(center + Vector2(x, bot_drop * 0.92 * sin(t * PI)))
+			_expr_overlay.draw_colored_polygon(tg_pts, Color("#D6687A"))
+
+	# Crisp dark anime lip ink outline
+	pts.append(pts[0])
+	_expr_overlay.draw_polyline(pts, stroke, stroke_w, true)
+
+
+func _resolved_local_skin(fam: String, anc: Dictionary, px: float, py: float) -> Color:
+	var nat := Color(str(anc["native_skin"]))
+	var sampled := _sample_local_skin(fam, int(round(px)), int(round(py)), nat)
+	var allow_skin := fam in ["athletic_m", "athletic_f", "androgynous", "corpulent", "silt_noir"]
+	if allow_skin:
+		var chosen := Color(str(profile.get("skin_hex", str(anc["native_skin"]))))
+		if chosen.to_html(false).to_upper() != nat.to_html(false).to_upper():
+			# Preserve portrait's natural lighting ratio while tinting to chosen skin tone!
+			var lum_ratio := clampf(sampled.get_luminance() / maxf(0.15, nat.get_luminance()), 0.72, 1.15)
+			return Color(
+				clampf(chosen.r * lum_ratio, 0.0, 1.0),
+				clampf(chosen.g * lum_ratio, 0.0, 1.0),
+				clampf(chosen.b * lum_ratio, 0.0, 1.0),
+				1.0
+			)
+	return sampled
+
+
 func _draw_expression_and_lipsync() -> void:
 	if _expr_overlay == null or _last_scale <= 0.05:
 		return
@@ -499,119 +699,176 @@ func _draw_expression_and_lipsync() -> void:
 	var sc := _last_scale
 	var fw := clampf(float(profile.get("face_width", 1.0)), 0.84, 1.18)
 	var fh := clampf(float(profile.get("face_height", 1.0)), 0.88, 1.14)
-	var cx := _last_base_x + float(anc["cx"]) * sc
-	var eye_y := _last_base_y + float(anc["eye_y"]) * sc
-	var mouth_y := _last_base_y + (float(anc["eye_y"]) + (float(anc.get("mouth_y", 150.0)) - float(anc["eye_y"])) * fh) * sc
-	var eye_dx := float(anc.get("eye_span", 80.0)) * 0.28 * fw * sc
-	var skin_col := Color(str(profile.get("skin_hex", str(anc["native_skin"]))))
-	if fam == "unit09":
-		skin_col = Color("#E4EEF7")
-	elif fam == "keth4":
-		skin_col = Color("#7E97B0")
-	var ink := Color("#0B1220")
-	var brow_col := Color(str(profile.get("hair_color_hex", "#222B3D"))).darkened(0.32)
+	var cx_px := float(anc["cx"])
+	var ey_px := float(anc["eye_y"])
 
-	# Industrial bot uses glowing digital LED expressions instead of organic eyelids/mouth!
+	var le := Vector2(
+		_last_base_x + (cx_px + (float(anc["lex"]) - cx_px) * fw) * sc,
+		_last_base_y + (ey_px + (float(anc["ley"]) - ey_px) * fh) * sc
+	)
+	var re := Vector2(
+		_last_base_x + (cx_px + (float(anc["rex"]) - cx_px) * fw) * sc,
+		_last_base_y + (ey_px + (float(anc["rey"]) - ey_px) * fh) * sc
+	)
+	var mp := Vector2(
+		_last_base_x + (cx_px + (float(anc["mx"]) - cx_px) * fw) * sc,
+		_last_base_y + (ey_px + (float(anc["my"]) - ey_px) * fh) * sc
+	)
+	var eye_r := float(anc["eye_r"]) * fw * sc
+	var brow_dy := float(anc["brow_dy"]) * fh * sc
+	var mw := float(anc["mw"]) * fw * sc
+	var ink := Color("#0B1220")
+	var lip_col := Color(str(anc.get("lip_tint", "#B86A5C")))
+	var brow_col := Color(str(profile.get("hair_color_hex", str(anc["native_hair"])))).darkened(0.38)
+	if fam in ["keth4", "giant_loader", "tiny_tinkerer", "holo_mystic"]:
+		brow_col = ink
+
+	# Industrial Bot uses expressive animated LED visor eyes & glowing voice equalizer!
 	if fam == "industrial_bot":
+		if expression == "angry":
+			_expr_overlay.draw_line(le + Vector2(-eye_r, -8 * sc), le + Vector2(eye_r * 0.8, 2 * sc), Color("#FF3E56"), 3.2 * sc)
+			_expr_overlay.draw_line(re + Vector2(eye_r, -8 * sc), re + Vector2(-eye_r * 0.8, 2 * sc), Color("#FF3E56"), 3.2 * sc)
+		elif expression == "happy":
+			for ep: Vector2 in [le, re]:
+				_expr_overlay.draw_arc(ep + Vector2(0, 4 * sc), eye_r * 0.72, PI * 1.12, PI * 1.88, 12, Color("#3CE89E"), 3.0 * sc)
+		elif expression == "surprised":
+			for ep: Vector2 in [le, re]:
+				_expr_overlay.draw_arc(ep, eye_r * 0.85, 0.0, TAU, 16, Color("#F2B134"), 2.4 * sc)
 		if talking:
-			var bars := 3 + int(absf(sin(_talk_phase)) * 4.0)
-			for i in range(bars):
-				var bx := cx - 18.0 * sc + float(i) * 6.0 * sc
-				var bh := (4.0 + absf(sin(_talk_phase + float(i) * 0.9)) * 10.0) * sc
-				_expr_overlay.draw_rect(Rect2(bx, mouth_y - bh * 0.5, 4.0 * sc, bh), Color("#22E3FF"))
-		elif expression == "angry":
-			_expr_overlay.draw_line(Vector2(cx - 24 * sc, eye_y - 12 * sc), Vector2(cx - 4 * sc, eye_y - 4 * sc), Color("#E63956"), 3.0 * sc)
-			_expr_overlay.draw_line(Vector2(cx + 24 * sc, eye_y - 12 * sc), Vector2(cx + 4 * sc, eye_y - 4 * sc), Color("#E63956"), 3.0 * sc)
+			for i in range(6):
+				var bx := mp.x - 18.0 * sc + float(i) * 6.5 * sc
+				var bh := (3.5 + absf(sin(_talk_phase * 1.1 + float(i) * 0.85)) * 10.5) * sc
+				_expr_overlay.draw_rect(Rect2(bx, mp.y - bh * 0.5, 4.2 * sc, bh), Color("#22E3FF"))
 		return
 
-	# 1. Natural Eye Blink (soft skin-matched eyelid cover + crisp dark anime lash arc)
 	var face_id := str(profile.get("face_id", "sharp_smirk"))
 	var eyes_covered := (face_id == "visor_shades") or (fam == "silt_noir")
-	if not eyes_covered and _blink_amt > 0.15:
-		var lid_h := 13.0 * sc * _blink_amt
-		var lid_w := 24.0 * sc * fw
-		for sx: float in [-1.0, 1.0]:
-			var ex := cx + sx * eye_dx
-			_expr_overlay.draw_rect(Rect2(ex - lid_w * 0.5, eye_y - lid_h * 0.55, lid_w, lid_h), skin_col)
-			_expr_overlay.draw_line(
-				Vector2(ex - lid_w * 0.45, eye_y + lid_h * 0.25),
-				Vector2(ex + lid_w * 0.45, eye_y + lid_h * 0.25),
-				ink, maxf(1.6, 2.2 * sc)
-			)
 
-	# 2. Expressive Eyebrows & Cheek Blush (for Cutscenes / Dialogues!)
-	var brow_y := eye_y - 15.0 * sc * fh
-	var bw := 19.0 * sc * fw
-	match expression:
-		"happy":
-			for sx: float in [-1.0, 1.0]:
-				_expr_overlay.draw_circle(Vector2(cx + sx * (eye_dx * 1.08), eye_y + 15.0 * sc), 10.0 * sc, Color(1.0, 0.42, 0.55, 0.20))
-				var bx := cx + sx * eye_dx
-				_expr_overlay.draw_arc(Vector2(bx, brow_y + 4.0 * sc), bw * 0.55, PI * 1.15, PI * 1.85, 10, brow_col, maxf(1.5, 2.2 * sc))
-		"angry":
-			for sx: float in [-1.0, 1.0]:
-				var bx := cx + sx * eye_dx
-				# Cover brow strip softly then draw sharp furrowed brow!
-				_expr_overlay.draw_rect(Rect2(bx - bw * 0.55, brow_y - 5.0 * sc, bw * 1.1, 10.0 * sc), Color(skin_col.r, skin_col.g, skin_col.b, 0.85))
-				_expr_overlay.draw_line(
-					Vector2(bx - sx * bw * 0.52, brow_y + 4.5 * sc),
-					Vector2(bx + sx * bw * 0.52, brow_y - 5.5 * sc),
-					ink, maxf(2.0, 3.0 * sc)
-				)
-		"surprised":
-			for sx: float in [-1.0, 1.0]:
-				var bx := cx + sx * eye_dx
-				_expr_overlay.draw_arc(Vector2(bx, brow_y - 2.0 * sc), bw * 0.58, PI * 1.12, PI * 1.88, 10, ink, maxf(1.8, 2.5 * sc))
-		"worried":
-			for sx: float in [-1.0, 1.0]:
-				var bx := cx + sx * eye_dx
-				_expr_overlay.draw_rect(Rect2(bx - bw * 0.55, brow_y - 5.0 * sc, bw * 1.1, 10.0 * sc), Color(skin_col.r, skin_col.g, skin_col.b, 0.82))
-				_expr_overlay.draw_line(
-					Vector2(bx - sx * bw * 0.50, brow_y - 4.0 * sc),
-					Vector2(bx + sx * bw * 0.50, brow_y + 4.5 * sc),
-					ink, maxf(1.8, 2.6 * sc)
-				)
+	# 1. Natural Eye Blink OR Happy Smiling Eyes (feathered skin cover + curved anime lashes!)
+	if not eyes_covered:
+		var skin_l := _resolved_local_skin(fam, anc, float(anc["lex"]), float(anc["ley"]) - 10.0)
+		var skin_r := _resolved_local_skin(fam, anc, float(anc["rex"]), float(anc["rey"]) - 10.0)
+		if _blink_amt > 0.14:
+			var bh_e := eye_r * 0.82 * _blink_amt
+			_draw_soft_ellipse(le, eye_r * 1.16, bh_e, skin_l)
+			_draw_soft_ellipse(re, eye_r * 1.16, bh_e, skin_r)
+			for ep: Vector2 in [le, re]:
+				_expr_overlay.draw_arc(ep + Vector2(0, -eye_r * 0.15), eye_r * 0.92, 0.18, PI - 0.18, 12, ink, maxf(1.8, 2.4 * sc), true)
+		elif expression == "happy":
+			# Warm joyful anime squinting lower-eyelid laugh lines + rosy blush!
+			for pair in [[le, skin_l, -1.0], [re, skin_r, 1.0]]:
+				var ep: Vector2 = pair[0]
+				var sx: float = pair[2]
+				_draw_soft_ellipse(ep + Vector2(sx * eye_r * 0.45, eye_r * 1.25), eye_r * 0.85, eye_r * 0.48, Color(1.0, 0.36, 0.48, 0.24))
+				_expr_overlay.draw_arc(ep + Vector2(0, eye_r * 0.55), eye_r * 0.80, PI * 1.16, PI * 1.84, 10, ink, maxf(1.4, 1.9 * sc), true)
+		elif expression == "surprised":
+			# Bright glistening wide-eye specular catchlights!
+			for ep: Vector2 in [le, re]:
+				_expr_overlay.draw_circle(ep + Vector2(-eye_r * 0.25, -eye_r * 0.25), maxf(1.8, 2.6 * sc), Color(1, 1, 1, 0.92))
+				_expr_overlay.draw_arc(ep, eye_r * 0.92, PI * 1.08, PI * 1.92, 12, ink, maxf(1.6, 2.1 * sc), true)
 
-	# 3. Animated Lip-Sync Mouth & Non-Neutral Mouth Shapes!
+	# 2. Expressive Sculpted Anime Eyebrows (individually anchored to BOTH left & right eyes!)
+	if expression != "neutral":
+		var skin_bl := _resolved_local_skin(fam, anc, float(anc["lex"]), float(anc["ley"]) - float(anc["brow_dy"]) - 4.0)
+		var skin_br := _resolved_local_skin(fam, anc, float(anc["rex"]), float(anc["rey"]) - float(anc["brow_dy"]) - 4.0)
+		var bl := le + Vector2(0, -brow_dy)
+		var br := re + Vector2(0, -brow_dy)
+		var bw := eye_r * 1.15
+		match expression:
+			"happy":
+				_draw_soft_ellipse(bl, bw * 1.1, 4.5 * sc, skin_bl)
+				_draw_soft_ellipse(br, bw * 1.1, 4.5 * sc, skin_br)
+				_expr_overlay.draw_arc(bl + Vector2(0, 4.0 * sc), bw * 0.85, PI * 1.14, PI * 1.86, 10, brow_col, maxf(1.8, 2.5 * sc), true)
+				_expr_overlay.draw_arc(br + Vector2(0, 4.0 * sc), bw * 0.85, PI * 1.14, PI * 1.86, 10, brow_col, maxf(1.8, 2.5 * sc), true)
+			"angry":
+				_draw_soft_ellipse(bl, bw * 1.15, 5.5 * sc, skin_bl)
+				_draw_soft_ellipse(br, bw * 1.15, 5.5 * sc, skin_br)
+				# Sharp inward-slanted furious brows + subtle shadow between brows!
+				_expr_overlay.draw_line(bl + Vector2(-bw * 0.88, -3.5 * sc), bl + Vector2(bw * 0.85, 5.0 * sc), ink, maxf(2.2, 3.2 * sc), true)
+				_expr_overlay.draw_line(br + Vector2(bw * 0.88, -3.5 * sc), br + Vector2(-bw * 0.85, 5.0 * sc), ink, maxf(2.2, 3.2 * sc), true)
+				# Subtle upper-eye angry shadow
+				if not eyes_covered:
+					_draw_soft_ellipse(le + Vector2(0, -eye_r * 0.45), eye_r * 0.95, 3.8 * sc, Color(0.12, 0.14, 0.24, 0.34))
+					_draw_soft_ellipse(re + Vector2(0, -eye_r * 0.45), eye_r * 0.95, 3.8 * sc, Color(0.12, 0.14, 0.24, 0.34))
+			"surprised":
+				_draw_soft_ellipse(bl, bw * 1.15, 5.0 * sc, skin_bl)
+				_draw_soft_ellipse(br, bw * 1.15, 5.0 * sc, skin_br)
+				_expr_overlay.draw_arc(bl + Vector2(0, 1.5 * sc), bw * 0.86, PI * 1.12, PI * 1.88, 10, brow_col, maxf(1.8, 2.6 * sc), true)
+				_expr_overlay.draw_arc(br + Vector2(0, 1.5 * sc), bw * 0.86, PI * 1.12, PI * 1.88, 10, brow_col, maxf(1.8, 2.6 * sc), true)
+			"worried":
+				_draw_soft_ellipse(bl, bw * 1.15, 5.5 * sc, skin_bl)
+				_draw_soft_ellipse(br, bw * 1.15, 5.5 * sc, skin_br)
+				_expr_overlay.draw_line(bl + Vector2(-bw * 0.82, 4.2 * sc), bl + Vector2(bw * 0.80, -4.0 * sc), brow_col, maxf(1.9, 2.6 * sc), true)
+				_expr_overlay.draw_line(br + Vector2(bw * 0.82, 4.2 * sc), br + Vector2(-bw * 0.80, -4.0 * sc), brow_col, maxf(1.9, 2.6 * sc), true)
+				# Classic clean anime sweat-drop at outer temple!
+				var sd := re + Vector2(eye_r * 1.45, -eye_r * 0.55)
+				var sd_pts := PackedVector2Array([sd + Vector2(0, -7 * sc), sd + Vector2(4 * sc, 2 * sc), sd + Vector2(0, 6 * sc), sd + Vector2(-4 * sc, 2 * sc)])
+				_expr_overlay.draw_colored_polygon(sd_pts, Color("#8CE8FF"))
+				_expr_overlay.draw_polyline(PackedVector2Array([sd_pts[0], sd_pts[1], sd_pts[2], sd_pts[3], sd_pts[0]]), ink, maxf(1.2, 1.5 * sc), true)
+
+	# 3. Feathered Seamless Mouth Cover + Smooth Curved Anime Expressions & 5-Viseme Lip-Sync!
 	var draw_mouth := talking or expression in ["happy", "angry", "surprised", "worried"]
 	if draw_mouth:
-		var mw := 24.0 * sc * fw
-		# Softly patch over the static painted mouth seam with live skin tone
-		_expr_overlay.draw_rect(Rect2(cx - mw * 0.62, mouth_y - 6.0 * sc, mw * 1.24, 13.0 * sc), Color(skin_col.r, skin_col.g, skin_col.b, 0.94))
+		var skin_m := _resolved_local_skin(fam, anc, float(anc["mx"]), float(anc["my"]) + 7.0)
+		# Softly erase the painted static smile seam using feathered skin ellipses (ZERO boxy edges!)
+		_draw_soft_ellipse(mp, mw * 0.64, maxf(6.0 * sc, mw * 0.28), skin_m)
+
 		if talking:
-			var viseme := int(floorf(_talk_phase)) % 4
-			var open_h := 2.0 * sc
-			var open_w := mw * 0.72
-			match viseme:
-				0:
-					open_h = 2.0 * sc
-					open_w = mw * 0.65
-				1:
-					open_h = 8.5 * sc
-					open_w = mw * 0.85
-				2:
-					open_h = 13.5 * sc
-					open_w = mw * 0.92
-				3:
-					open_h = 9.5 * sc
-					open_w = mw * 0.56  # O-shape viseme!
-			var mrect := Rect2(cx - open_w * 0.5, mouth_y - open_h * 0.35, open_w, open_h)
-			if open_h <= 3.0 * sc:
-				_expr_overlay.draw_line(Vector2(mrect.position.x, mouth_y), Vector2(mrect.end.x, mouth_y), ink, maxf(1.6, 2.2 * sc))
+			# Smooth organic continuous speech envelope combining 5 visemes (closed / ee / eh / ah / oh)
+			var wave := sin(_talk_phase) * 0.55 + sin(_talk_phase * 2.13 + 0.7) * 0.45
+			var vis_idx := int(floorf(_talk_phase * 0.65)) % 5
+			var hw := mw * 0.44
+			var top_d := 1.2 * sc
+			var bot_d := 2.2 * sc
+			match vis_idx:
+				0: # Closed / soft consonant press
+					hw = mw * 0.40
+					bot_d = 1.6 * sc
+				1: # Wide "EE" smile-talk
+					hw = mw * 0.50
+					top_d = 1.6 * sc
+					bot_d = (5.0 + absf(wave) * 3.0) * sc
+				2: # Open "AH" vowel
+					hw = mw * 0.48
+					top_d = 2.0 * sc
+					bot_d = (8.2 + absf(wave) * 4.5) * sc
+				3: # Rounded "OH / OO" vowel
+					hw = mw * 0.28
+					top_d = 2.8 * sc
+					bot_d = (6.8 + absf(wave) * 2.8) * sc
+				4: # Mid "EH"
+					hw = mw * 0.42
+					top_d = 1.4 * sc
+					bot_d = (4.6 + absf(wave) * 3.2) * sc
+			if bot_d <= 2.4 * sc:
+				_expr_overlay.draw_arc(mp + Vector2(0, -hw * 0.35), hw * 0.95, 0.35, PI - 0.35, 10, ink, maxf(1.6, 2.2 * sc), true)
 			else:
-				_expr_overlay.draw_rect(mrect, Color("#5A1F2C"))
-				_expr_overlay.draw_rect(Rect2(mrect.position.x + 2.0 * sc, mrect.position.y + 1.0 * sc, maxf(1.0, mrect.size.x - 4.0 * sc), minf(3.2 * sc, mrect.size.y * 0.32)), Color("#F4F8FC"))
-				_expr_overlay.draw_rect(Rect2(mrect.position.x + 3.0 * sc, mrect.end.y - 3.0 * sc, maxf(1.0, mrect.size.x - 6.0 * sc), minf(2.8 * sc, mrect.size.y * 0.28)), Color("#C95E6E"))
-				_expr_overlay.draw_rect(mrect, ink, false, maxf(1.4, 2.0 * sc))
+				_draw_curved_mouth_poly(mp, hw, top_d, bot_d, Color("#561E2E"), ink, maxf(1.5, 2.0 * sc), vis_idx != 3)
+				# Subtle lower-lip shading tint beneath open mouth
+				_expr_overlay.draw_arc(mp + Vector2(0, bot_d + 1.8 * sc), hw * 0.45, 0.35, PI - 0.35, 8, Color(lip_col.r, lip_col.g, lip_col.b, 0.55), maxf(1.2, 1.6 * sc), true)
 		elif expression == "happy":
-			_expr_overlay.draw_arc(Vector2(cx, mouth_y - 5.0 * sc), mw * 0.50, 0.25, PI - 0.25, 12, ink, maxf(1.8, 2.4 * sc))
+			_draw_curved_mouth_poly(mp + Vector2(0, -1.0 * sc), mw * 0.50, 0.4 * sc, 7.2 * sc, Color("#5C2032"), ink, maxf(1.5, 2.1 * sc), true)
 		elif expression == "angry":
-			_expr_overlay.draw_line(Vector2(cx - mw * 0.45, mouth_y + 2.0 * sc), Vector2(cx + mw * 0.45, mouth_y + 2.0 * sc), ink, maxf(1.8, 2.6 * sc))
+			# Tense gritted frown curve
+			var pts_a := PackedVector2Array([
+				mp + Vector2(-mw * 0.44, 3.2 * sc),
+				mp + Vector2(-mw * 0.16, -1.5 * sc),
+				mp + Vector2(mw * 0.16, -1.5 * sc),
+				mp + Vector2(mw * 0.44, 3.2 * sc),
+			])
+			_expr_overlay.draw_polyline(pts_a, ink, maxf(2.0, 2.6 * sc), true)
+			_expr_overlay.draw_line(mp + Vector2(-mw * 0.20, 4.5 * sc), mp + Vector2(mw * 0.20, 4.5 * sc), Color(lip_col.r, lip_col.g, lip_col.b, 0.6), maxf(1.2, 1.6 * sc), true)
 		elif expression == "surprised":
-			_expr_overlay.draw_circle(Vector2(cx, mouth_y + 2.0 * sc), 6.2 * sc, Color("#5A1F2C"))
-			_expr_overlay.draw_arc(Vector2(cx, mouth_y + 2.0 * sc), 6.2 * sc, 0.0, TAU, 16, ink, maxf(1.5, 2.0 * sc))
+			_draw_curved_mouth_poly(mp + Vector2(0, 1.0 * sc), mw * 0.26, 3.2 * sc, 6.2 * sc, Color("#521B2B"), ink, maxf(1.5, 2.1 * sc), false)
 		elif expression == "worried":
-			_expr_overlay.draw_arc(Vector2(cx, mouth_y + 9.0 * sc), mw * 0.44, PI * 1.18, PI * 1.82, 10, ink, maxf(1.6, 2.2 * sc))
+			var pts_w := PackedVector2Array([
+				mp + Vector2(-mw * 0.38, 3.5 * sc),
+				mp + Vector2(-mw * 0.14, 0.2 * sc),
+				mp + Vector2(0.0, 1.8 * sc),
+				mp + Vector2(mw * 0.14, 0.2 * sc),
+				mp + Vector2(mw * 0.38, 3.5 * sc),
+			])
+			_expr_overlay.draw_polyline(pts_w, ink, maxf(1.7, 2.3 * sc), true)
 
 
 func _draw() -> void:
@@ -649,6 +906,13 @@ func _draw() -> void:
 	draw_arc(Vector2(cx, cy), r * 0.68, -_anim_t * 0.35, -_anim_t * 0.35 + PI * 1.2, 48, Color(1.0, 0.24, 0.54, 0.28), 1.5)
 	draw_arc(Vector2(cx, cy), r * 0.50, 0.0, TAU, 48, Color(0.13, 0.89, 1.0, 0.16), 1.0)
 
+	# Subtle live audio-wave badge at bottom of portrait when actively speaking!
+	if talking:
+		var wy := h - strip_h - 14.0
+		for i in range(9):
+			var bh := 3.0 + absf(sin(_talk_phase * 1.2 + float(i) * 0.75)) * 11.0
+			draw_rect(Rect2(cx - 28.0 + float(i) * 7.0, wy - bh * 0.5, 4.0, bh), Color("#22E3FF"))
+
 	if show_wusel_preview:
 		var sy := h - strip_h + 4.0
 		var box := Rect2(8.0, sy, w - 16.0, strip_h - 8.0)
@@ -660,16 +924,33 @@ func _draw() -> void:
 		if wtex != null:
 			var p1 := Vector2(w * 0.33, sy + 46.0)
 			var p3 := Vector2(w * 0.67, sy + 46.0)
-			draw_texture_rect(wtex, Rect2(p1 - Vector2(16, 16), Vector2(32, 32)), false)
+			var d_sc := get_deck_size_multiplier(profile)
+			var s1 := 32.0 * d_sc
+			var s3 := 54.0 * clampf(d_sc, 0.78, 1.15)
+			draw_texture_rect(wtex, Rect2(p1 - Vector2(s1 * 0.5, s1 * 0.5), Vector2(s1, s1)), false)
 			draw_string(font, Vector2(p1.x - 9, sy + 72), "1x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#8AA1BC"))
-			draw_texture_rect(wtex, Rect2(p3 - Vector2(28, 28), Vector2(56, 56)), false)
+			draw_texture_rect(wtex, Rect2(p3 - Vector2(s3 * 0.5, s3 * 0.5), Vector2(s3, s3)), false)
 			draw_string(font, Vector2(p3.x - 9, sy + 72), "3x", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#22E3FF"))
+
+
+## Returns visible stature multiplier on the ship deck (0.68x tiny tinkerer -> 1.34x giant loader!).
+static func get_deck_size_multiplier(prof: Dictionary) -> float:
+	var bt := str(prof.get("body_type_id", ""))
+	var sp := str(prof.get("species_id", ""))
+	if bt == "tiny_tinkerer" or sp == "vrix_tinkerer":
+		return 0.68
+	if bt == "giant_loader" or sp == "goliath_bulwark":
+		return 1.34
+	if bt == "corpulent":
+		return 1.22
+	if bt == "heavy_alien" or sp == "keth_hauler":
+		return 1.18
+	return 1.0
 
 
 static func draw_topdown_wusel(canvas: CanvasItem, pos: Vector2, scale_f: float, prof: Dictionary) -> void:
 	var wtex := get_wusel_texture_for_profile(prof)
-	var is_corp := str(prof.get("body_type_id", "")) == "corpulent"
-	var sz := (42.0 if is_corp else 34.0) * scale_f
+	var sz := 34.0 * get_deck_size_multiplier(prof) * scale_f
 	if wtex != null:
 		canvas.draw_circle(pos + Vector2(0, sz * 0.14), sz * 0.38, Color(0, 0, 0, 0.32))
 		var mod := Color.WHITE

@@ -41,8 +41,10 @@ var selected: bool = false
 var hovered: bool = false
 var squad_group: int = 0
 var stance: String = "AUTO"
+var assigned_station: String = "NONE"  # FTL-Style Station: "NONE" | "HELM" | "REACTOR" | "SENSORS" | "AIRLOCK"
 var overdrive_timer: float = 0.0
 var stumble_timer: float = 0.0
+var _autonomy_timer: float = 8.0
 
 # Active navigation / job / chaos timers
 var _path_world: Array[Vector2] = []
@@ -96,10 +98,13 @@ func setup_crew_member(p_grid: ShipGridData, p_board: JobBoard, crew_def: Dictio
 	current_tile = start_tile
 	home_tile = start_tile
 	position = grid_data.tile_to_local_center(start_tile)
-	max_hp = 115.0
+	var sp_id := str(prof.get("species_id", "human"))
+	var bt_id := str(prof.get("body_type_id", ""))
+	max_hp = 175.0 if (sp_id == "goliath_bulwark" or bt_id == "giant_loader") else (90.0 if (sp_id == "vrix_tinkerer" or bt_id == "tiny_tinkerer") else 115.0)
 	hp = max_hp
-	move_speed = 130.0
+	move_speed = 152.0 if (sp_id == "vrix_tinkerer" or bt_id == "tiny_tinkerer") else (112.0 if (sp_id == "goliath_bulwark" or bt_id == "giant_loader") else 130.0)
 	squad_group = int(crew_def.get("squad_group", 1))
+	assigned_station = str(crew_def.get("preferred_station", "HELM" if "PILOT" in programs else ("REACTOR" if "REPAIR" in programs else "NONE")))
 	queue_redraw()
 
 
@@ -244,9 +249,73 @@ func get_status_label() -> String:
 		return "MISHAP!" if bool(_active_job.get("is_mishap", false)) else jt
 	if not _path_world.is_empty():
 		return "UNTERWEGS"
+	if assigned_station != "NONE":
+		return "POSTEN: %s" % get_station_label(assigned_station)
 	if (kind == Kind.BOT or kind == Kind.CREW) and "PILOT" in programs and current_tile == grid_data.find_tile_of_type("COCKPIT_HELM"):
 		return "AM STEUER"
 	return "BEREIT"
+
+
+static func get_station_label(st_id: String) -> String:
+	match st_id:
+		"HELM": return "BRÜCKE"
+		"REACTOR": return "REAKTOR"
+		"SENSORS": return "SENSOR"
+		"AIRLOCK": return "SCHLEUSE"
+	return "FREI"
+
+
+func assign_station(st_id: String) -> void:
+	if st_id not in ["NONE", "HELM", "REACTOR", "SENSORS", "AIRLOCK"]:
+		st_id = "NONE"
+	assigned_station = st_id
+	EventBus.crew_station_assigned.emit(unit_id, assigned_station)
+	if assigned_station == "NONE":
+		show_bubble("Freie Decks-Runde!", 2.2)
+		queue_redraw()
+		return
+	var target := _find_station_tile(assigned_station)
+	if target != Vector2i(-1, -1):
+		command_move_to(target, false)
+		show_bubble("Besetze %s!" % get_station_label(assigned_station), 2.4)
+	queue_redraw()
+
+
+func cycle_assigned_station() -> String:
+	var order := ["NONE", "HELM", "REACTOR", "SENSORS", "AIRLOCK"]
+	var idx := order.find(assigned_station)
+	var nxt: String = order[(idx + 1) % order.size()]
+	assign_station(nxt)
+	return nxt
+
+
+func _find_station_tile(st_id: String) -> Vector2i:
+	if grid_data == null:
+		return Vector2i(-1, -1)
+	match st_id:
+		"HELM":
+			return grid_data.find_tile_of_type("COCKPIT_HELM")
+		"REACTOR":
+			var r := grid_data.find_tile_of_type("REACTOR")
+			if r != Vector2i(-1, -1):
+				for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+					if grid_data.is_walkable(r + d):
+						return r + d
+			return grid_data.find_tile_of_type("ENGINE_FLOOR")
+		"SENSORS":
+			return grid_data.find_tile_of_type("CONSOLE")
+		"AIRLOCK":
+			return grid_data.find_tile_of_type("AIRLOCK")
+	return Vector2i(-1, -1)
+
+
+func is_manning_assigned_station() -> bool:
+	if is_disabled or assigned_station == "NONE" or not _path_world.is_empty():
+		return false
+	var st_tile := _find_station_tile(assigned_station)
+	if st_tile == Vector2i(-1, -1):
+		return false
+	return absi(current_tile.x - st_tile.x) + absi(current_tile.y - st_tile.y) <= 1
 
 
 func apply_dampener_stumble(duration_s: float = 3.5) -> void:
@@ -466,13 +535,67 @@ func _process(delta: float) -> void:
 			var claimed := job_board.claim_best_job_for_bot(unit_id, current_tile, programs, kind == Kind.BOT)
 			if not claimed.is_empty():
 				assign_job(claimed)
+			elif assigned_station != "NONE":
+				var st_tile := _find_station_tile(assigned_station)
+				if st_tile != Vector2i(-1, -1) and absi(current_tile.x - st_tile.x) + absi(current_tile.y - st_tile.y) > 1:
+					command_move_to(st_tile, false)
 			elif "PILOT" in programs:
 				var helm := grid_data.find_tile_of_type("COCKPIT_HELM")
 				if helm != Vector2i(-1, -1) and current_tile != helm:
 					command_move_to(helm, false)
+		# Autonomous lively crew tasks, banter & charming controlled chaos!
+		if kind == Kind.CREW:
+			_autonomy_timer -= delta
+			if _autonomy_timer <= 0.0:
+				_autonomy_timer = _rng.randf_range(12.0, 22.0)
+				_run_autonomous_crew_life()
 
 	if need_redraw:
 		queue_redraw()
+
+
+func _run_autonomous_crew_life() -> void:
+	if not _path_world.is_empty() or not _active_job.is_empty():
+		return
+	var sp_id := str(visual_profile.get("species_id", "human"))
+	var bt_id := str(visual_profile.get("body_type_id", ""))
+	# If manned at a station, emit lively station chatter OR species quirk!
+	if assigned_station != "NONE" and is_manning_assigned_station():
+		if (sp_id == "vrix_tinkerer" or bt_id == "tiny_tinkerer") and _rng.randf() < 0.45:
+			show_bubble("Hehe! Eine Schraube war übrig — +15% Schub!", 3.8)
+			EventBus.log_message.emit("CREW-CHAOS", "%s hat heimlich am Reaktor getüftelt — Funkenflug, aber +Leistung!" % display_name)
+		elif (sp_id == "goliath_bulwark" or bt_id == "giant_loader") and _rng.randf() < 0.35:
+			show_bubble("Ups, Türklinke etwas zu fest angefasst...", 3.4)
+		elif (sp_id == "solari_optic" or bt_id == "holo_mystic") and _rng.randf() < 0.35:
+			show_bubble("Optik-Scan klar — alle Hyperraum-Ströme ruhig.", 3.2)
+		elif _rng.randf() < 0.25:
+			var lines := [
+				"Systeme stabil auf %s!" % get_station_label(assigned_station),
+				"Hat jemand meinen Synth-Kaffee gesehen?",
+				"Sensor-Werte sauber, Captain!",
+			]
+			show_bubble(lines[_rng.randi() % lines.size()], 2.8)
+		return
+
+	# Unassigned ("FREI") crew roam the ship autonomously checking consoles, cargo, or stirring funny micro-chaos!
+	var roll := _rng.randf()
+	if roll < 0.48:
+		var floors := grid_data.find_all_tiles_of_type("CORRIDOR") + grid_data.find_all_tiles_of_type("FLOOR")
+		if not floors.is_empty():
+			command_move_to(floors[_rng.randi() % floors.size()], false)
+			var idle_lines := [
+				"Mache eine kurze Decks-Runde!",
+				"Prüfe die Fracht-Zurrgurte...",
+				"Kurz nach dem Rost-Marder schauen...",
+				"Wo liegt denn der Hydro-Schlüssel?!",
+			]
+			show_bubble(idle_lines[_rng.randi() % idle_lines.size()], 2.6)
+	elif roll < 0.62 and (sp_id == "vrix_tinkerer" or bt_id == "tiny_tinkerer"):
+		var r_tile := grid_data.find_tile_of_type("CONSOLE")
+		if r_tile != Vector2i(-1, -1):
+			command_move_to(r_tile, false)
+			show_bubble("Ich bau da mal schnell nen Turbo ein!", 3.4)
+			EventBus.log_message.emit("CREW-CHAOS", "%s werkelt eigenmächtig an einer Bordkonsole!" % display_name)
 
 
 func _step_passenger_chaos(delta: float) -> void:
@@ -673,6 +796,15 @@ func _draw() -> void:
 		draw_rect(Rect2(badge_pos, Vector2(14, 14)), Color("#0B1324"))
 		draw_rect(Rect2(badge_pos, Vector2(14, 14)), Color("#22E3FF") if selected else Color("#F2B134"), false, 1.3)
 		draw_string(font, badge_pos + Vector2(4, 11), str(squad_group), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#EAF2FA"))
+
+	# FTL-Style Station Assignment Pill Badge directly under Crew Sprite!
+	if (kind == Kind.CREW or kind == Kind.BOT) and assigned_station != "NONE":
+		var st_col := Color("#3CE89E") if is_manning_assigned_station() else Color("#F2B134")
+		var st_txt := get_station_label(assigned_station).substr(0, 3)
+		var pill := Rect2(-15, -24, 30, 12)
+		draw_rect(pill, Color(0.04, 0.08, 0.16, 0.90))
+		draw_rect(pill, st_col, false, 1.1)
+		draw_string(font, Vector2(-13, -15), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, st_col)
 
 	if selected or kind == Kind.CAPTAIN or kind == Kind.CRITTER or (kind == Kind.PASSENGER and (is_wanted_vip or passenger_state == PassengerState.HOSTILE)):
 		var tag_col := Color("#22E3FF") if kind == Kind.CAPTAIN else (Color("#E63956") if passenger_state == PassengerState.HOSTILE else (Color("#FF3E8A") if is_wanted_vip else Color("#EAF2FA")))

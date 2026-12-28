@@ -69,3 +69,11 @@ signal distress_rescued(event_id: String, reward_credits: int)
 signal tutorial_step_completed(step_id: String)
 signal star_system_changed(system_id: String, system_name: String)
 signal planet_landed(planet_id: String, planet_name: String)
+
+# v0.1.2: Fullscreen, Walkable Ship-to-Ship Boarding, Teleporter, Crew Stations, NPC Hailing & Story
+signal display_mode_changed(mode_id: String)
+signal npc_hailed(contact_id: String)
+signal boarding_bridge_toggled(active: bool, target_name: String)
+signal crew_station_assigned(unit_id: String, station_id: String)
+signal story_progressed(stage: int, title: String)
+signal crew_beamed(unit_id: String, to_boarded: bool, target_tile: Vector2i)

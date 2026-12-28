@@ -78,6 +78,45 @@
       "starting_skill_bonuses": {"engineering": 2, "charisma": -3},
       "traits": ["MAGNET_FEET", "TERMINAL_DIRECT_LINK", "ROBOT_REPAIR_ONLY"],
       "skin_palette": ["#E6EEF6", "#CFDCE8", "#B8C7D6", "#2B3B52"]
+    },
+    {
+      "id": "vrix_tinkerer",
+      "name": "Vrix (Mini-Tüftler)",
+      "tagline": "Winzige Größe (0.68x), +65% Schweiß- & Reparaturtempo, übertaktet Reaktoren (+2 Engineering).",
+      "base_carry_kg": 35,
+      "cyberware_cap_bonus": 6,
+      "customs_heat_base": -0.02,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"engineering": 2, "subterfuge": 1, "physique": -1},
+      "traits": ["TINY_STATURE", "MASTER_WELDER", "REACTOR_OVERCLOCK"],
+      "skin_palette": ["#B8CCDE", "#A6BACD", "#C8D6E4"]
+    },
+    {
+      "id": "goliath_bulwark",
+      "name": "Koloss (Schwerlast-Riese)",
+      "tagline": "Überragende Statur (1.34x), doppelte Tragkraft, +60 HP beim Entern & Schweiß-Schutz.",
+      "base_carry_kg": 95,
+      "cyberware_cap_bonus": 4,
+      "customs_heat_base": 0.06,
+      "arm_cost_discount": 1,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"physique": 2, "tactics": 1},
+      "traits": ["GIANT_STATURE", "HEAVY_LIFTER", "BOARDING_JUGGERNAUT"],
+      "skin_palette": ["#6C98A8", "#588090", "#7FAAB8"]
+    },
+    {
+      "id": "solari_optic",
+      "name": "Solari (Holo-Navigator)",
+      "tagline": "Dreifach-Optik-Sensorik: +25% Sensorradius, bessere Funk-Diplomatie & Teleporter-Präzision.",
+      "base_carry_kg": 50,
+      "cyberware_cap_bonus": 8,
+      "customs_heat_base": 0.02,
+      "arm_cost_discount": 0,
+      "bonus_skill_points": 0,
+      "starting_skill_bonuses": {"piloting": 1, "charisma": 1, "tactics": 1},
+      "traits": ["TRIPLE_OPTICS", "BEAM_CALIBRATOR"],
+      "skin_palette": ["#E8DEF6", "#D6C8EA", "#F2EAFA"]
     }
   ]
 }
