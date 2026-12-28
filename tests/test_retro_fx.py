@@ -81,9 +81,9 @@ def test_eventbus_has_gfx_signal() -> None:
 
 def test_no_bare_effect_reverb_class_regression() -> None:
     """Godot 4.7.2 spells the bus reverb AudioEffectReverb — a bare EffectReverb
-    is a parse error that takes the whole AudioManager autoload down."""
+    is a parse error that takes the whole AudioManager autoload down. (Reverb is
+    unused in the music bus since v0.0.1.3-clean, but the class-name guard stays.)"""
     src = _read(GODOT / "scripts" / "audio" / "ModSynthEngine.gd")
-    assert "AudioEffectReverb" in src
     code = _strip_comments(src, "#")
     assert re.search(r"(?<!Audio)\bEffectReverb\b", code) is None, "bare EffectReverb regression"
 

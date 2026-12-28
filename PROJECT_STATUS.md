@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
 **Stand:** 2026-12-28  
-**Aktuelle Phase:** **v0.0.1.4 RELEASED (Sound-Patch: Motor-Drone prozedural, Level-/Fern-Hall-Korrektur; Tag v0.0.1.4, GitHub-Release ohne Zip-Asset)** — danach: Meilenstein 4 (siehe auch [HANDOFF.md](HANDOFF.md) & [AGENTS.md](AGENTS.md))
+**Aktuelle Phase:** **v0.0.1.3 CLEAN bereitet (lokaler Sound-Fix: 16-bit-WAVs, Master-Limiter, Hint-Gated Harvest, prozeduraler Motor-Drone, v0.0.1.2-Musikchain; v0.0.1.4 zurückgezogen; Release/Push erst nach Maintaines-EXE-Test „ja")** — danach: Meilenstein 4 (siehe auch [HANDOFF.md](HANDOFF.md) & [AGENTS.md](AGENTS.md))
 
 ---
 

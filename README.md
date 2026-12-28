@@ -63,18 +63,14 @@ v0.0.1.2 ist das **Reparatur-Release** nach dem defekten lokalen v0.0.2-Aufbau (
 
 ---
 
-## Release v0.0.1.4 (aktuell — Sound-Patch)
+## Release v0.0.1.3 (aktuell — inkl. Sound-Fix)
 
-Fertige Builds: **[GitHub Release v0.0.1.4](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.4)** · älter: [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
+Fertige Builds: **[GitHub Release v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3)** · älter: [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
 
-- **Windows:** `FREEPORT_VECTOR_v0.0.1.4_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
-- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.4_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+- **Windows:** `FREEPORT_VECTOR_v0.0.1.3_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.3_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
 
-v0.0.1.4 ist ein **reiner Sound-Patch** auf v0.0.1.3 (Feature-Set identisch): der Motor-Drone ist wieder der weiche prozedurale Bass-Drone (statt eines pulsierenden MOD-Loop-Samples mit Schwebungen), Motor-Level & Innenraum-Dämpfung korrigiert, Ambience- & Strategic-View-Fern-Hall abgestimmt. Details: [Release-Notes](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.4).
-
----
-
-## Release v0.0.1.3 (Pitchbare Soundtrack-Instrumente, dynamischer Sound, Retro-FX)
+**Sound-Fix (nachgezogen, v0.0.1.4 zurückgezogen):** Der Playtest reportete übersteuert/kaputten Sound. Ursachen & Fixes: alle Sample-WAVs jetzt **16-bit signed** (Godot dekodiert 8-bit als unsigned → Krach/DC-Versatz), **Master-Limiter** als Clipping-Schutznetz, MOD-Harvest mit **Hint-Gate** (keine Vokal-Samples mehr in Rausch-Slots), Motor-Drone rein prozedural (kein pulsierendes Loop-Sample), Musik-Bus zurück auf die bewährte v0.0.1.2-Kette. Guards in `tests/test_audio_quality_guards.py`.
 
 - **Pitchbare Instrument-Samples aus dem eigenen Soundtrack** (Gitarre aus dem Machine-Head-Track, Bass aus „bass madness“, Synth-Lead) mit dynamischen Event-Stings.
 - **Dynamisierter Sound-Engine:** Triebwerk-Stack mit Spool-up & Stereo-Scheren-Pan, Innenraum-Wummen, Strategic-View-Fern-Hall, Radio-Ident-Jingles.

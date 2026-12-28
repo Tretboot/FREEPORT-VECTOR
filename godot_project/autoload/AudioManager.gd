@@ -146,6 +146,8 @@ func _ready() -> void:
 	# FREEPORT-FM-Ident-Jingle: jedes echte Track-Laden spielt ein weiches
 	# Gitarren-Sting (Instrumente werden bei discover_mods() aus dem Soundtrack geerntet).
 	synth.mod_started.connect(_on_mod_started)
+	# Clipping-Schutznetz für die gesamte Mix-Summe (v0.0.1.3-FIX).
+	ModSynthEngine.ensure_master_limiter()
 
 	discover_mods()
 	_connect_event_bus()

@@ -42,6 +42,12 @@ const INSTRUMENT_SLOTS: Array[String] = ["guitar_stab", "bass_pluck", "synth_lea
 ## Namens-Hint +2.5, akustische Traits bis +2.3 — s. _score_sample_for_instrument).
 const INSTRUMENT_MIN_SCORE: float = 4.5
 
+## Slots, die ausschließlich über Original-Namen-Hints gewinnen dürfen: ohne
+## Treffer bleibt der saubere prozedurale Paula-Fallback. Schutz gegen Vokal-
+## Samples in Rausch-Slots (Playtest: "You know what?" als rcs_puff — "whAT?"
+## enthielt den Hint "hat" -> gruselige Störknacken-Stimmen-Salven).
+const HINT_REQUIRED_SLOTS: Array[String] = ["rcs_puff", "radio_static", "comms_blip", "ui_click", "radar_ping"]
+
 ## Präferenz-Quellen + Namens-Hints. Die gebündelten Dateien sind intern umbenannte
 ## Demoszene-Titel; die Hints matchen die ORIGINAL-ProTracker-Sample-Namen
 ## (per Header-Dump verifiziert):
@@ -485,14 +491,22 @@ func _build_wav_from_instrument_sample(slot: String, s: Dictionary, pcm: PackedB
 	var max_bytes := int(cfg["max_bytes"])
 	if data.size() > max_bytes:
 		data = data.slice(0, max_bytes)
+	# v0.0.1.3-FIX: signed 8-bit -> 16-bit signed LE (siehe _build_wav_from_mod_sample).
+	var data16 := PackedByteArray()
+	data16.resize(data.size() * 2)
+	for i in data.size():
+		var b := int(data[i])
+		var q := ((b - 256) if b > 127 else b) * 256
+		data16[i * 2] = q & 0xFF
+		data16[i * 2 + 1] = (q >> 8) & 0xFF
 	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = int(cfg["rate"])
 	wav.stereo = false
-	wav.data = data
+	wav.data = data16
 	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	wav.loop_begin = 0
-	wav.loop_end = data.size()
+	wav.loop_end = data16.size()
 	return wav
 
 
@@ -541,6 +555,7 @@ func _score_sample_for_slot(slot: String, s: Dictionary, traits: Dictionary) -> 
 	var zcr := float(traits["zcr"])
 	var attack := float(traits["attack"])
 	var score := 0.0
+	var hint_hit := false
 
 	match slot:
 		"engine_hum":
@@ -551,8 +566,9 @@ func _score_sample_for_slot(slot: String, s: Dictionary, traits: Dictionary) -> 
 		"rcs_puff":
 			if zcr > 0.28 and length >= 400 and length <= 6500:
 				score += 1.9
-			if _has_any(name_low, ["hat", "hihat", "shake", "hiss", "noise", "snare", "cym"]):
+			if _has_any(name_low, ["hihat", "shake", "hiss", "noise", "snare", "cym"]):
 				score += 2.0
+				hint_hit = true
 		"weapon_laser":
 			if length >= 512 and length <= 9000 and attack > 0.65:
 				score += 1.2
@@ -588,16 +604,19 @@ func _score_sample_for_slot(slot: String, s: Dictionary, traits: Dictionary) -> 
 				score += 1.6
 			if _has_any(name_low, ["bell", "ping", "blip", "beep", "pluck", "chime", "highq"]):
 				score += 2.6
+				hint_hit = true
 		"ui_click":
 			if length >= 128 and length <= 2400 and attack > 0.75:
 				score += 1.7
-			if _has_any(name_low, ["tick", "click", "hat", "rim", "clave", "wood", "perc", "snare"]):
+			if _has_any(name_low, ["tick", "click", "hihat", "rim", "clave", "wood", "perc", "snare"]):
 				score += 2.2
+				hint_hit = true
 		"radio_static":
 			if zcr > 0.30 and length >= 512 and length <= 8000:
 				score += 2.0
-			if _has_any(name_low, ["noise", "static", "hat", "shake", "cym", "snare"]):
+			if _has_any(name_low, ["noise", "static", "hihat", "shake", "cym", "snare"]):
 				score += 2.0
+				hint_hit = true
 		"pod_release":
 			if attack > 0.7 and zcr < 0.3 and length >= 400 and length <= 8000:
 				score += 1.7
@@ -608,6 +627,11 @@ func _score_sample_for_slot(slot: String, s: Dictionary, traits: Dictionary) -> 
 				score += 1.6
 			if _has_any(name_low, ["blip", "beep", "ping", "bell", "click", "tone", "key", "radio", "pluck"]):
 				score += 2.5
+				hint_hit = true
+	# Hint-Gate: ohne Namens-Treffer bleibt der prozedurale Fallback (sauberer
+	# Sound schlägt jedes zweifelhafte MOD-Sample in Noise/Blip-Slots).
+	if slot in HINT_REQUIRED_SLOTS and not hint_hit:
+		return 0.0
 	return score
 
 
@@ -684,14 +708,24 @@ func _build_wav_from_mod_sample(slot: String, s: Dictionary, pcm: PackedByteArra
 			if data.size() > 2400:
 				data = data.slice(0, 2400)
 
+	# v0.0.1.3-FIX: MOD-PCM ist signed 8-bit — in 16-bit signed LE wandeln
+	# (der Mixer dekodiert FORMAT_8_BITS als unsigned -> Krach/DC-Versatz).
+	# Geerntete Samples sind One-Shots; Loops ausschließlich prozedural.
+	var data16 := PackedByteArray()
+	data16.resize(data.size() * 2)
+	for i in data.size():
+		var b := int(data[i])
+		var q := ((b - 256) if b > 127 else b) * 256
+		data16[i * 2] = q & 0xFF
+		data16[i * 2 + 1] = (q >> 8) & 0xFF
 	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate
 	wav.stereo = false
-	wav.data = data
-	wav.loop_mode = loop_mode
-	wav.loop_begin = loop_begin
-	wav.loop_end = loop_end
+	wav.data = data16
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.loop_begin = 0
+	wav.loop_end = data16.size()
 	return wav
 
 
@@ -751,7 +785,7 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 
 	var n := maxi(64, int(round(float(rate) * dur)))
 	var pcm := PackedByteArray()
-	pcm.resize(n)
+	pcm.resize(n * 2)
 	var seed_val: int = (slot.hash() & 0x7FFFFFFF) | 1
 	for i in n:
 		var t := float(i) / float(rate)
@@ -819,15 +853,18 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 				var mod_a := 0.5 + 0.5 * sin(TAU * 2.0 * t)
 				var mod_b := 0.5 + 0.5 * sin(TAU * 1.0 * t + 1.3)
 				v = sin(TAU * 41.0 * t) * 0.16 * mod_a + sin(TAU * 23.0 * t) * 0.18 * mod_b + sin(TAU * 11.0 * t) * 0.12
-		var q := clampi(int(round(v * 127.0)), -128, 127)
-		pcm[i] = q & 0xFF
-
+		# v0.0.1.3-FIX: 16-bit signed LE. Der Mixer dekodiert FORMAT_8_BITS als
+		# UNSIGNED — vorher geschriebene signed Bytes ergaben +128-Versatz, DC &
+		# Krach ("Störknacken" im Playtest). 16-bit ist eindeutig signed.
+		var q := clampi(int(round(v * 32767.0)), -32768, 32767)
+		pcm[i * 2] = q & 0xFF
+		pcm[i * 2 + 1] = (q >> 8) & 0xFF
 	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate
 	wav.stereo = false
 	wav.data = pcm
 	wav.loop_mode = loop_mode
 	wav.loop_begin = 0
-	wav.loop_end = n
+	wav.loop_end = pcm.size()
 	return wav
