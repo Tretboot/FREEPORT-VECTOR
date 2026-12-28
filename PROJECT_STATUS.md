@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
 **Stand:** 2026-12-28  
-**Aktuelle Phase:** **v0.0.1.3 CLEAN (Sound-Fix + GFX-Feinschliff + Persistenz; Code auf main gepusht; öffentlicher Release-Asset-Tausch wartet auf das explizite Ja des Maintainers)** — danach: Meilenstein 4 (siehe auch [HANDOFF.md](HANDOFF.md) & [AGENTS.md](AGENTS.md))
+**Aktuelle Phase:** **v0.0.1.3 RELEASED (clean: Sound-Fix, GFX-Feinschliff mit CRT+2x-Default & Persistenz; Tag & GitHub-Release auf Clean-Builds neu gesetzt)** — danach: Meilenstein 4 (siehe auch [HANDOFF.md](HANDOFF.md) & [AGENTS.md](AGENTS.md))
 
 ---
 
