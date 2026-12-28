@@ -90,6 +90,8 @@ func set_initial_docked(loc_id: String) -> void:
 	state = STATE_DOCKED
 	if _hud != null:
 		_hud.refresh_state()
+	# M3.5: DOCKED-Zustand für Audio-Director & HUD-Bridges melden (Lounge-Musik im Hub).
+	EventBus.docking_state_changed.emit(STATE_DOCKED, loc_id)
 
 
 # ---------------------------------------------------------------------------

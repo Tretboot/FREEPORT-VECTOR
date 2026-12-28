@@ -24,6 +24,8 @@ const SFX_SLOTS: Array[String] = [
 	"radar_ping",
 	"ui_click",
 	"radio_static",
+	"pod_release",
+	"comms_blip",
 ]
 
 var _enabled: bool = false
@@ -273,6 +275,16 @@ func _score_sample_for_slot(slot: String, s: Dictionary, traits: Dictionary) -> 
 				score += 2.0
 			if _has_any(name_low, ["noise", "static", "hat", "shake", "cym", "snare"]):
 				score += 2.0
+		"pod_release":
+			if attack > 0.7 and zcr < 0.3 and length >= 400 and length <= 8000:
+				score += 1.7
+			if _has_any(name_low, ["metal", "clang", "hit", "slam", "kick", "bassd", "perc", "wood", "clave", "tom"]):
+				score += 2.3
+		"comms_blip":
+			if length >= 200 and length <= 3000 and attack > 0.72:
+				score += 1.6
+			if _has_any(name_low, ["blip", "beep", "ping", "bell", "click", "tone", "key", "radio", "pluck"]):
+				score += 2.5
 	return score
 
 
@@ -340,6 +352,14 @@ func _build_wav_from_mod_sample(slot: String, s: Dictionary, pcm: PackedByteArra
 			rate = 18000
 			if data.size() > 3200:
 				data = data.slice(0, 3200)
+		"pod_release":
+			rate = 11025
+			if data.size() > 4500:
+				data = data.slice(0, 4500)
+		"comms_blip":
+			rate = 22050
+			if data.size() > 2400:
+				data = data.slice(0, 2400)
 
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_8_BITS
@@ -395,6 +415,10 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 			dur = 0.035
 		"radio_static":
 			dur = 0.14
+		"pod_release":
+			dur = 0.22
+		"comms_blip":
+			dur = 0.09
 
 	var n := maxi(64, int(round(float(rate) * dur)))
 	var pcm := PackedByteArray()
@@ -444,6 +468,16 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 			"radio_static":
 				var env := sin(PI * u)
 				v = noise * env * 0.65
+			"pod_release":
+				# Metallisches Löse-Geräusch: tiefer clangender Thump + Klick-Transient.
+				var env := pow(1.0 - u, 2.4)
+				var freq := lerpf(240.0, 62.0, minf(1.0, u * 2.6))
+				v = (sin(TAU * freq * t) * 0.72 + noise * (0.5 if u < 0.06 else 0.1)) * env
+			"comms_blip":
+				# Zwei-Ton-Funkblip (880 -> 1318 Hz) für Comms/Surrender.
+				var env := sin(PI * minf(1.0, u * 1.4))
+				var freq := 880.0 if u < 0.5 else 1318.0
+				v = (1.0 if sin(TAU * freq * t) >= 0.0 else -1.0) * env * 0.5
 		var q := clampi(int(round(v * 127.0)), -128, 127)
 		pcm[i] = q & 0xFF
 

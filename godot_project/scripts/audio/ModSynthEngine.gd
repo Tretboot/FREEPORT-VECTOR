@@ -148,7 +148,20 @@ func get_diagnostics() -> Dictionary:
 		"order": _order,
 		"row": _row,
 		"vu_ch0": channel_levels[0] if channel_levels.size() > 0 else 0.0,
+		"render_peak": _probe_render_peak(),
 	}
+
+
+func _probe_render_peak() -> float:
+	## QA-Sonde (--qa-audio-probe): rendert 2048 Frames & liefert den Peak —
+	## beweist, dass tatsächlich Audio entsteht (rückt den Titel minimal weiter).
+	if not _loaded or _paused:
+		return 0.0
+	var frames := render(2048)
+	var peak := 0.0
+	for v in frames:
+		peak = maxf(peak, absf(v.x))
+	return snappedf(peak, 0.001)
 
 
 ## True under --headless / Dummy audio driver, where no real output exists.

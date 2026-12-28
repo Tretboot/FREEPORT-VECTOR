@@ -80,6 +80,11 @@ func _ready() -> void:
 	else:
 		_refresh_all()
 
+	# M3.5: FREEPORT FM Start-/Menümusik (degradiert gracefully ohne AudioManager).
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_menu_music"):
+		am.call("play_menu_music")
+
 
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)

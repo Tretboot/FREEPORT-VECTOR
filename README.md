@@ -59,7 +59,7 @@ Fertige Builds: **[GitHub Release v0.0.1](https://github.com/Tretboot/FREEPORT-V
 - **Windows:** `FREEPORT_VECTOR_v0.0.1_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
 - **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
 
-Alle 11 FREEPORT-FM-Musiktracks sind **mitgelieferte Originalkompositionen** — das Spiel ist autark, keine externen Mods oder Zusatzdateien nötig.
+Alle **37 FREEPORT-FM-Musiktracks** sind mitgeliefert (11 eigene Originalkompositionen + 26 autorisierte, intern umbenannte Amiga-/Demoszene-Titel) — das Spiel ist autark, keine externen Mods oder Zusatzdateien nötig. Der Oldfield-style C64-Opener läuft als Start-/Menümusik; Einiges sind Platzhalter, die Stimmung & Stil vorgeben (Danksagung an die Demoszene — Details im Release-README).
 
 ---
 

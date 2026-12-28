@@ -23,8 +23,10 @@ const MOOD_POLICE: String = "POLICE"
 const MOOD_TENSE: String = "TENSE"
 const MOOD_DOCKED: String = "DOCKED"
 const MOOD_SECTOR: String = "SECTOR"
+const MOOD_MENU: String = "MENU"
 
 const MOOD_KEYWORDS: Dictionary = {
+	MOOD_MENU: ["menu", "opener", "intro", "c64", "oldfield", "ommadawn"],
 	MOOD_POLICE: ["polizei", "police", "zoll", "customs", "siren", "patrol"],
 	MOOD_TENSE: ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat", "hunt"],
 	MOOD_DOCKED: ["wonderful", "smalltown", "breathe", "oh yeah", "whisk", "basehead", "bass madness", "break free", "take on me", "ooops", "power", "dock", "lounge", "night", "harbor"],
@@ -49,6 +51,32 @@ const BUNDLED_TRACK_FILES := [
 	"freeport_kobal_hunt.mod",
 	"freeport_dock_lounge.mod",
 	"freeport_fm_nights.mod",
+	"freeport_fm_menu_01.mod",
+	"freeport_fm_police_01.mod",
+	"freeport_fm_alert_01.mod",
+	"freeport_fm_alert_02.mod",
+	"freeport_fm_alert_03.mod",
+	"freeport_fm_alert_04.mod",
+	"freeport_fm_alert_05.mod",
+	"freeport_fm_alert_06.mod",
+	"freeport_fm_dock_01.mod",
+	"freeport_fm_dock_02.mod",
+	"freeport_fm_dock_03.mod",
+	"freeport_fm_dock_04.mod",
+	"freeport_fm_dock_05.mod",
+	"freeport_fm_dock_06.mod",
+	"freeport_fm_dock_07.mod",
+	"freeport_fm_dock_08.mod",
+	"freeport_fm_dock_09.mod",
+	"freeport_fm_dock_10.mod",
+	"freeport_fm_dock_11.mod",
+	"freeport_fm_sector_01.mod",
+	"freeport_fm_sector_02.mod",
+	"freeport_fm_sector_03.mod",
+	"freeport_fm_sector_04.mod",
+	"freeport_fm_sector_05.mod",
+	"freeport_fm_sector_06.mod",
+	"freeport_fm_sector_07.mod",
 ]
 
 var mode: String = MODE_AUTO
@@ -65,6 +93,7 @@ var _mood_buckets: Dictionary = {
 	MOOD_TENSE: [],
 	MOOD_DOCKED: [],
 	MOOD_SECTOR: [],
+	MOOD_MENU: [],
 }
 var _current_index: int = -1
 var _current_track: Dictionary = {}
@@ -182,11 +211,16 @@ func _scan_mod_dir(dir_path: String) -> Array[String]:
 
 static func classify_mood(file_name: String, title: String = "") -> String:
 	var hay := (file_name + " " + title).to_lower()
-	for mood in [MOOD_POLICE, MOOD_TENSE, MOOD_DOCKED, MOOD_SECTOR]:
+	for mood in [MOOD_MENU, MOOD_POLICE, MOOD_TENSE, MOOD_DOCKED, MOOD_SECTOR]:
 		for kw in MOOD_KEYWORDS[mood]:
 			if hay.contains(String(kw)):
 				return mood
 	return MOOD_SECTOR
+
+
+## Start-/Menümusik (CharGen & künftiges Intro). Fällt ohne MENU-Bucket auf SECTOR zurück.
+func play_menu_music() -> void:
+	_play_mood(MOOD_MENU, true)
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +439,9 @@ func _connect_event_bus() -> void:
 	_bind(bus, &"sector_zone_changed", _on_sector_zone_changed)
 	_bind(bus, &"prox_alarm_ping", _on_prox_alarm_ping)
 	_bind(bus, &"ui_click", _on_ui_click)
+	_bind(bus, &"external_pod_jettisoned", _on_pod_jettisoned_audio)
+	_bind(bus, &"drift_pod_retrieved", _on_pod_retrieved_audio)
+	_bind(bus, &"surrender_offer", _on_surrender_offer_audio)
 
 
 func _bind(bus: Node, sig: StringName, cb: Callable) -> void:
@@ -496,3 +533,19 @@ func _on_prox_alarm_ping(urgency: float = 0.5) -> void:
 
 func _on_ui_click() -> void:
 	play_sfx("ui_click", randf_range(0.96, 1.06), -9.0)
+
+
+func _on_pod_jettisoned_audio(_item_id: String, _item_name: String, _mass_kg: float, _world_pos: Vector2, _impulse: Vector2) -> void:
+	# M3.5: Mag-Clamp-Ausklinkung — metallisches Löse-Geräusch.
+	play_sfx("pod_release", randf_range(0.92, 1.1), -6.0)
+
+
+func _on_pod_retrieved_audio(_item_id: String, _pod_uid: String) -> void:
+	# M3.5: Bergung — Clamp greift wieder zu.
+	play_sfx("dock_clamp", 1.12, -7.0)
+
+
+func _on_surrender_offer_audio(_faction_id: String) -> void:
+	# M3.5: Piraten-Funk — komisches Blönken für die Unterhandlung (M4: Kaperei).
+	play_sfx("comms_blip", 0.92, -4.0)
+	play_sfx("comms_blip", 1.22, -5.0)
