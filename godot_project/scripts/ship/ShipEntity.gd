@@ -78,6 +78,11 @@ var autopilot_active: bool = false
 var autopilot_target: Vector2 = Vector2.ZERO
 var manual_override: bool = false
 
+# M3: Physics-Lock während der Mag-Clamp-Fang-Animation & Thruster-Audio-Diff
+var physics_locked: bool = false
+var _last_thruster_thrust: float = -1.0
+var _last_thruster_rcs: bool = false
+
 # Visual / Roof transition / Lighting / Hover state
 var roof_alpha: float = 0.0
 var roof_peek_enabled: bool = false
@@ -703,11 +708,14 @@ func execute_tactile_action(action_id: String, tile_pos: Vector2i) -> String:
 			trigger_dampener_jolt()
 			return "Schub-Impuls ohne Trägheitsdämpfer gezündet! (Eskalation %d/3)" % grid.dampener_abuse_count
 		"JETTISON_EXTERNAL_POD":
-			var dropped := grid.jettison_one_external_pod()
-			if dropped.is_empty():
+			var info := jettison_external_pod_with_position()
+			if info.is_empty():
 				return "Keine Außen-Pods an den Mag-Clamps vorhanden!"
-			_recompute_metrics()
-			return "Mag-Clamp ausgeklinkt: %s abgeworfen!" % dropped
+			EventBus.external_pod_jettisoned.emit(
+				str(info["item_id"]), str(info["item_name"]), float(info["mass_kg"]),
+				info["world_pos"], info["impulse"]
+			)
+			return "Mag-Clamp ausgeklinkt: %s abgeworfen — driftet mit eigenem Impuls weiter!" % str(info["item_name"])
 		"TOGGLE_LIGHTS":
 			grid.lights_off = not grid.lights_off
 			queue_redraw()
@@ -752,6 +760,37 @@ func execute_tactile_action(action_id: String, tile_pos: Vector2i) -> String:
 	return "Aktion ausgeführt."
 
 
+func jettison_external_pod_with_position() -> Dictionary:
+	## Klinkt den ersten belegten Außen-Pod aus & liefert World-Position + Abwurf-Impuls
+	## zurück, damit die Welt einen DriftCargoPod spawnen kann (Zero-Docking-Jettison M3).
+	for hp in grid.hardpoints.values():
+		var cuid := str(hp.get("cargo_uid", ""))
+		if cuid.is_empty() or not grid.cargo.has(cuid):
+			continue
+		var cargo_def: Dictionary = grid.cargo[cuid]
+		var item_id := str(cargo_def["item_id"])
+		var item_def := DataRegistry.get_by_id("items", item_id)
+		var gp: Vector2i = hp["grid_pos"]
+		var world_pos := to_global(grid.tile_to_local_center(gp))
+		var side := str(hp.get("side", "port"))
+		var outward := Vector2(0, -1) if side == "port" else Vector2(0, 1)
+		var fwd := Vector2.RIGHT.rotated(rotation)
+		var impulse := velocity + outward.rotated(rotation) * (55.0 + _rng.randf_range(0.0, 30.0)) - fwd * 26.0
+		hp["cargo_uid"] = ""
+		grid.cargo.erase(cuid)
+		_recompute_metrics()
+		queue_redraw()
+		roof_layer.queue_redraw()
+		return {
+			"item_id": item_id,
+			"item_name": str(item_def.get("name", "Außen-Pod")),
+			"mass_kg": float(item_def.get("mass_kg", 25.0)),
+			"world_pos": world_pos,
+			"impulse": impulse,
+		}
+	return {}
+
+
 func trigger_test_explosion_and_damage() -> void:
 	var fp := grid.find_all_tiles_of_type("FLOOR")
 	var d1 := fp[mini(4, fp.size() - 1)] if not fp.is_empty() else Vector2i(9, 7)
@@ -789,6 +828,9 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 	_update_dynamic_lighting()
 
 	if GameState.game_paused:
+		return
+
+	if physics_locked:
 		return
 
 	if alert_mode == "RED_ALERT" and int(_spark_anim * 12.0) != int((_spark_anim - delta) * 12.0):
@@ -856,6 +898,13 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 				EventBus.flight_status_changed.emit("PILOT-BOT: UNTERWEGS (%.0f m)" % dist)
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, 85.0 * delta)
+
+	# M3: Retro-Audio-Hook — thruster_state_changed nur bei relevanter Änderung emittieren.
+	var rcs_now := has_manual_input
+	if absf(thrust_active - _last_thruster_thrust) > 0.06 or rcs_now != _last_thruster_rcs:
+		_last_thruster_thrust = thrust_active
+		_last_thruster_rcs = rcs_now
+		EventBus.thruster_state_changed.emit(thrust_active, rcs_now)
 
 	if velocity.length() > max_spd:
 		velocity = velocity.normalized() * max_spd

@@ -26,6 +26,8 @@ var cli_build_demo: bool = false
 var cli_red_alert: bool = false
 var cli_lights_off: bool = false
 var cli_undocked: bool = false
+var cli_docking_demo: bool = false
+var cli_jettison_demo: bool = false
 
 var _frames: int = 0
 var _captured: bool = false
@@ -63,6 +65,10 @@ func _ready() -> void:
 			cli_lights_off = true
 		elif arg == "--qa-undocked":
 			cli_undocked = true
+		elif arg == "--qa-docking-demo":
+			cli_docking_demo = true
+		elif arg == "--qa-jettison-demo":
+			cli_jettison_demo = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 

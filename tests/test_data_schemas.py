@@ -22,6 +22,8 @@ EXPECTED_CATALOGS = [
     "ship_modules",
     "passengers",
     "interactables",
+    "locations",
+    "factions",
 ]
 
 
@@ -208,6 +210,86 @@ def test_bundled_fonts_and_core_assets_exist() -> None:
         "portraits/bases/body_nova_bald.png",
     ]:
         assert (assets_dir / rel).exists(), f"Missing asset {rel}"
+
+
+def test_locations_and_factions_cross_references() -> None:
+    """M3: Sector-Kataloge (Andockziele, Fraktionen, Patrouillenrouten) gegenseitig prüfen."""
+    locs = {l["id"]: l for l in load_catalog("locations")["items"]}
+    assert {"vespera_iv", "kestrel_hub", "die_drift", "fortuna_rex"}.issubset(locs)
+
+    assets_dir = DATA_DIR.parent / "assets" / "sprites" / "sector"
+    for rel in [
+        "station_kestrel_hub.png", "wreck_drift_04.png", "fortuna_rex.png",
+        "patrol_corvette.png", "tugboat_drone.png", "docking_collar_ring.png",
+        "cargo_pod_drift.png",
+    ]:
+        assert (assets_dir / rel).exists(), f"Missing sector/docking asset {rel}"
+
+    dockable = [l for l in locs.values() if l.get("dockable")]
+    assert len(dockable) >= 3, "Expected at least 3 dockable locations"
+    for loc in dockable:
+        d = loc["dock"]
+        assert d["capture_dist"] > 0 and d["capture_lateral"] > 0
+        assert 0 < d["max_safe_speed_ms"] < 200
+        assert d["tug_fee_credits"] >= 0 and d["clean_bonus_credits"] >= 0
+        assert len(d["collar_offset"]) == 2 and "approach_deg" in d
+        assert d["pre_stage_dist"] >= 80
+        sk = loc.get("sprite_key", "")
+        if sk:
+            assert (assets_dir / f"{sk}.png").exists(), f"Missing sprite for {loc['id']}: {sk}"
+
+    facs = {f["id"]: f for f in load_catalog("factions")["items"]}
+    assert len(facs) >= 3
+    for f in facs.values():
+        assert f["disposition"] in ("lawful", "friendly", "hostile")
+        assert f["sensor_profile_m"] > 0 and f["scan_range_m"] > 0
+
+    routes = load_catalog("factions")["patrol_routes"]
+    assert len(routes) >= 3
+    covered: set[str] = set()
+    for r in routes:
+        assert r["faction_id"] in facs, f"Route {r['id']} references unknown faction"
+        assert len(r["waypoints"]) >= 2
+        for wp in r["waypoints"]:
+            assert len(wp) == 2 and all(isinstance(v, (int, float)) for v in wp)
+        cone = r["cone"]
+        assert 5.0 <= cone["half_angle_deg"] <= 60.0
+        assert cone["range_m"] > 0 and 0 < cone["scan_strength"] <= 1.0
+        assert float(r["speed_ms"]) > 0
+        for cov in r.get("covers", []):
+            assert cov in locs, f"Route {r['id']} covers unknown location {cov}"
+            covered.add(cov)
+    for loc in dockable:
+        assert loc["id"] in covered, f"Dockable location {loc['id']} has no patrol coverage"
+
+
+def test_m3_wiring_guards() -> None:
+    """M3: AudioManager-Autoload, EventBus-M3-Signale & Katalog-Registrierung dürfen nie fehlen."""
+    godot_dir = DATA_DIR.parent
+    # EventBus muss die M3-Signale definieren, an die AudioManager defensiv bindet.
+    eb = (godot_dir / "autoload" / "EventBus.gd").read_text(encoding="utf-8")
+    for sig in [
+        "docking_state_changed", "docking_clamp_locked", "docking_impact",
+        "thruster_state_changed", "weapon_fired", "patrol_pursuit_changed",
+        "sector_zone_changed", "prox_alarm_ping", "ui_click",
+        "external_pod_jettisoned", "drift_pod_retrieved", "tug_called",
+    ]:
+        assert f"signal {sig}" in eb, f"EventBus missing M3 signal {sig}"
+    # AudioManager muss als Autoload registriert sein (RadioWidget sucht /root/AudioManager).
+    pg = (godot_dir / "project.godot").read_text(encoding="utf-8")
+    assert "AudioManager=" in pg and "autoload/AudioManager.gd" in pg
+    # Scharfe-Textur-Lock (M2) muss Editor-Re-Saves überleben.
+    assert "default_texture_filter=1" in pg
+    # DataRegistry muss die neuen Kataloge laden.
+    dr = (godot_dir / "autoload" / "DataRegistry.gd").read_text(encoding="utf-8")
+    assert '"locations"' in dr and '"factions"' in dr
+    # Die M3-Runtime-Skripte müssen existieren.
+    for rel in [
+        "scripts/world/DockingController.gd",
+        "scripts/world/DockingHudOverlay.gd",
+        "scripts/world/DriftCargoPod.gd",
+    ]:
+        assert (godot_dir / rel).exists(), f"Missing M3 script {rel}"
 
 
 def test_no_external_ip_names_in_game_data_or_ui() -> None:

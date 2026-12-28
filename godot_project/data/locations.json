@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "sector": {
+    "id": "kestrel_rand",
+    "name": "SEKTOR: KESTREL-RAND",
+    "default_danger": 0.2,
+    "bounds_radius_px": 3600.0
+  },
+  "items": [
+    {
+      "id": "vespera_iv",
+      "name": "PLANET: VESPERA-IV",
+      "kind": "planet",
+      "sector_pos": [-1750, -1050],
+      "sprite_key": "",
+      "sprite_size": 0.0,
+      "color": "#7CC4FF",
+      "profile_m": 2600.0,
+      "initial_angle_deg": 0.0,
+      "danger_level": 0.15,
+      "zone_radius": 1400.0,
+      "dockable": false,
+      "services": ["bar_rostige_duese", "werft_orbit", "untergrundclub_keller7"],
+      "description": "Stickstoffozean-Planet am Rand. Die Bar 'Rostige Düse' und der Untergrundclub Keller-7 warten auf Kundschaft (M5)."
+    },
+    {
+      "id": "kestrel_hub",
+      "name": "STATION: KESTREL-HUB",
+      "kind": "station",
+      "sector_pos": [360, -250],
+      "sprite_key": "station_kestrel_hub",
+      "sprite_size": 250.0,
+      "color": "#22E3FF",
+      "profile_m": 1200.0,
+      "initial_angle_deg": 0.0,
+      "danger_level": 0.35,
+      "zone_radius": 950.0,
+      "dockable": true,
+      "services": ["werft", "hangar", "lackierung", "reparatur", "markt"],
+      "description": "Zivile Handels- & Werftstation am Kestrel-Rand. Haupt-Anlegeplatz für Kurier-Schiffe.",
+      "dock": {
+        "collar_offset": [0, 168],
+        "approach_deg": 270.0,
+        "pre_stage_dist": 150.0,
+        "capture_dist": 96.0,
+        "capture_lateral": 36.0,
+        "max_safe_speed_ms": 26.0,
+        "drift_vel": [0, 0],
+        "drift_rot_deg_s": 2.2,
+        "tug_fee_credits": 140,
+        "clean_bonus_credits": 60
+      }
+    },
+    {
+      "id": "die_drift",
+      "name": "WRACK: DRIFT-04",
+      "kind": "wreck",
+      "sector_pos": [-680, 320],
+      "sprite_key": "wreck_drift_04",
+      "sprite_size": 184.0,
+      "color": "#F2B134",
+      "profile_m": 300.0,
+      "initial_angle_deg": -20.0,
+      "danger_level": 0.7,
+      "zone_radius": 800.0,
+      "dockable": true,
+      "services": ["salvage", "blackmarket", "dead_drop_zone"],
+      "description": "Treibendes Bergungswrack im Trümmerfeld. Driftet & rotiert —perfillose Annäherung empfohlen. Hochgefährliches Revier der Kobal-Kartell-Berger.",
+      "dock": {
+        "collar_offset": [-46, 58],
+        "approach_deg": 315.0,
+        "pre_stage_dist": 150.0,
+        "capture_dist": 84.0,
+        "capture_lateral": 30.0,
+        "max_safe_speed_ms": 17.0,
+        "drift_vel": [7, -4],
+        "drift_rot_deg_s": -1.1,
+        "tug_fee_credits": 95,
+        "clean_bonus_credits": 80
+      }
+    },
+    {
+      "id": "fortuna_rex",
+      "name": "M.S. FORTUNA REX",
+      "kind": "casino",
+      "sector_pos": [1480, -680],
+      "sprite_key": "fortuna_rex",
+      "sprite_size": 310.0,
+      "color": "#FF3E8A",
+      "profile_m": 1600.0,
+      "initial_angle_deg": 8.6,
+      "danger_level": 0.5,
+      "zone_radius": 1100.0,
+      "dockable": true,
+      "services": ["casino", "bar", "high_end_chrom", "geldwaesche"],
+      "description": "Rotierender Luxuskasino-Riese. Seine Drehung macht den Anflug zur echten Ports-of-Call-Probe.",
+      "dock": {
+        "collar_offset": [0, 205],
+        "approach_deg": 270.0,
+        "pre_stage_dist": 160.0,
+        "capture_dist": 100.0,
+        "capture_lateral": 38.0,
+        "max_safe_speed_ms": 23.0,
+        "drift_vel": [0, 0],
+        "drift_rot_deg_s": 1.4,
+        "tug_fee_credits": 210,
+        "clean_bonus_credits": 50
+      }
+    }
+  ]
+}

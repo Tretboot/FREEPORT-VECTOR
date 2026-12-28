@@ -39,14 +39,14 @@ var _box_end_world: Vector2 = Vector2.ZERO
 var _active_stance: String = "AUTO"
 
 # Sector contacts rendered with REAL transparent Nano Banana Sprites!
-var _sector_contacts: Array = [
-	{"name": "STATION: KESTREL-HUB", "pos": Vector2(360, -250), "type": "station", "tex_key": "station_kestrel_hub", "size": 250.0, "color": "#22E3FF", "profile_m": 1200.0},
-	{"name": "CPC ZOLL-KORVETTE", "pos": Vector2(680, 290), "type": "patrol", "tex_key": "patrol_corvette", "size": 162.0, "color": "#E63956", "profile_m": 600.0, "angle": 2.4},
-	{"name": "WRACK: DRIFT-04", "pos": Vector2(-680, 320), "type": "wreck", "tex_key": "wreck_drift_04", "size": 184.0, "color": "#F2B134", "profile_m": 300.0, "angle": -0.35},
-	{"name": "M.S. FORTUNA REX", "pos": Vector2(1480, -680), "type": "casino", "tex_key": "fortuna_rex", "size": 310.0, "color": "#FF3E8A", "profile_m": 1600.0, "angle": 0.15},
-]
+# M3: Statische Kontakte werden aus data/locations.json gebaut (_build_sector_contacts),
+# Patrouillen-Kontakte aus data/factions.json vom DockingController geleitet & bewegt.
+var _sector_contacts: Array = []
 var _sector_tex: Dictionary = {}
 var _stars: Array = []
+
+# M3: Sector Docking & Security Core (Andock-Manöver, Patrouillen, Jettison-Pods)
+var docking: DockingController = null
 
 # UI references
 var _hud_layer: CanvasLayer
@@ -83,12 +83,11 @@ var _insp_vals_lbl: Label
 
 var _log_lines: Array[String] = []
 var _hud_refresh_timer: float = 0.0
-var _patrol_phase: float = 0.0
-var _station_rot: float = 0.0
 var _hovered_unit: CrewUnit = null
 
 
 func _ready() -> void:
+	_build_sector_contacts()
 	_load_sector_textures()
 	_generate_starfield()
 
@@ -102,6 +101,13 @@ func _ready() -> void:
 
 	ship = ShipEntity.new()
 	add_child(ship)
+
+	# M3: Sector-Docking- & Security-Core (Patrouillen, Andock-Manöver, Jettison-Pods, Docking-HUD).
+	docking = DockingController.new()
+	docking.name = "DockingController"
+	add_child(docking)
+	docking.setup(ship, _sector_contacts)
+	EventBus.docking_state_changed.connect(_on_docking_state_changed)
 
 	selection_overlay = Node2D.new()
 	selection_overlay.z_index = 40
@@ -134,11 +140,14 @@ func _ready() -> void:
 	EventBus.inspection_emergency_window.connect(func(rsn, sec, cost, ch): _tactile_overlay.open_emergency_window(rsn, sec, cost, ch))
 	EventBus.inspection_finished.connect(_on_inspection_finished)
 
-	if QaCapture.cli_undocked:
+	if QaCapture.cli_undocked or QaCapture.cli_docking_demo or QaCapture.cli_jettison_demo:
 		_set_docked(false, "")
-		ship.global_position = Vector2(-240, 220)
+		if QaCapture.cli_undocked and not QaCapture.cli_docking_demo and not QaCapture.cli_jettison_demo:
+			ship.global_position = Vector2(-240, 220)
 	else:
 		_set_docked(true, "STATION: KESTREL-HUB")
+		if docking != null:
+			docking.set_initial_docked("kestrel_hub")
 
 	_on_metrics_updated(ship.metrics)
 	_update_dynamic_hud()
@@ -157,6 +166,10 @@ func _ready() -> void:
 		ship.set_alert_mode("RED_ALERT")
 	if QaCapture.cli_build_demo:
 		_install_qa_build_demo()
+	if QaCapture.cli_docking_demo and docking != null:
+		docking.setup_demo_approach("kestrel_hub")
+	if QaCapture.cli_jettison_demo and docking != null:
+		docking.setup_jettison_demo()
 	if not QaCapture.cli_open_panel.is_empty():
 		var idef := DataRegistry.get_by_id("interactables", QaCapture.cli_open_panel)
 		if not idef.is_empty():
@@ -210,6 +223,34 @@ func _setup_world_lighting_and_bloom() -> void:
 			add_child(slt)
 
 
+func _build_sector_contacts() -> void:
+	## M3: Sektor-Kontakte aus data/locations.json (Patrouillen fügt der DockingController
+	## aus data/factions.json hinzu). Gleiche Dict-Struktur wie bisherige Hardcodes.
+	_sector_contacts.clear()
+	for loc in DataRegistry.get_list("locations"):
+		var kind := str(loc.get("kind", "station"))
+		var ctype := "station"
+		match kind:
+			"wreck":
+				ctype = "wreck"
+			"casino":
+				ctype = "casino"
+			"planet":
+				ctype = "planet"
+		var p_arr: Array = loc.get("sector_pos", [0, 0])
+		_sector_contacts.append({
+			"name": str(loc.get("name", "?")),
+			"pos": Vector2(float(p_arr[0]), float(p_arr[1])),
+			"type": ctype,
+			"tex_key": str(loc.get("sprite_key", "")),
+			"size": float(loc.get("sprite_size", 200.0)),
+			"color": str(loc.get("color", "#22E3FF")),
+			"profile_m": float(loc.get("profile_m", 800.0)),
+			"angle": deg_to_rad(float(loc.get("initial_angle_deg", 0.0))),
+			"location_id": str(loc.get("id", "")),
+		})
+
+
 func _load_sector_textures() -> void:
 	for k in ["patrol_corvette", "station_kestrel_hub", "wreck_drift_04", "fortuna_rex"]:
 		var t := PortraitRenderer.load_tex("res://assets/sprites/sector/%s.png" % k)
@@ -234,11 +275,10 @@ func _is_flight_mode() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not GameState.game_paused:
-		_patrol_phase += delta * 0.22
-		_station_rot += delta * 0.08
-		_sector_contacts[1]["pos"] = Vector2(680.0 + cos(_patrol_phase) * 220.0, 290.0 + sin(_patrol_phase) * 165.0)
-		_sector_contacts[1]["angle"] = _patrol_phase + PI * 0.5
+	# M3: Patrouillen-Routen, Andock-Zustandsmaschine, Jettison-Pods & Zonen laufen
+	# jetzt komplett im DockingController (Daten aus locations.json / factions.json).
+	if not GameState.game_paused and docking != null:
+		docking.step(delta)
 
 	if Input.is_action_pressed("zoom_in"):
 		target_zoom = clampf(target_zoom * (1.0 + delta * 1.8), 0.22, 2.8)
@@ -271,8 +311,11 @@ func _process(delta: float) -> void:
 	ship.step_flight(delta, _is_flight_mode(), get_global_mouse_position())
 	# Auto-undock cleanly if player engages engines or autopilot while docked!
 	if is_docked and (ship.thrust_active > 0.10 or ship.autopilot_active):
-		_set_docked(false, "")
-		_push_log("DOCK", "Andockklammern gelöst — im freien Raum! Upgrades/Umbau wieder am nächsten Raumdock verfügbar.")
+		if docking != null:
+			docking.force_undock("Thruster")
+		else:
+			_set_docked(false, "")
+			_push_log("DOCK", "Andockklammern gelöst — im freien Raum! Upgrades/Umbau wieder am nächsten Raumdock verfügbar.")
 
 	# Smooth atmospheric lighting transition (Normal / Lights-Off / Red Alert / Space 3D-FX!)
 	if world_modulate != null:
@@ -422,6 +465,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_E:
 			_toggle_dock_action()
+			return
+		if event.keycode == KEY_R:
+			if docking != null:
+				docking.request_rcs_brake()
+			return
+		if event.keycode == KEY_T:
+			if docking != null:
+				docking.request_tug()
+			return
+		if event.keycode == KEY_X:
+			if docking != null:
+				docking.skip_tug_express()
+			return
+		if event.keycode == KEY_J:
+			if docking != null:
+				docking.jettison_pod()
 			return
 		if event.keycode == KEY_C:
 			cam_pan_offset = Vector2.ZERO
@@ -740,16 +799,20 @@ func _draw_sector_space() -> void:
 		var col := Color(str(ct["color"]))
 		if dist <= sensor_r:
 			var ang := float(ct.get("angle", 0.0))
-			if str(ct["type"]) == "station":
-				ang = _station_rot
 			if str(ct["type"]) == "patrol":
+				var cone_range := float(ct.get("cone_range", 360.0))
+				var cone_half := float(ct.get("cone_half", 0.35))
+				var pursuing := bool(ct.get("pursuit", false))
+				var cone_col := Color(0.95, 0.25, 0.30, 0.34) if pursuing else Color(0.9, 0.22, 0.34, 0.20)
 				var cone := PackedVector2Array([
 					pos,
-					pos + Vector2(360, 0).rotated(ang - 0.35),
-					pos + Vector2(360, 0).rotated(ang + 0.35),
+					pos + Vector2(cone_range, 0).rotated(ang - cone_half),
+					pos + Vector2(cone_range, 0).rotated(ang + cone_half),
 				])
-				world_backdrop.draw_colored_polygon(cone, Color(0.9, 0.22, 0.34, 0.20))
-				world_backdrop.draw_polyline(PackedVector2Array([cone[0], cone[1], cone[2], cone[0]]), Color(0.9, 0.22, 0.34, 0.55), 1.5)
+				world_backdrop.draw_colored_polygon(cone, cone_col)
+				world_backdrop.draw_polyline(PackedVector2Array([cone[0], cone[1], cone[2], cone[0]]), Color(0.9, 0.22, 0.34, 0.75 if pursuing else 0.55), 1.5)
+				if pursuing:
+					world_backdrop.draw_string(font, pos + Vector2(30, 28), "! VERFOLGUNG !", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#FF3E56"))
 
 			var tex: Texture2D = _sector_tex.get(str(ct.get("tex_key", "")))
 			var sz := float(ct.get("size", 160.0))
@@ -1164,7 +1227,7 @@ func _build_hud() -> void:
 	bvbox.add_theme_constant_override("separation", 3)
 	bottom.add_child(bvbox)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen / Fracht ziehen / Box-Select   |   RMB: Squad / Pilot-Bot   |   B: Ausbau (Dock)   |   E: Dock   |   G: Rot-Alarm   |   H: Geheimfächer"
+	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen / Fracht / Box-Select   |   RMB: Squad / Pilot-Bot   |   B: Ausbau (Dock)   |   E: Andocken/Abbrechen   |   R: Drift-Bremse   |   T: Schlepper   |   X: Schnelldock   |   J: Pod abwerfen   |   G: Rot-Alarm"
 	UiThemeFactory.style_mono_label(keys_lbl, 11, "#22E3FF")
 	bvbox.add_child(keys_lbl)
 
@@ -1190,6 +1253,15 @@ func _build_hud() -> void:
 	_controls_modal = _build_controls_modal()
 	_controls_modal.visible = false
 	root.add_child(_controls_modal)
+
+	# --- FREEPORT FM RADIO WIDGET (M3: AudioManager-Verdrahtung über /root/AudioManager) ---
+	var radio := RadioWidget.new()
+	radio.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	radio.offset_left = -316
+	radio.offset_right = -14
+	radio.offset_top = -260
+	radio.offset_bottom = -184
+	root.add_child(radio)
 
 
 func _build_controls_modal() -> PanelContainer:
@@ -1314,6 +1386,16 @@ func _set_docked(docked: bool, station_name: String) -> void:
 
 
 func _toggle_dock_action() -> void:
+	if docking != null:
+		# M3: [E] startet/bricht das manuelle Andock-Manöver oder entklinkt sanft.
+		if is_docked:
+			docking.begin_undock()
+		elif docking.is_docking_ui_active():
+			docking.abort_docking()
+		else:
+			docking.begin_docking_approach()
+		_update_dynamic_hud()
+		return
 	if is_docked:
 		_set_docked(false, "")
 		_push_log("DOCK", "Abgedockt! Du kannst jetzt frei fliegen — Schiffs-Umbau ist bis zum nächsten Dock gesperrt.")
@@ -1321,8 +1403,23 @@ func _toggle_dock_action() -> void:
 		_set_docked(true, _nearby_dock_name)
 		_push_log("DOCK", "Angedockt bei %s! [B] Schiffs-Ausbau, Hangar, Lackierung & Reparatur freigeschaltet." % _nearby_dock_name)
 	else:
-		_push_log("DOCK", "Kein Raumdock in Reichweite (< 440 m). Fliege zu STATION: KESTREL-HUB oder M.S. FORTUNA REX!")
+		_push_log("DOCK", "Kein Raumdock in Reichweite (< 520 m). Fliege zu STATION: KESTREL-HUB, WRACK: DRIFT-04 oder M.S. FORTUNA REX!")
 	_update_dynamic_hud()
+
+
+func _on_docking_state_changed(state_name: String, location_id: String) -> void:
+	## M3-Brücke: Der DockingController führt Regie, die Scene spiegelt den Dock-Status
+	## für das Gating-UI (Werft/Hangar/Lackierung nur im Dock).
+	var low := state_name.to_lower()
+	if low == "docked":
+		_set_docked(true, _location_display_name(location_id))
+	elif low == "free_flight":
+		_set_docked(false, "")
+
+
+func _location_display_name(loc_id: String) -> String:
+	var loc := DataRegistry.get_by_id("locations", loc_id)
+	return str(loc.get("name", "RAUMDOCK")) if not loc.is_empty() else "RAUMDOCK"
 
 
 func _update_dock_gating_ui() -> void:
@@ -1374,11 +1471,13 @@ func _select_build_module(mid: String) -> void:
 
 
 func _open_dock_menu() -> void:
-	if not is_docked and not _nearby_dock_name.is_empty():
+	if not is_docked and docking != null and not _nearby_dock_name.is_empty():
+		docking.begin_docking_approach()
+	elif not is_docked and not _nearby_dock_name.is_empty():
 		_set_docked(true, _nearby_dock_name)
 	_drawer_panel.visible = true
 	UiThemeFactory.style_button(_drawer_toggle_btn, true, "#22E3FF")
-	_push_log("DOCK", "Angedockt bei %s — Werft, Lackierung, Schiffswechsel & Reparatur verfügbar!" % (docked_station_name if not docked_station_name.is_empty() else "Raumdock"))
+	_push_log("DOCK", "Andock-Anflug bei %s — nach Mag-Clamp-Fang sind Werft, Lackierung, Schiffswechsel & Reparatur verfügbar!" % (docked_station_name if not docked_station_name.is_empty() else _nearby_dock_name))
 
 
 func _install_qa_build_demo() -> void:
@@ -1520,13 +1619,8 @@ func _update_dynamic_hud() -> void:
 		UiThemeFactory.style_button(_red_alert_btn, ship.alert_mode == "RED_ALERT", "#FF3E56")
 	_on_metrics_updated(ship.metrics)
 
-	# Check proximity to sector stations / casino for Docking!
-	_nearby_dock_name = ""
-	for ct in _sector_contacts:
-		var ctype := str(ct["type"])
-		if (ctype == "station" or ctype == "casino") and ship.global_position.distance_to(ct["pos"]) <= 460.0:
-			_nearby_dock_name = str(ct["name"])
-			break
+	# M3: Nähe & Andock-Status kommen jetzt vom DockingController (locations.json).
+	_nearby_dock_name = docking.get_nearby_dock_name() if docking != null else ""
 
 	if _dock_status_btn != null:
 		if is_docked:
@@ -1540,7 +1634,8 @@ func _update_dynamic_hud() -> void:
 			UiThemeFactory.style_button(_dock_status_btn, false, "#6C84A3")
 
 	if _dock_prompt_panel != null:
-		_dock_prompt_panel.visible = (not is_docked) and (not _nearby_dock_name.is_empty()) and (not _build_bar.visible)
+		_dock_prompt_panel.visible = (not is_docked) and (not _nearby_dock_name.is_empty()) and (not _build_bar.visible) \
+			and (docking == null or not docking.is_docking_ui_active())
 		if _dock_prompt_panel.visible:
 			_dock_prompt_lbl.text = "RAUMDOCK IN REICHWEITE: %s" % _nearby_dock_name
 

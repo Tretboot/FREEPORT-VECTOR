@@ -326,6 +326,25 @@ func jettison_one_external_pod() -> String:
 	return ""
 
 
+func stow_retrieved_pod(item_id: String) -> Dictionary:
+	## Bergt einen eingefangenen Drift-Container: zuerst freier Mag-Clamp Hardpoint
+	## (Massen-Check), sonst ein freier Deck-Boden. Liefert {ok, reason}.
+	var item_def := DataRegistry.get_by_id("items", item_id)
+	var mass_kg := float(item_def.get("mass_kg", 25.0))
+	for hp in hardpoints.values():
+		if str(hp.get("cargo_uid", "")).is_empty() and str(hp.get("module_id", "")).is_empty() \
+				and mass_kg <= float(hp.get("max_mass_kg", 150.0)):
+			var hp_uid := spawn_cargo(item_id, hp["grid_pos"], true, str(hp["id"]))
+			hp["cargo_uid"] = hp_uid
+			return {"ok": true, "reason": "wieder an Mag-Clamp %s angeklinkt (Scan-Schatten aktiv!)" % str(hp["id"])}
+	var candidates := find_all_tiles_of_type("FLOOR") + find_all_tiles_of_type("CORRIDOR") + find_all_tiles_of_type("ENGINE_FLOOR")
+	for gp in candidates:
+		if get_cargo_at(gp).is_empty() and not installed_modules.has(gp):
+			spawn_cargo(item_id, gp, false, "")
+			return {"ok": true, "reason": "im Frachtraum verstaut."}
+	return {"ok": false, "reason": "Kein freier Laderaum — Container driftet weiter!"}
+
+
 func get_cargo_at(gp: Vector2i) -> Dictionary:
 	for c in cargo.values():
 		if str(c.get("carried_by", "")).is_empty() and c["grid_pos"] == gp:

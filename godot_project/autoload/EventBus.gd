@@ -43,3 +43,18 @@ signal passenger_event(unit_id: String, state_name: String, detail: String)
 
 # Toast / Log Feed
 signal log_message(category: String, text: String)
+
+# Milestone 3: Docking-Manöver, Zero-Docking-Jettison, Patrouillen & Retro-Audio-Hooks
+# (AudioManager bindet diese Signale defensiv — Namen & Argumentanzahl exakt halten!)
+signal docking_state_changed(state_name: String, location_id: String) # "FREE_FLIGHT" | "DOCKING_MANEUVER" | "CAPTURED" | "DOCKED" | "TUG_ACTIVE" | "UNDOCKING"
+signal docking_clamp_locked(location_id: String)
+signal docking_impact(intensity: float)
+signal thruster_state_changed(thrust_0_1: float, rcs_active: bool)
+signal weapon_fired(weapon_id: String)
+signal patrol_pursuit_changed(in_pursuit: bool, threat_level: float)
+signal sector_zone_changed(zone_id: String, danger_level: float)
+signal prox_alarm_ping(urgency: float)
+signal ui_click()
+signal external_pod_jettisoned(item_id: String, item_name: String, mass_kg: float, world_pos: Vector2, impulse: Vector2)
+signal drift_pod_retrieved(item_id: String, pod_uid: String)
+signal tug_called(location_id: String, fee_credits: int)
