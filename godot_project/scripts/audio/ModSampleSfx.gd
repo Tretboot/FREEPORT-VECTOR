@@ -311,9 +311,10 @@ func _update_engine_audio(delta: float) -> void:
 		var lf := AudioServer.get_bus_effect(eidx, 0) as AudioEffectLowPassFilter
 		if lf != null:
 			lf.cutoff_hz = cut
-	# Atmo/Hall-Bett: rausgezoomt => stärker, innen => fast aus.
+	# Atmo/Hall-Bett: rausgezoomt => stärker, innen => fast aus. v0.0.1.4: Fernpegel
+	# von -16 auf -22 dB (der 11-41-Hz-Bass-Teppich dröhnte sonst auf Kopfhörern).
 	if _ambient.stream != null:
-		_ambient.volume_db = lerpf(-48.0, -16.0, _ambient_level * (1.0 - _engine_inside * 0.6))
+		_ambient.volume_db = lerpf(-48.0, -22.0, _ambient_level * (1.0 - _engine_inside * 0.6))
 		_ambient.pitch_scale = 0.8
 		if _ambient_level > 0.02 and not _ambient.playing:
 			_ambient.play()
@@ -338,13 +339,18 @@ func _update_engine_audio(delta: float) -> void:
 	_engine_l.pitch_scale = pitch * (1.0 - det)
 	_engine_r.pitch_scale = pitch * (1.0 + det)
 	# Lautstärke: Grundpegel aus Schub & Sustain-Build-up.
-	var vol := lerpf(-30.0, -4.0, thrust) + lerpf(0.0, -10.0, _engine_sustain * thrust)
-	var lvol := vol + linear_to_db(maxf(gain_l, 0.001))
-	var rvol := vol + linear_to_db(maxf(gain_r, 0.001))
+	# v0.0.1.4-Fix ("überdröhnter Sound"): L/R/Sub stapelten sich vorher auf
+	# Vollpegel (je bis -4 dB, Sub bis -2 dB, Plus der korrelierten L/R-Summe)
+	# und die Innenraum-Dämpfung fehlte ganz. Jetzt: -4.5 dB Dupel-Kompensation
+	# pro Seite, Innenraum-Lowpass-Dämpfung restauriert, Sub zurückgenommen.
+	var vol := lerpf(-26.0, -6.0, thrust) + lerpf(0.0, -6.0, _engine_sustain * thrust)
+	var inside_cut := lerpf(0.0, -24.0, _engine_inside)
+	var lvol := vol - 4.5 + inside_cut + linear_to_db(maxf(gain_l, 0.001))
+	var rvol := vol - 4.5 + inside_cut + linear_to_db(maxf(gain_r, 0.001))
 	if active:
 		_engine_l.volume_db = lvol
 		_engine_r.volume_db = rvol
-		_engine_sub.volume_db = lerpf(-36.0, -6.0, thrust) + 4.0
+		_engine_sub.volume_db = lerpf(-40.0, -18.0, thrust) + inside_cut
 		_engine_sub.pitch_scale = lerpf(0.4, 0.9, thrust)
 		if not _engine_l.playing:
 			_engine_l.play()

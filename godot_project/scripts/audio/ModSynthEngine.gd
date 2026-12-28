@@ -18,9 +18,11 @@ const PAULA_LPF_HZ: float = 5200.0
 ## v0.0.1.2 Playtest: dynamischer "Fern-Hall" — rausgezoomt (Strategic View) wird die
 ## Musik tiefer (LPF) & halliger, reingezoomt klar. Effektslot 1 = Zoom-LPF, 2 = Reverb.
 const ZOOM_LPF_NEAR_HZ: float = 18000.0
-const ZOOM_LPF_FAR_HZ: float = 820.0
+## v0.0.1.4-Fix: 820 Hz war ein dumpf-dröhnender Wummerton statt "Raum hall" —
+## jetzt bleibt die Musik verständlich dunkel; Reverb-Fernpegel milde.
+const ZOOM_LPF_FAR_HZ: float = 2400.0
 const ZOOM_REVERB_WET_NEAR_DB: float = -60.0
-const ZOOM_REVERB_WET_FAR_DB: float = -7.0
+const ZOOM_REVERB_WET_FAR_DB: float = -14.0
 const PAN_NEAR: float = 0.70
 const PAN_FAR: float = 0.30
 const MAX_BLOCK: int = 4096
@@ -226,7 +228,7 @@ func set_zoom_atmosphere(fraction_0_1: float) -> void:
 	var rev := AudioServer.get_bus_effect(idx, 2) as AudioEffectReverb
 	if rev != null:
 		rev.wet = lerpf(ZOOM_REVERB_WET_NEAR_DB, ZOOM_REVERB_WET_FAR_DB, pow(f, 1.6))
-		rev.room_size = lerpf(0.62, 0.94, f)
+		rev.room_size = lerpf(0.62, 0.80, f)
 
 
 func set_paula_filter(enabled: bool) -> void:
