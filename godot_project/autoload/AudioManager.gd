@@ -87,6 +87,18 @@ var paula_filter_enabled: bool = true
 var synth: ModSynthEngine = null
 var sfx: ModSampleSfx = null
 
+# --- Audio Binding Constants ---
+const BIND_NONE = "none"
+const BIND_FACTION = "faction"
+const BIND_NPC = "npc"
+
+# Maps specific tracks to specific entities
+# Example: "freeport_fm_alert_03.mod" (Machine Head) -> "pirates"
+const TRACK_BINDINGS: Dictionary = {
+	"freeport_fm_alert_03.mod": {"type": BIND_FACTION, "id": "pirates"},
+	"freeport_fm_sector_01.mod": {"type": BIND_NPC, "id": "mystery_ship_01"},
+}
+
 var _playlist: Array[Dictionary] = [] # {path, file_name, title, mood, source_root}
 var _mood_buckets: Dictionary = {
 	MOOD_POLICE: [],
@@ -96,6 +108,7 @@ var _mood_buckets: Dictionary = {
 	MOOD_MENU: [],
 }
 var _current_index: int = -1
+var _current_queue: Array = []
 var _current_track: Dictionary = {}
 var _parsed_cache: Dictionary = {} # path -> ModParser
 var _headless: bool = false
@@ -220,6 +233,11 @@ static func classify_mood(file_name: String, title: String = "") -> String:
 
 ## Start-/Menümusik (CharGen & künftiges Intro). Fällt ohne MENU-Bucket auf SECTOR zurück.
 func play_menu_music() -> void:
+	# v0.0.1.2-Fix: Läuft die MENU-Track schon (z. B. vom Intro gestartet), nicht
+	# neu starten — sonst würde der C64-Opener beim Intro→CharGen-Wechsel von vorne
+	# beginnen (MENU-Bucket hat genau 1 Track).
+	if _current_index >= 0 and String(_current_track.get("mood", "")) == MOOD_MENU:
+		return
 	_play_mood(MOOD_MENU, true)
 
 
@@ -372,20 +390,33 @@ func _play_mood(mood: String, force_restart: bool) -> void:
 	if mode != MODE_AUTO or _playlist.is_empty():
 		_emit_track_changed()
 		return
-	# Avoid jarring restarts if already playing a track from the same mood (except POLICE!)
-	if not force_restart and _current_index >= 0 and String(_current_track.get("mood", "")) == mood and mood != MOOD_POLICE:
+
+	# v0.0.1.2-Fix: Bei wiederholten gleichen Mood-Events (DockingController emitet
+	# DOCKED mehrfach: set_initial_docked, State-Wechsel, Clamp-Lock) den aktuellen
+	# Track weiterspielen lassen. Ohne diese Guard würde die Shuffle-Queue bei jedem
+	# Event den nächsten Track ziehen -> hörbares Springen alle paar Sekunden.
+	# Die Fair-Rotation gilt damit: Queue rückt erst beim echten Mood-Wechsel vor.
+	if not force_restart and _current_index >= 0 \
+			and String(_current_track.get("mood", "")) == mood and mood != MOOD_POLICE:
 		_emit_track_changed()
 		return
-	var bucket: Array = _mood_buckets.get(mood, [])
-	if bucket.is_empty():
-		bucket = _mood_buckets.get(MOOD_SECTOR, [])
-	if bucket.is_empty():
+	
+	# FAIR ROTATION Logic: Use a shuffle-queue per mood
+	if _current_queue.is_empty() or String(_current_track.get("mood", "")) != mood:
+		var bucket: Array = _mood_buckets.get(mood, [])
+		if bucket.is_empty():
+			bucket = _mood_buckets.get(MOOD_SECTOR, [])
+		
+		_current_queue = bucket.duplicate()
+		_current_queue.shuffle()
+		
+	if _current_queue.is_empty():
 		_play_index(0, true)
 		return
-	var pick_idx := int(bucket[0])
-	if bucket.size() > 1 and pick_idx == _current_index:
-		pick_idx = int(bucket[1])
-	_play_index(pick_idx, true)
+		
+	var pick_idx := int(_current_queue.pop_front())
+	_play_index(pick_idx, true if force_restart else false)
+
 
 
 func _play_index(idx: int, use_fade: bool) -> void:
@@ -406,6 +437,28 @@ func _play_index(idx: int, use_fade: bool) -> void:
 			synth.load_mod(parsed)
 		synth.set_paused(mode == MODE_MUTE)
 	_emit_track_changed()
+
+## Trigger a specific track based on binding (Faction/NPC)
+func play_bound_track(binding_type: String, binding_id: String) -> void:
+	# v0.0.1.2-Fix: GDScript kann keine Tuple-Unpacking in For-Loops
+	# ("for k, v in dict:" ist ein Parse-Error) — vorher hat das den gesamten
+	# Audio-Manager-Autoload beim Start zum Absturz gebracht!
+	for track_file in TRACK_BINDINGS:
+		var data: Dictionary = TRACK_BINDINGS[track_file]
+		if data["type"] == binding_type and data["id"] == binding_id:
+			_play_track_direct(String(track_file))
+			return
+	# Fallback
+	_play_mood(MOOD_SECTOR, false)
+
+func _play_track_direct(track_file: String) -> void:
+	# Find the index in the playlist
+	for i in range(_playlist.size()):
+		if String(_playlist[i]["file_name"]) == track_file:
+			_play_index(i, true)
+			return
+	# Fallback if not in playlist
+	_play_mood(MOOD_SECTOR, false)
 
 
 func _emit_track_changed() -> void:

@@ -1,0 +1,229 @@
+{
+  "generated": "2026-12-28",
+  "source": "ProTracker-Header (Modultitel/Pattern-Names) + Original-Dateinamen aus mod/",
+  "note": "Credits aus den MOD-Dateien extrahiert; 'original' = eigene FREEPORT-FM-Tracks. Rechtsinhaber koennen sich jederzeit beim Projekt melden.",
+  "tracks": [
+    {
+      "file": "freeport_alert_original.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Alert Original",
+      "original": true
+    },
+    {
+      "file": "freeport_customs_sweep.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Customs Sweep",
+      "original": true
+    },
+    {
+      "file": "freeport_dock_lounge.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Dock Lounge",
+      "original": true
+    },
+    {
+      "file": "freeport_fm_alert_01.mod",
+      "artist": "",
+      "title": "black magic",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_alert_02.mod",
+      "artist": "DREAMFISH",
+      "title": "Sine-ister",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_alert_03.mod",
+      "artist": "Machine Head",
+      "title": "davidian.1994",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_alert_04.mod",
+      "artist": "Scooter",
+      "title": "hyper Hyper -hyper mix",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_alert_05.mod",
+      "artist": "",
+      "title": "Terminator2",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_alert_06.mod",
+      "artist": "XTD",
+      "title": "## bad voices ##",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_01.mod",
+      "artist": "",
+      "title": "(c) sae 1990 aka Whisk",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_02.mod",
+      "artist": "A-ha",
+      "title": "Take on me (Chip tune short)",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_03.mod",
+      "artist": "",
+      "title": "basehead",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_04.mod",
+      "artist": "bass madness",
+      "title": "the judge",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_05.mod",
+      "artist": "Black",
+      "title": "wonderful life (synth) - 1986",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_06.mod",
+      "artist": "Bronski Beat",
+      "title": "Smalltown Boy .1984",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_07.mod",
+      "artist": "Didjeridoo music",
+      "title": "Breathe",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_08.mod",
+      "artist": "Queen",
+      "title": "I Want To Break Free",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_09.mod",
+      "artist": "Snap",
+      "title": "The power (snaps basic mix)",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_10.mod",
+      "artist": "Snap!",
+      "title": "Ooops up - by Varthall",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_dock_11.mod",
+      "artist": "Yelo",
+      "title": "OH YEAH.july 85 PT",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_menu_01.mod",
+      "artist": "",
+      "title": "oldfield c64",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_nights.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Fm Nights",
+      "original": true
+    },
+    {
+      "file": "freeport_fm_police_01.mod",
+      "artist": "Mo-Do",
+      "title": "Eins Zwei Polizei - (Remix, German pop) -1995",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_01.mod",
+      "artist": "",
+      "title": "DR WHO THEME",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_02.mod",
+      "artist": "",
+      "title": "magnetic fields 2 (mix)",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_03.mod",
+      "artist": "OLOF GUSTAFSSON",
+      "title": "Light of Day",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_04.mod",
+      "artist": "Orbital",
+      "title": "Chimera (orbital perhaps)",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_05.mod",
+      "artist": "RIB",
+      "title": "Stardust (Title)",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_06.mod",
+      "artist": "",
+      "title": "Tenochtitlan",
+      "original": false
+    },
+    {
+      "file": "freeport_fm_sector_07.mod",
+      "artist": "",
+      "title": "The_wall (bad synth version)",
+      "original": false
+    },
+    {
+      "file": "freeport_kobal_hunt.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Kobal Hunt",
+      "original": true
+    },
+    {
+      "file": "freeport_lane_wander.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Lane Wander",
+      "original": true
+    },
+    {
+      "file": "freeport_nebula_hum.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Nebula Hum",
+      "original": true
+    },
+    {
+      "file": "freeport_patrol.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Patrol",
+      "original": true
+    },
+    {
+      "file": "freeport_red_alert_one.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Red Alert One",
+      "original": true
+    },
+    {
+      "file": "freeport_sector_drift.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Sector Drift",
+      "original": true
+    },
+    {
+      "file": "freeport_sector_original.mod",
+      "artist": "TRETBOOT",
+      "title": "Freeport Sector Original",
+      "original": true
+    }
+  ]
+}

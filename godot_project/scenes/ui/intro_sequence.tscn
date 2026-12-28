@@ -1,0 +1,71 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/ChakraPetch-Bold.ttf" id="1_chakra"]
+[ext_resource type="FontFile" path="res://assets/fonts/Orbitron-Variable.ttf" id="2_orbitron"]
+[ext_resource type="Script" path="res://scripts/ui/intro_sequence.gd" id="3_script"]
+
+[node name="IntroSequence" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.02, 0.055, 1)
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="LabelTretboot" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.82, 0.88, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("1_chakra")
+theme_override_font_sizes/font_size = 30
+text = "TRETBOOT PRÄSENTIERT"
+horizontal_alignment = 1
+
+[node name="LabelTitle" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.906, 0.702, 0.29, 1)
+theme_override_colors/font_outline_color = Color(0.043, 0.102, 0.165, 1)
+theme_override_constants/outline_size = 12
+theme_override_fonts/font = ExtResource("2_orbitron")
+theme_override_font_sizes/font_size = 120
+text = "FREEPORT VECTOR"
+horizontal_alignment = 1
+
+[node name="CreditsPanel" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 80.0
+offset_top = 80.0
+offset_right = -80.0
+offset_bottom = -80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+
+Empty
