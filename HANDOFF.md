@@ -75,6 +75,7 @@
 - **Debug raus:** Szenario-Buttons (Inspektion/Pirat/Rot-Alarm/Explosion/Mishap) + `[G]` entfernt — **Regression-Guard in `pytest`**; Drawer = „SCHIFFSVERWALTUNG (NUR IM DOCK)"; CharGen-Return dezent im F1-Modal. Alle Playstates spielerisch erreichbar (Abfang→Inspektion, Piraten→Rot-Alarm).
 - **Engine-Fallbacks (Godot 4.7.2):** `light_mode`/`LIGHT_MODE_ADD` existiert in diesem Build **nicht** (2D-Lichter sind per default additiv — nur `PointLight2D` nutzen); `PackedVector2Array` hat kein `push_front` (→ `Array[Vector2]` mit `insert`/`remove_at`).
 - **Release v0.0.1:** Öffentliches Repo `Tretboot/FREEPORT-VECTOR`; Export-Presets (lokal, gitignoret) für Windows Desktop + Linux x86_64 (embedded PCK); Smoke-Tests bestanden (exe-eigener Screenshot + Linux-Headless-Lauf im Docker-Container); `release/` gitignoret — EXE/TARZ/Screenshots laufen nur als GitHub-Release-Assets.
+- **Music-Bugfix (v0.0.1-Relaunch):** `ModSynthEngine._ready()` deaktiverte sich dauerhaft, wenn `get_stream_playback()` im ersten Frame null liefert (bekannter Generator-Pitfall) → Symptom „SFX ja, Musik nein". Fix: lazy Akquise in `_process` + `get_diagnostics()`/`--qa-audio-probe` (verifiziert: playlist 11, loaded, playback_ready, row läuft, VU ≈ 0.53). Frischer 10er-Screenshot-Satz in `docs/screenshots/` (Release-Galerie inline im README & in den Release-Notes).
 
 ---
 

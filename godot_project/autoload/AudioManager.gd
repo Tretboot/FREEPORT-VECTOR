@@ -267,6 +267,21 @@ func get_harvest_report() -> Dictionary:
 	return sfx.get_harvest_report() if sfx != null else {}
 
 
+func get_audio_diagnostics() -> Dictionary:
+	## Diagnose für --qa-audio-probe: kompletter Audio-Pipeline-Zustand.
+	var d := {
+		"mode": mode,
+		"current_mood": current_mood,
+		"playlist_size": _playlist.size(),
+		"current_index": _current_index,
+		"headless": _headless,
+		"master_volume": master_volume,
+	}
+	if synth != null:
+		d["synth"] = synth.get_diagnostics()
+	return d
+
+
 func get_playlist() -> Array[Dictionary]:
 	return _playlist.duplicate(true)
 

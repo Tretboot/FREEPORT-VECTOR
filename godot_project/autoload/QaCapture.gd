@@ -29,6 +29,8 @@ var cli_undocked: bool = false
 var cli_docking_demo: bool = false
 var cli_jettison_demo: bool = false
 var cli_combat_demo: bool = false
+var cli_audio_probe: bool = false
+var _audio_probed: bool = false
 
 var _frames: int = 0
 var _captured: bool = false
@@ -72,6 +74,8 @@ func _ready() -> void:
 			cli_jettison_demo = true
 		elif arg == "--qa-combat-demo":
 			cli_combat_demo = true
+		elif arg == "--qa-audio-probe":
+			cli_audio_probe = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 
@@ -88,10 +92,19 @@ func _process(_delta: float) -> void:
 		_frames = 0
 		return
 
+	_frames += 1
+	if cli_audio_probe and not _audio_probed and _frames >= 150:
+		_audio_probed = true
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null and am.has_method("get_audio_diagnostics"):
+			print("[QA-AUDIO] ", JSON.stringify(am.call("get_audio_diagnostics")))
+		if cli_quit:
+			get_tree().quit(0)
+		return
+
 	if cli_screenshot.is_empty() or _captured:
 		return
 
-	_frames += 1
 	if _frames >= cli_wait_frames:
 		_captured = true
 		var resolved := resolve_repo_path(cli_screenshot)

@@ -63,6 +63,30 @@ Alle 11 FREEPORT-FM-Musiktracks sind **mitgelieferte Originalkompositionen** —
 
 ---
 
+## Screenshots
+
+**Charakter-Generator** — Spezies, Morphologie, Skills & Cyberware:
+![CharGen](docs/screenshots/01_chargen.png)
+
+**Innenraum angedockt** — Wusel-Crew, Konsolen & Schiffsverwaltung:
+![Innenraum](docs/screenshots/02_interior_hub.png)
+
+**Sektor-Flug** — Patrouillen, Sensoren & FREEPORT-FM-Radio:
+![Sektorflug](docs/screenshots/05_sector_flight.png)
+
+**Manuelles Andocken** — BRG/VCRS/VREL-Telemetrie & Fangkorridor:
+![Andocken](docs/screenshots/06_docking_hud.png)
+
+**Warnschüsse** — Laser illuminiert die normal-mapped Hülle:
+![Kampf](docs/screenshots/09_warning_shots.png)
+
+**Zoll-Inspektion** — Sichtkegel, Verdacht & Taktik-Panels:
+![Inspektion](docs/screenshots/10_inspection.png)
+
+Der komplette Satz (10 Aufnahmen) liegt in [`docs/screenshots/`](docs/screenshots/) und als Asset-Sammlung im [Release](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1).
+
+---
+
 ## Schnellstart & Smoke-Checks (Lokal)
 
 ```powershell

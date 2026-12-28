@@ -126,10 +126,29 @@ func _ready() -> void:
 		_player.bus = BUS_NAME
 		add_child(_player)
 		_player.play()
+		# WICHTIG: get_stream_playback() kann direkt nach play() null liefern (der
+		# Generator ist im ersten Frame noch nicht initialisiert).-früher hat das den
+		# Synth dauerhaft deaktiviert → Symptom: SFX ja, Musik nein. Jetzt: lazy
+		# Nachholen in _process, solange der Player läuft.
 		_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
-		if _playback == null:
-			_enabled = false
-			set_process(false)
+
+
+## Diagnose-Hook für --qa-audio-probe & QA-Logs.
+func get_diagnostics() -> Dictionary:
+	var bus_idx := AudioServer.get_bus_index(BUS_NAME)
+	return {
+		"enabled": _enabled,
+		"loaded": _loaded,
+		"paused": _paused,
+		"playback_ready": _playback != null,
+		"player_playing": _player != null and _player.playing,
+		"frames_available": _playback.get_frames_available() if _playback != null else -1,
+		"bus_exists": bus_idx >= 0,
+		"bus_volume_db": AudioServer.get_bus_volume_db(bus_idx) if bus_idx >= 0 else 99.0,
+		"order": _order,
+		"row": _row,
+		"vu_ch0": channel_levels[0] if channel_levels.size() > 0 else 0.0,
+	}
 
 
 ## True under --headless / Dummy audio driver, where no real output exists.
@@ -291,6 +310,13 @@ func _fade_finished() -> void:
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not _enabled:
+		return
+	# Lazy playback-Akquise (Generator kann im ersten Frame noch nicht liefern).
+	if _playback == null and _player != null:
+		if not _player.playing:
+			_player.play()
+		_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
 	if _playback != null:
 		var want := mini(_playback.get_frames_available(), MAX_PUSH_FRAMES)
 		if want > 0:
