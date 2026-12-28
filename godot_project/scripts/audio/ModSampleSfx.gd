@@ -324,7 +324,9 @@ func _update_engine_audio(delta: float) -> void:
 	var thrust := _engine_thrust
 	var active := thrust > 0.03
 	# Pitching: Grundpitch steigt mit Gas UND mit Sustain (Build-up-Effekt).
-	var pitch := lerpf(0.55, 1.0, thrust) * lerpf(1.0, 1.45, _engine_sustain)
+	# v0.0.1.4: Sustain-Anstieg 1.45x -> 1.25x (auf dem weichen Drone klingt
+	# 1.45x schon nach Chipmunk-Pitching).
+	var pitch := lerpf(0.60, 1.0, thrust) * lerpf(1.0, 1.25, _engine_sustain)
 	# Breite: mehr Triebwerke + Sustain => stärkerer Detune-Spread & Stereo-Breite.
 	var base_pan := _engine_balance * 0.45
 	var spread := clampf(0.15 + 0.25 * _engine_count / 8.0 + 0.35 * _engine_sustain, 0.0, 0.8)
@@ -335,7 +337,9 @@ func _update_engine_audio(delta: float) -> void:
 	var theta := (pan_pos + 1.0) * 0.25 * PI
 	var gain_l := sqrt(2.0) * cos(theta)
 	var gain_r := sqrt(2.0) * sin(theta)
-	var det := 0.01 + 0.05 * spread
+	# v0.0.1.4: gentle Detune (Breite) statt beating-Detune — auf dem weichen
+	# Drone erzeugt 1-5% Detune sonst langsures Wobbeln/Schweben.
+	var det := 0.003 + 0.009 * spread
 	_engine_l.pitch_scale = pitch * (1.0 - det)
 	_engine_r.pitch_scale = pitch * (1.0 + det)
 	# Lautstärke: Grundpegel aus Schub & Sustain-Build-up.
@@ -398,6 +402,13 @@ func harvest_from_paths(paths: Array) -> Dictionary:
 			if float(traits["rms"]) < 0.04:
 				continue
 			for slot in SFX_SLOTS:
+				# v0.0.1.4: engine_hum bleibt PROZEDURAL (weicher, gesättigter
+				# Bass-Drone). Ein rhythmisches MOD-Loop-Sample als Dauerton würde
+				# pulsieren (Pitch runter) und zwischen den L/R-Kopien schweben —
+				# genau das "überdröhnte" Bild. Aus den MODs kommen nur die
+				# One-Shot-Stings (Instrumente & funktionale SFX).
+				if slot == "engine_hum":
+					continue
 				var score := _score_sample_for_slot(slot, s, traits)
 				if score > float(best_scores[slot]) and score >= 1.5:
 					best_scores[slot] = score
