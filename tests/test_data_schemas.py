@@ -20,10 +20,12 @@ EXPECTED_CATALOGS = [
     "bot_mishaps",
     "ships",
     "ship_modules",
+    "engines",
     "passengers",
     "interactables",
     "locations",
     "factions",
+    "star_systems",
 ]
 
 

@@ -188,6 +188,7 @@ func _ready() -> void:
 	add_child(_graze_light)
 
 	EventBus.livery_changed.connect(_on_livery_changed)
+	EventBus.engine_changed.connect(func(_eid: String): _recompute_metrics(); queue_redraw())
 	EventBus.cargo_moved.connect(func(_u, _f, _t): _recompute_metrics())
 	EventBus.tile_damaged.connect(_on_tile_damaged)
 	EventBus.tile_repaired.connect(func(_gp): _recompute_metrics())
@@ -312,13 +313,13 @@ func _has_hostile_pirate() -> bool:
 
 
 func get_desired_world_ambient() -> Color:
-	var interior_amb := Color(0.58, 0.64, 0.73, 1.0)
+	var interior_amb := Color(0.79, 0.84, 0.90, 1.0)
 	if grid.lights_off:
-		interior_amb = Color(0.22, 0.28, 0.42, 1.0)
+		interior_amb = Color(0.24, 0.30, 0.44, 1.0)
 	elif alert_mode == "RED_ALERT":
 		var p := 0.5 + 0.5 * sin(_spark_anim * 6.5)
-		interior_amb = Color(0.24 + 0.08 * p, 0.11, 0.15, 1.0)
-	var space_amb := Color(0.72, 0.76, 0.84, 1.0)
+		interior_amb = Color(0.28 + 0.10 * p, 0.12, 0.16, 1.0)
+	var space_amb := Color(0.76, 0.80, 0.88, 1.0)
 	return interior_amb.lerp(space_amb, clampf(roof_alpha, 0.0, 1.0))
 
 
@@ -340,23 +341,23 @@ func _rebuild_interior_lights() -> void:
 				break
 		if not too_close:
 			placed_corridor.append(gp)
-			var lt := _make_interior_light(grid.tile_to_local_center(gp), Color("#CBEBFF"), 0.44, 1.75)
+			var lt := _make_interior_light(grid.tile_to_local_center(gp), Color("#D8EEFF"), 0.18, 1.65)
 			_corridor_lights.append({"node": lt, "phase": float(gp.x) * 0.55 + float(gp.y) * 0.25, "gp": gp})
 
-	# 2. Reactor Cyan Plasma Lights
+	# 2. Reactor Cyan Plasma Lights (tasteful accent glow — zero cyan-white floor blowout!)
 	for gp in grid.find_all_tiles_of_type("REACTOR"):
-		var rlt := _make_interior_light(grid.tile_to_local_center(gp), Color("#22E3FF"), 0.72, 2.05)
+		var rlt := _make_interior_light(grid.tile_to_local_center(gp), Color("#22E3FF"), 0.36, 1.80)
 		_reactor_lights.append(rlt)
 
 	# 3. Cockpit Bridge Tactical Blue-Cyan Light
 	var helm := grid.find_tile_of_type("COCKPIT_HELM")
 	if helm != Vector2i(-1, -1):
-		_accent_lights.append(_make_interior_light(grid.tile_to_local_center(helm), Color("#5CE6FF"), 0.52, 1.90))
+		_accent_lights.append(_make_interior_light(grid.tile_to_local_center(helm), Color("#5CE6FF"), 0.26, 1.75))
 
 	# 4. Airlock Warm Amber Beacon
 	var airlock := grid.find_tile_of_type("AIRLOCK")
 	if airlock != Vector2i(-1, -1):
-		_accent_lights.append(_make_interior_light(grid.tile_to_local_center(airlock), Color("#F2B134"), 0.56, 1.70))
+		_accent_lights.append(_make_interior_light(grid.tile_to_local_center(airlock), Color("#F2B134"), 0.28, 1.55))
 
 	# 5. Passenger Cabin Warm Soft Ceiling Light
 	var seats := grid.find_all_tiles_of_type("PASSENGER_SEAT")
@@ -365,16 +366,16 @@ func _rebuild_interior_lights() -> void:
 		for s in seats:
 			avg += grid.tile_to_local_center(s)
 		avg /= float(seats.size())
-		_accent_lights.append(_make_interior_light(avg + Vector2(0, 14), Color("#DFEEFF"), 0.42, 1.95))
+		_accent_lights.append(_make_interior_light(avg + Vector2(0, 14), Color("#E6F2FF"), 0.20, 1.80))
 
 	# 6. Aft Engine Thruster Glow Lights (range covers exterior hull too when flying!)
 	for gp in grid.find_all_tiles_of_type("THRUSTER"):
 		var tlt := PointLight2D.new()
 		tlt.texture = _light_radial_tex
-		tlt.position = grid.tile_to_local_center(gp) + Vector2(-22, 0)
+		tlt.position = grid.tile_to_local_center(gp) + Vector2(-28, 0)
 		tlt.color = Color("#22E3FF")
-		tlt.energy = 0.62
-		tlt.texture_scale = 2.0
+		tlt.energy = 0.42
+		tlt.texture_scale = 1.85
 		tlt.range_z_min = -10
 		tlt.range_z_max = 30
 		lights_root.add_child(tlt)
@@ -419,29 +420,29 @@ func _update_dynamic_lighting() -> void:
 			lt.energy = 0.04 * interior_vis
 			lt.texture_scale = 1.50
 		else:
-			lt.color = Color("#CBEBFF")
-			lt.energy = 0.44 * interior_vis
-			lt.texture_scale = 1.80
+			lt.color = Color("#D8EEFF")
+			lt.energy = 0.18 * interior_vis
+			lt.texture_scale = 1.65
 
-	var r_pulse := 0.92 + 0.22 * sin(_spark_anim * 4.2)
+	var r_pulse := 0.94 + 0.16 * sin(_spark_anim * 4.2)
 	for rlt in _reactor_lights:
 		if is_instance_valid(rlt):
 			rlt.enabled = interior_vis > 0.02
 			rlt.color = Color("#FF2848") if is_red else Color("#22E3FF")
-			rlt.energy = (0.95 if lights_dim else 0.72) * r_pulse * interior_vis
+			rlt.energy = (0.68 if lights_dim else 0.36) * r_pulse * interior_vis
 
 	for alt in _accent_lights:
 		if is_instance_valid(alt):
 			alt.enabled = interior_vis > 0.02
-			alt.energy = (0.28 if lights_dim else (0.30 if is_red else 0.45)) * interior_vis
+			alt.energy = (0.22 if lights_dim else (0.20 if is_red else 0.24)) * interior_vis
 
-	var canopy := Color(str(_livery.get("canopy_tint", "#22E3FF")))
+	var eng_def := GameState.get_active_engine()
+	var exhaust_col := Color(str(eng_def.get("exhaust_color", str(_livery.get("canopy_tint", "#22E3FF")))))
 	for tlt in _thruster_lights:
 		if is_instance_valid(tlt):
-			# M3.5: Bei volligem Schub wird der Motor-Glow warm-amber (Hitze!) statt rein cyan.
 			var heat := clampf(thrust_active, 0.0, 1.0)
-			tlt.color = canopy.lerp(Color("#FFB347"), heat * 0.45)
-			tlt.energy = 0.55 + thrust_active * 1.15 + 0.10 * sin(_spark_anim * 22.0)
+			tlt.color = exhaust_col.lerp(Color("#FFE8B0"), heat * 0.28)
+			tlt.energy = (0.22 if interior_vis > 0.5 else 0.56) + thrust_active * 1.15 + 0.08 * sin(_spark_anim * 22.0)
 
 
 func pulse_graze(color: Color, strength: float = 1.0, from_pos: Vector2 = Vector2.ZERO) -> void:
@@ -481,62 +482,86 @@ func _spawn_initial_crew_and_bots() -> void:
 	units_root.add_child(captain_unit)
 	units.append(captain_unit)
 
-	# 2. Starter Wusel Bots (placed cleanly on valid walkable tiles of ANY ship layout!)
-	var floor_pool := grid.find_all_tiles_of_type("FLOOR")
+	# 2. Persistent Career Crew (Normal Start = 1 loyal starter crewmate + any hired/rescued crew!)
+	var floor_pool := grid.find_all_tiles_of_type("CORRIDOR") + grid.find_all_tiles_of_type("FLOOR")
 	var helm_pos := grid.find_tile_of_type("COCKPIT_HELM")
 	var dock_pos := grid.find_tile_of_type("BOT_DOCK")
-	var idx_b := 0
-	for bot_def in DataRegistry.get_list("bots", "starter_bots"):
-		var bdef: Dictionary = bot_def.duplicate(true)
-		var ht: Array = bdef.get("home_tile", [6, 7])
-		var target_gp := Vector2i(int(ht[0]), int(ht[1]))
-		if not grid.is_walkable(target_gp):
-			if "PILOT" in bdef.get("programs", []) and helm_pos != Vector2i(-1, -1):
-				target_gp = helm_pos
-			elif "REPAIR" in bdef.get("programs", []) and dock_pos != Vector2i(-1, -1):
-				target_gp = dock_pos
-			elif not floor_pool.is_empty():
-				target_gp = floor_pool[(idx_b * 5) % floor_pool.size()]
-			else:
-				target_gp = grid.captain_spawn
-		bdef["home_tile"] = [target_gp.x, target_gp.y]
-		var b := CrewUnit.new()
-		b.setup_bot(grid, job_board, bdef)
-		units_root.add_child(b)
-		units.append(b)
-		idx_b += 1
+	var c_idx := 0
+	for crew_def in GameState.hired_crew:
+		var spawn_gp := grid.captain_spawn
+		var progs: Array = crew_def.get("programs", [])
+		if "PILOT" in progs and helm_pos != Vector2i(-1, -1):
+			spawn_gp = helm_pos
+		elif not floor_pool.is_empty():
+			spawn_gp = floor_pool[(c_idx * 3 + 1) % floor_pool.size()]
+		var cu := CrewUnit.new()
+		cu.setup_crew_member(grid, job_board, crew_def, spawn_gp)
+		units_root.add_child(cu)
+		units.append(cu)
+		c_idx += 1
 
-	# 3. Milestone 2 Passengers with Archetypes (Crowd-Cover VIP + Curious + Drunk + Undercover Pirate!)
-	var seat_tiles := grid.find_all_tiles_of_type("PASSENGER_SEAT")
-	var spawn_spots: Array[Vector2i] = []
-	for st in seat_tiles:
-		spawn_spots.append(st)
-	# Add clean standing lounge floor tiles adjacent to seats if fewer than 6 seats
-	for st in seat_tiles:
-		var south := st + Vector2i(0, 1)
-		if grid.get_tile(south) == "FLOOR" and not (south in spawn_spots):
-			spawn_spots.append(south)
+	# 3. Full Sandbox Bots & Passengers ONLY when specifically requested by QA flags
+	# (Normal Game Start stays lean: 1 small ship + 1 crew, earning bots/crew/passengers!)
+	var sandbox_qa := QaCapture.cli_start_inspection or QaCapture.cli_trigger_damage
+	if sandbox_qa:
+		var idx_b := 0
+		for bot_def in DataRegistry.get_list("bots", "starter_bots"):
+			var bdef: Dictionary = bot_def.duplicate(true)
+			var ht: Array = bdef.get("home_tile", [6, 7])
+			var target_gp := Vector2i(int(ht[0]), int(ht[1]))
+			if not grid.is_walkable(target_gp):
+				if "PILOT" in bdef.get("programs", []) and helm_pos != Vector2i(-1, -1):
+					target_gp = helm_pos
+				elif "REPAIR" in bdef.get("programs", []) and dock_pos != Vector2i(-1, -1):
+					target_gp = dock_pos
+				elif not floor_pool.is_empty():
+					target_gp = floor_pool[(idx_b * 5) % floor_pool.size()]
+				else:
+					target_gp = grid.captain_spawn
+			bdef["home_tile"] = [target_gp.x, target_gp.y]
+			var b := CrewUnit.new()
+			b.setup_bot(grid, job_board, bdef)
+			units_root.add_child(b)
+			units.append(b)
+			idx_b += 1
 
-	var archetypes_list := DataRegistry.get_list("passengers", "archetypes")
-	var arch_by_id: Dictionary = {}
-	for a in archetypes_list:
-		arch_by_id[str(a["id"])] = a
+		var seat_tiles := grid.find_all_tiles_of_type("PASSENGER_SEAT")
+		var spawn_spots: Array[Vector2i] = []
+		for st in seat_tiles:
+			spawn_spots.append(st)
+		for st in seat_tiles:
+			var south := st + Vector2i(0, 1)
+			if grid.get_tile(south) == "FLOOR" and not (south in spawn_spots):
+				spawn_spots.append(south)
+		var arch_by_id: Dictionary = {}
+		for a in DataRegistry.get_list("passengers", "archetypes"):
+			arch_by_id[str(a["id"])] = a
+		var manifest := ["vip_wanted_courier", "curious_tourist", "drunk_gambler", "undercover_pirate", "calm_commuter", "calm_commuter"]
+		for i in range(mini(manifest.size(), spawn_spots.size())):
+			var npc_prof := NpcGenerator.generate_random_profile(_rng, "passenger")
+			var arch: Dictionary = arch_by_id.get(manifest[i], {})
+			var p := CrewUnit.new()
+			p.setup_npc_passenger(grid, job_board, "npc_pass_%d" % i, npc_prof, spawn_spots[i], arch)
+			units_root.add_child(p)
+			units.append(p)
 
-	var manifest := [
-		"vip_wanted_courier",
-		"curious_tourist",
-		"drunk_gambler",
-		"undercover_pirate",
-		"calm_commuter",
-		"calm_commuter",
-	]
-	for i in range(mini(manifest.size(), spawn_spots.size())):
-		var npc_prof := NpcGenerator.generate_random_profile(_rng, "passenger")
-		var arch: Dictionary = arch_by_id.get(manifest[i], {})
-		var p := CrewUnit.new()
-		p.setup_npc_passenger(grid, job_board, "npc_pass_%d" % i, npc_prof, spawn_spots[i], arch)
-		units_root.add_child(p)
-		units.append(p)
+
+## Spawns a newly hired or rescued crew member right at the ship's Airlock!
+func add_crew_member(crew_def: Dictionary) -> CrewUnit:
+	var spawn_gp := grid.find_tile_of_type("AIRLOCK")
+	if spawn_gp == Vector2i(-1, -1) or not grid.is_walkable(spawn_gp):
+		spawn_gp = grid.captain_spawn
+	var cu := CrewUnit.new()
+	if bool(crew_def.get("is_bot", false)):
+		var bdef: Dictionary = crew_def.duplicate(true)
+		bdef["home_tile"] = [spawn_gp.x, spawn_gp.y]
+		cu.setup_bot(grid, job_board, bdef)
+	else:
+		cu.setup_crew_member(grid, job_board, crew_def, spawn_gp)
+	units_root.add_child(cu)
+	units.append(cu)
+	cu.show_bubble("An Bord gemeldet, Captain!", 3.2)
+	return cu
 
 
 func _get_sculpted_hull_rect() -> Rect2:
@@ -546,6 +571,11 @@ func _get_sculpted_hull_rect() -> Rect2:
 	var hull_w := float(grid.width + 3.8) * ts
 	var hull_h := float(grid.height + 3.4) * ts
 	return Rect2(-hull_w * 0.5, -hull_h * 0.5, hull_w, hull_h)
+
+
+func get_nose_half_length() -> float:
+	## Half-length along the ship's forward (+X) axis so DockingController mates nose-to-collar cleanly!
+	return _get_sculpted_hull_rect().size.x * 0.5
 
 
 func _sync_roof_shader_params() -> void:
@@ -602,7 +632,7 @@ func _recompute_metrics() -> void:
 
 func has_active_pilot_or_nav() -> bool:
 	for u in units:
-		if u.kind == CrewUnit.Kind.BOT and not u.is_disabled and "PILOT" in u.programs:
+		if (u.kind == CrewUnit.Kind.BOT or u.kind == CrewUnit.Kind.CREW) and not u.is_disabled and "PILOT" in u.programs:
 			return true
 	return grid.nav_ai_tier >= 1
 
@@ -612,11 +642,11 @@ func set_autopilot_waypoint(world_pos: Vector2) -> void:
 	autopilot_active = true
 	manual_override = false
 	EventBus.autopilot_waypoint_set.emit(world_pos)
-	EventBus.flight_status_changed.emit("PILOT-BOT: KURS AKTIV")
+	EventBus.flight_status_changed.emit("AUTOPILOT: KURS AKTIV")
 	var helm := grid.find_tile_of_type("COCKPIT_HELM")
 	if helm != Vector2i(-1, -1):
 		for u in units:
-			if u.kind == CrewUnit.Kind.BOT and not u.is_disabled and "PILOT" in u.programs:
+			if (u.kind == CrewUnit.Kind.BOT or u.kind == CrewUnit.Kind.CREW) and not u.is_disabled and "PILOT" in u.programs:
 				u.command_move_to(helm, false)
 				u.show_bubble("Kurs gesetzt! Fliege los.", 2.2)
 				break
@@ -627,20 +657,20 @@ func clear_autopilot() -> void:
 	EventBus.autopilot_cleared.emit()
 
 
-## v0.0.1.2: Triebwerk-Layout links/rechts (THRUSTER-Tiles + externer Aux-Booster)
-## -> bestimmt das Stereo-Balance des Triebwerk-Sounds (AudioManager.set_engine_layout).
+## Triebwerk-Layout Backbord (-Y = links) vs. Steuerbord (+Y = rechts)!
+## Regression-Fix: Vorher wurde gp.x < mid_x geprüft (alle Heck-Triebwerke links!).
 func get_engine_layout() -> Dictionary:
 	var left := 0
 	var right := 0
-	var mid_x := float(grid.width) * 0.5
+	var mid_y := float(grid.height) * 0.5
 	for gp in grid.find_all_tiles_of_type("THRUSTER"):
-		if float(gp.x) < mid_x:
+		if float(gp.y) + 0.5 < mid_y:
 			left += 1
 		else:
 			right += 1
 	for mgp in grid.installed_modules:
 		if str(grid.installed_modules[mgp]) == "ext_aux_thruster":
-			if float(mgp.x) < mid_x:
+			if float(mgp.y) + 0.5 < mid_y:
 				left += 1
 			else:
 				right += 1
@@ -924,7 +954,7 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 	elif not grid.damage_map.is_empty() and int(_spark_anim * 6.0) != int((_spark_anim - delta) * 6.0):
 		queue_redraw()
 
-	var max_spd := float(metrics.get("max_speed_ms", 140.0)) * 2.2
+	var max_spd := float(metrics.get("max_speed_ms", 140.0)) * 4.2
 	var drift_rad := deg_to_rad(float(metrics.get("effective_drift_deg", 0.0)))
 	thrust_active = 0.0
 
@@ -958,8 +988,8 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 			rotation = lerp_angle(rotation, desired_angle, clampf(delta * 4.5, 0.0, 1.0))
 		else:
 			rotation += manual_turn * 2.2 * delta
-		velocity += fwd_dir * (manual_fwd * 280.0 * delta)
-		velocity += right_dir * (manual_strafe * 160.0 * delta)
+		velocity += fwd_dir * (manual_fwd * 520.0 * delta)
+		velocity += right_dir * (manual_strafe * 280.0 * delta)
 		if absf(manual_fwd) > 0.15:
 			rotation += drift_rad * 0.35 * manual_fwd * delta
 			thrust_active = absf(manual_fwd)
@@ -969,18 +999,18 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 		else:
 			var to_target := autopilot_target - global_position
 			var dist := to_target.length()
-			if dist < 48.0:
+			if dist < 96.0:
 				clear_autopilot()
 				EventBus.flight_status_changed.emit("ZIEL ERREICHT (STANDBY)")
 			else:
 				var desired_angle := to_target.angle()
-				rotation = lerp_angle(rotation, desired_angle, clampf(delta * 3.0, 0.0, 1.0))
-				var desired_vel := to_target.normalized() * minf(max_spd * 0.72, dist * 1.4)
-				velocity = velocity.move_toward(desired_vel, 180.0 * delta)
-				thrust_active = 0.75
+				rotation = lerp_angle(rotation, desired_angle, clampf(delta * 3.2, 0.0, 1.0))
+				var desired_vel := to_target.normalized() * minf(max_spd * 0.85, dist * 1.4)
+				velocity = velocity.move_toward(desired_vel, 360.0 * delta)
+				thrust_active = 0.78
 				EventBus.flight_status_changed.emit("PILOT-BOT: UNTERWEGS (%.0f m)" % dist)
 	else:
-		velocity = velocity.move_toward(Vector2.ZERO, 85.0 * delta)
+		velocity = velocity.move_toward(Vector2.ZERO, 145.0 * delta)
 
 	# M3: Retro-Audio-Hook — thruster_state_changed nur bei relevanter Änderung emittieren.
 	var rcs_now := has_manual_input
@@ -1029,24 +1059,26 @@ func _draw() -> void:
 	var hull_pri := Color(str(_livery.get("hull_primary", "#DCE6F0")))
 	var stripe := Color(str(_livery.get("hull_stripe", "#22E3FF")))
 	var canopy := Color(str(_livery.get("canopy_tint", "#22E3FF")))
+	var eng_def := GameState.get_active_engine()
+	var plume_col := Color(str(eng_def.get("exhaust_color", str(_livery.get("canopy_tint", "#22E3FF")))))
 	var is_red := (alert_mode == "RED_ALERT")
 	var red_pulse := 0.45 + 0.55 * sin(_spark_anim * 7.8)
 
-	# 1. Animated Thruster Ion Plumes behind THRUSTER tiles!
+	# 1. Animated Thruster Ion Plumes behind THRUSTER tiles (tinted by installed Engine Drive!)
 	for y in range(grid.height):
 		for x in range(grid.width):
 			if grid.get_tile(Vector2i(x, y)) == "THRUSTER":
 				var p := Vector2((x - 1.15) * ts, (y + 0.5) * ts) - half
-				var fl := (22.0 if thrust_active <= 0.05 else 38.0 + thrust_active * 38.0) + sin(_spark_anim * 32.0) * 5.0
+				var fl := (22.0 if thrust_active <= 0.05 else 38.0 + thrust_active * 42.0) + sin(_spark_anim * 32.0) * 5.0
 				var plume := PackedVector2Array([
 					p + Vector2(0, -8.5),
 					p + Vector2(-fl - 6.0, 0),
 					p + Vector2(0, 8.5),
 				])
-				draw_colored_polygon(plume, Color(canopy.r, canopy.g, canopy.b, 0.52 if thrust_active <= 0.05 else 0.90))
+				draw_colored_polygon(plume, Color(plume_col.r, plume_col.g, plume_col.b, 0.54 if thrust_active <= 0.05 else 0.92))
 				draw_colored_polygon(PackedVector2Array([
 					p + Vector2(0, -3.8), p + Vector2(-fl * 0.58, 0), p + Vector2(0, 3.8)
-				]), Color(0.92, 0.99, 1.0, 0.85))
+				]), Color(0.95, 0.99, 1.0, 0.88))
 
 	# In full Flight Mode (closed armored hull), skip interior grid drawing so the sculpted 3D ship
 	# silhouette stays 100% razor-clean with zero peeking rectangular interior wall corners!
@@ -1078,11 +1110,13 @@ func _draw() -> void:
 				door_tiles.append(gp)
 				continue
 
-			if tt == "CONSOLE" or tt == "PASSENGER_SEAT" or tt == "REACTOR" or tt == "COCKPIT_HELM":
-				# Draw clean matching zone floor first, then varied-scale furniture/equipment in Pass 3!
+			if tt in ["CONSOLE", "PASSENGER_SEAT", "REACTOR", "COCKPIT_HELM", "BOT_DOCK", "ANIMAL_CAGE", "THRUSTER", "AIRLOCK"]:
+				# Draw clean matching zone floor first so 3D Blender props & drop shadows sit naturally on deck!
 				var floor_key := "floor_standard"
-				if tt == "REACTOR":
+				if tt == "REACTOR" or tt == "THRUSTER":
 					floor_key = "floor_engine"
+				elif tt == "AIRLOCK":
+					floor_key = "corridor"
 				elif tt == "COCKPIT_HELM" or _is_near_tile_type(gp, "COCKPIT_HELM", 2):
 					floor_key = "floor_cockpit"
 				_draw_int_tex(floor_key, r)
@@ -1092,27 +1126,23 @@ func _draw() -> void:
 			var tex_key := _pick_interior_tile_key(gp, tt)
 			_draw_int_tex(tex_key, r)
 
-			# Illuminated Corridor Guide Strips & Recessed Ceiling Lamp Indicators!
+			# Subtle Sleek Corridor Edge Guide Rails (NO noisy dot spam!)
 			if tt == "CORRIDOR":
-				var guide_col := Color(1.0, 0.14, 0.28, 0.45 + 0.48 * red_pulse) if is_red else (
-					Color(0.14, 0.36, 0.50, 0.25) if grid.lights_off else Color(0.13, 0.89, 1.0, 0.48)
+				var guide_col := Color(1.0, 0.14, 0.28, 0.38 + 0.42 * red_pulse) if is_red else (
+					Color(0.14, 0.36, 0.50, 0.18) if grid.lights_off else Color(0.13, 0.89, 1.0, 0.28)
 				)
 				var has_n := grid.get_tile(gp + Vector2i(0, -1)) in ["CORRIDOR", "DOOR", "AIRLOCK"]
 				var has_s := grid.get_tile(gp + Vector2i(0, 1)) in ["CORRIDOR", "DOOR", "AIRLOCK"]
 				var has_w := grid.get_tile(gp + Vector2i(-1, 0)) in ["CORRIDOR", "DOOR", "AIRLOCK"]
 				var has_e := grid.get_tile(gp + Vector2i(1, 0)) in ["CORRIDOR", "DOOR", "AIRLOCK"]
 				if not has_n:
-					draw_line(Vector2(r.position.x + 2, r.position.y + 3.5), Vector2(r.end.x - 2, r.position.y + 3.5), guide_col, 1.8)
+					draw_line(Vector2(r.position.x + 1, r.position.y + 3.0), Vector2(r.end.x - 1, r.position.y + 3.0), guide_col, 1.4)
 				if not has_s:
-					draw_line(Vector2(r.position.x + 2, r.end.y - 3.5), Vector2(r.end.x - 2, r.end.y - 3.5), guide_col, 1.8)
+					draw_line(Vector2(r.position.x + 1, r.end.y - 3.0), Vector2(r.end.x - 1, r.end.y - 3.0), guide_col, 1.4)
 				if not has_w and (has_n or has_s):
-					draw_line(Vector2(r.position.x + 3.5, r.position.y + 2), Vector2(r.position.x + 3.5, r.end.y - 2), guide_col, 1.8)
+					draw_line(Vector2(r.position.x + 3.0, r.position.y + 1), Vector2(r.position.x + 3.0, r.end.y - 1), guide_col, 1.4)
 				if not has_e and (has_n or has_s):
-					draw_line(Vector2(r.end.x - 3.5, r.position.y + 2), Vector2(r.end.x - 3.5, r.end.y - 2), guide_col, 1.8)
-				# Subtle center walkway lamp lens marker every 3rd corridor tile
-				if (gp.x + gp.y) % 3 == 0:
-					var c := r.get_center()
-					draw_circle(c, 3.0, Color(guide_col.r, guide_col.g, guide_col.b, minf(0.92, guide_col.a + 0.3)))
+					draw_line(Vector2(r.end.x - 3.0, r.position.y + 1), Vector2(r.end.x - 3.0, r.end.y - 1), guide_col, 1.4)
 
 			# Soft Floor Ambient Occlusion cast directly beneath solid outer walls
 			if grid.is_walkable_tile_type(tt) and tt != "SECRET_WALL":
@@ -1154,6 +1184,9 @@ func _draw() -> void:
 			elif tt == "SECRET_FLOOR" and show_secret_overlay:
 				draw_rect(r.grow(-1), Color(1.0, 0.24, 0.54, 0.14))
 
+	# 2a. Subtle Architectural Deck Zone Stencils (instant room orientation at a glance!)
+	_draw_deck_zone_stencils(ts, half)
+
 	# 2b. PASS 2 — HALF-THICKNESS (~11px) CONNECTED ARCHITECTURAL INTERIOR DIVIDING WALLS!
 	for gp in thin_walls:
 		_draw_thin_interior_wall(gp, ts, half, is_red, red_pulse)
@@ -1162,33 +1195,42 @@ func _draw() -> void:
 	for gp in door_tiles:
 		_draw_slim_sliding_door(gp, ts, half, is_red)
 
-	# 2d. PASS 3 — VARIED-SCALE EQUIPMENT & HERO FURNITURE (NOT 1x1!)
+	# 2d. PASS 3 — HIGH-CRAFT 3D BLENDER EQUIPMENT & HERO FURNITURE!
 	for prop in hero_props:
 		var gp: Vector2i = prop["gp"]
 		var tt: String = prop["tt"]
 		var r: Rect2 = prop["rect"]
+		var c := r.get_center()
 		if tt == "CONSOLE":
-			# Slim wall-hugging console tucked cleanly toward the closest wall!
-			var off := Vector2(0, -4.5)
+			var off := Vector2(0, -4.0)
 			if grid.get_tile(gp + Vector2i(0, 1)) == "WALL":
-				off = Vector2(0, 5.5)
-			elif grid.get_tile(gp + Vector2i(-1, 0)) == "WALL":
-				off = Vector2(-3.0, -2.5)
-			var cr := Rect2(r.position + Vector2(2, 2) + off, Vector2(ts - 4, ts - 4))
+				off = Vector2(0, 5.0)
+			var cr := Rect2(c - Vector2(18.0, 18.0) + off, Vector2(36.0, 36.0))
 			_draw_int_tex("console", cr)
 		elif tt == "PASSENGER_SEAT":
-			# Compact ergonomic cabin seat (24x24px) with generous calm lounge floor around it!
-			var sr := Rect2(r.get_center() - Vector2(12.5, 12.5), Vector2(25.0, 25.0))
+			var sr := Rect2(c - Vector2(15.0, 15.0), Vector2(30.0, 30.0))
 			_draw_int_tex("passenger_seat", sr)
+		elif tt == "BOT_DOCK":
+			var br := Rect2(c - Vector2(18.0, 18.0), Vector2(36.0, 36.0))
+			_draw_int_tex("bot_dock", br)
+		elif tt == "ANIMAL_CAGE":
+			var ar := Rect2(c - Vector2(18.0, 18.0), Vector2(36.0, 36.0))
+			_draw_int_tex("animal_cage", ar)
+		elif tt == "THRUSTER":
+			var tr := Rect2(c - Vector2(19.5, 19.5), Vector2(39.0, 39.0))
+			_draw_int_tex("thruster", tr)
+		elif tt == "AIRLOCK":
+			var lr := Rect2(c - Vector2(18.0, 18.0), Vector2(36.0, 36.0))
+			_draw_int_tex("airlock", lr)
 		elif tt == "REACTOR":
-			# Oversized 1.32x Hero Reactor Core with pulsing energy aura!
-			var rr := Rect2(r.get_center() - Vector2(ts * 0.66, ts * 0.66), Vector2(ts * 1.32, ts * 1.32))
-			var aura_col := Color(1.0, 0.22, 0.42, 0.26) if is_red else Color(0.13, 0.89, 1.0, 0.24 + 0.12 * sin(_spark_anim * 4.5))
-			draw_circle(r.get_center(), ts * 0.72, aura_col)
+			# Oversized 1.48x Sculpted 3D Hero Fusion Core with tasteful plasma aura!
+			var rr := Rect2(c - Vector2(ts * 0.74, ts * 0.74), Vector2(ts * 1.48, ts * 1.48))
+			var aura_col := Color(1.0, 0.22, 0.42, 0.18) if is_red else Color(0.13, 0.89, 1.0, 0.16 + 0.08 * sin(_spark_anim * 4.5))
+			draw_circle(c, ts * 0.74, aura_col)
 			_draw_int_tex("reactor", rr)
 		elif tt == "COCKPIT_HELM":
-			# Oversized 1.24x Panoramic Command Helm Console!
-			var hr := Rect2(r.get_center() - Vector2(ts * 0.62, ts * 0.62), Vector2(ts * 1.24, ts * 1.24))
+			# Oversized 1.44x Sculpted 3D Curved Command Helm & Pilot Swivel Chair!
+			var hr := Rect2(c - Vector2(ts * 0.72, ts * 0.72), Vector2(ts * 1.44, ts * 1.44))
 			_draw_int_tex("cockpit_helm", hr)
 
 	# 3. External Mag-Clamp Hardpoints & Scan-Shadow Overlay
@@ -1239,7 +1281,7 @@ func _draw() -> void:
 				draw_line(dc, dc + Vector2(-8, -10), Color("#22E3FF"), 1.6)
 				draw_circle(dc, 3.0, Color("#FFFFFF"))
 
-	# 5. Physical Cargo Crates & External Pods (Varied Realistic Scales — NOT all 1x1!)
+	# 5. Physical 3D Cargo Crates & External Pods (Crisp, unmistakable silhouettes!)
 	for c in grid.cargo.values():
 		if not str(c.get("carried_by", "")).is_empty():
 			continue
@@ -1247,13 +1289,13 @@ func _draw() -> void:
 		var iid := str(c["item_id"])
 		var is_ext := bool(c.get("is_external", false))
 		var center := grid.tile_to_local_center(cgp)
-		var crate_sz := Vector2(21.0, 21.0)
+		var crate_sz := Vector2(29.0, 29.0)
 		if is_ext:
-			crate_sz = Vector2(42.0, 34.0)
+			crate_sz = Vector2(46.0, 38.0)
 		elif iid == "legal_reactor_coils":
-			crate_sz = Vector2(26.0, 22.0)
+			crate_sz = Vector2(32.0, 29.0)
 		elif iid == "contra_data_cores":
-			crate_sz = Vector2(20.0, 23.0)
+			crate_sz = Vector2(28.0, 30.0)
 		var cr := Rect2(center - crate_sz * 0.5, crate_sz)
 		var hidden_in_hatch := grid.get_tile(cgp) == "HIDDEN_HATCH"
 		var mod := Color(1, 1, 1, 0.64 if hidden_in_hatch else 1.0)
@@ -1334,14 +1376,42 @@ func _draw_thin_interior_wall(gp: Vector2i, ts: float, half: Vector2, is_red: bo
 	var body_col := Color("#46385C") if (grid.get_tile(gp) == "SECRET_WALL" and show_secret_overlay) else Color("#364D69")
 	for sr in segs:
 		draw_rect(sr, body_col)
-	# 4. Crisp top-left bevel catch highlight
-	var hi_col := Color("#91AECB")
+	# 4. Crisp top-left bevel catch highlight + subtle Zelda-3/4 vertical front face lip
+	var hi_col := Color("#8BA8C4")
+	var face_col := Color("#233348")
 	for sr in segs:
 		draw_rect(Rect2(sr.position.x + 1.0, sr.position.y + 1.0, maxf(1.0, sr.size.x - 2.0), 2.2), hi_col)
-	# 5. Subtle hub status indicator (cyan normally, crimson strobe on RED_ALERT!)
-	var led_col := Color(1.0, 0.15, 0.30, 0.5 + 0.5 * red_pulse) if is_red else (Color("#FF3E8A") if (grid.get_tile(gp) == "SECRET_WALL" and show_secret_overlay) else Color("#22E3FF"))
-	if (gp.x + gp.y) % 2 == 0 or is_red:
-		draw_circle(c, 1.9, led_col)
+		if sr.size.x > sr.size.y:
+			draw_rect(Rect2(sr.position.x, sr.end.y - 2.5, sr.size.x, 3.5), face_col)
+	# 5. Status LED ONLY on RED_ALERT or Secret-Wall X-Ray (clean, zero clutter in normal ops!)
+	if is_red:
+		draw_circle(c, 2.0, Color(1.0, 0.15, 0.30, 0.5 + 0.5 * red_pulse))
+	elif grid.get_tile(gp) == "SECRET_WALL" and show_secret_overlay:
+		draw_circle(c, 1.9, Color("#FF3E8A"))
+
+
+func _draw_deck_zone_stencils(_ts: float, _half: Vector2) -> void:
+	## Faint architectural floor stencils (BRÜCKE / MASCHINEN / SCHLEUSE / FRACHT) so every
+	## compartment reads cleanly in under a second without adding HUD clutter!
+	var font := UiThemeFactory.get_mono_font()
+	var col := Color(0.84, 0.93, 1.0, 0.24)
+	var helm := grid.find_tile_of_type("COCKPIT_HELM")
+	if helm != Vector2i(-1, -1):
+		var p := grid.tile_to_local_center(helm) + Vector2(-42, 26)
+		draw_string(font, p, "BRÜCKE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+	var reactors := grid.find_all_tiles_of_type("REACTOR")
+	if not reactors.is_empty():
+		var p := grid.tile_to_local_center(reactors[0]) + Vector2(-28, 30)
+		draw_string(font, p, "REAKTOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+	var air := grid.find_tile_of_type("AIRLOCK")
+	if air != Vector2i(-1, -1):
+		var p := grid.tile_to_local_center(air) + Vector2(-26, -20)
+		draw_string(font, p, "SCHLEUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.95, 0.72, 0.25, 0.34))
+	var floors := grid.find_all_tiles_of_type("FLOOR")
+	if floors.size() >= 6:
+		var mid_f := floors[floors.size() / 2]
+		var p := grid.tile_to_local_center(mid_f) + Vector2(-24, 4)
+		draw_string(font, p, "FRACHTDECK", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
 
 
 func _draw_slim_sliding_door(gp: Vector2i, ts: float, half: Vector2, is_red: bool) -> void:

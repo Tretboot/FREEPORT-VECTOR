@@ -24,18 +24,20 @@ const STATE_UNDOCKING := "UNDOCKING"
 const COLLAR_RING_TEX := "res://assets/sprites/sector/docking_collar_ring.png"
 const TUG_TEX := "res://assets/sprites/sector/tugboat_drone.png"
 const BASE_CAPTURE_ANGLE_DEG := 15.0
-const RCS_BRAKE_ACCEL := 130.0
+const RCS_BRAKE_ACCEL := 260.0
 const TUG_KP := 1.7
 const TUG_KD := 2.0
-const TUG_A_MAX := 175.0
-const TUG_FINAL_SPEED := 13.0
-const POD_RETRIEVE_RANGE := 95.0
-const POD_RETRIEVE_MAX_SPEED := 30.0
-const INTERCEPT_RANGE := 150.0
+const TUG_A_MAX := 320.0
+const TUG_FINAL_SPEED := 22.0
+const POD_RETRIEVE_RANGE := 165.0
+const POD_RETRIEVE_MAX_SPEED := 65.0
+const INTERCEPT_RANGE := 420.0
 const INTERCEPT_COOLDOWN := 25.0
+const DOCK_APPROACH_RANGE := 1150.0
 
 var ship: ShipEntity = null
 var contacts: Array = []
+var system_locations: Array = []
 var state: String = STATE_FREE_FLIGHT
 var target_loc: Dictionary = {}
 var telemetry: Dictionary = {}
@@ -64,13 +66,22 @@ var _tug_pos: Vector2 = Vector2.ZERO
 var _pursuit_active: bool = false
 var combat: PatrolCombat = null
 
+# Dynamic Ambient Docking Light Rig (Collar Beacon + 6 Sequenced Runway Strobe Lights + Tug Glow!)
+var _dock_lights_root: Node2D = null
+var _collar_beacon_light: PointLight2D = null
+var _runway_lights: Array[PointLight2D] = []
+var _tug_beam_light: PointLight2D = null
+var _dock_anim_t: float = 0.0
 
-func setup(p_ship: ShipEntity, p_contacts: Array) -> void:
+
+func setup(p_ship: ShipEntity, p_contacts: Array, p_locations: Array = []) -> void:
 	ship = p_ship
 	contacts = p_contacts
+	system_locations = p_locations if not p_locations.is_empty() else DataRegistry.get_list("locations")
 	_rng.randomize()
 	_collar_tex = PortraitRenderer.load_tex(COLLAR_RING_TEX)
 	_tug_tex = PortraitRenderer.load_tex(TUG_TEX)
+	_setup_docking_ambient_lights()
 	_build_patrol_contacts()
 	_hud = DockingHudOverlay.new()
 	_hud.name = "DockingHud"
@@ -84,10 +95,141 @@ func setup(p_ship: ShipEntity, p_contacts: Array) -> void:
 	EventBus.inspection_finished.connect(_on_inspection_finished_for_patrols)
 
 
+func load_system(p_contacts: Array, p_locations: Array, include_patrols: bool = true) -> void:
+	## Switches DockingController cleanly to a new Star System after a Hyperspace Jump!
+	contacts = p_contacts
+	system_locations = p_locations
+	target_loc = {}
+	telemetry = {}
+	_patrols.clear()
+	for pod in _pods:
+		if is_instance_valid(pod):
+			pod.queue_free()
+	_pods.clear()
+	_pursuit_active = false
+	_current_zone_id = ""
+	_set_state(STATE_FREE_FLIGHT)
+	if include_patrols:
+		_build_patrol_contacts()
+	queue_redraw()
+
+
+func _get_loc_by_id(loc_id: String) -> Dictionary:
+	for loc in system_locations:
+		if str(loc.get("id", "")) == loc_id:
+			return loc
+	return DataRegistry.get_by_id("locations", loc_id)
+
+
+func _setup_docking_ambient_lights() -> void:
+	_dock_lights_root = Node2D.new()
+	_dock_lights_root.name = "DockingAmbientLights"
+	add_child(_dock_lights_root)
+	var radial := ShipEntity._build_radial_light_texture(128)
+
+	_collar_beacon_light = PointLight2D.new()
+	_collar_beacon_light.texture = radial
+	_collar_beacon_light.color = Color("#22E3FF")
+	_collar_beacon_light.energy = 0.0
+	_collar_beacon_light.texture_scale = 3.2
+	_collar_beacon_light.height = 65.0
+	_collar_beacon_light.range_z_min = -60
+	_collar_beacon_light.range_z_max = 35
+	_collar_beacon_light.enabled = false
+	_dock_lights_root.add_child(_collar_beacon_light)
+
+	_runway_lights.clear()
+	for i in range(6):
+		var rl := PointLight2D.new()
+		rl.texture = radial
+		rl.color = Color("#F2B134")
+		rl.energy = 0.0
+		rl.texture_scale = 1.65
+		rl.height = 45.0
+		rl.range_z_min = -60
+		rl.range_z_max = 35
+		rl.enabled = false
+		_dock_lights_root.add_child(rl)
+		_runway_lights.append(rl)
+
+	_tug_beam_light = PointLight2D.new()
+	_tug_beam_light.texture = radial
+	_tug_beam_light.color = Color("#22E3FF")
+	_tug_beam_light.energy = 0.0
+	_tug_beam_light.texture_scale = 2.6
+	_tug_beam_light.height = 55.0
+	_tug_beam_light.range_z_min = -60
+	_tug_beam_light.range_z_max = 35
+	_tug_beam_light.enabled = false
+	_dock_lights_root.add_child(_tug_beam_light)
+
+
+func _update_docking_ambient_lights(delta: float) -> void:
+	_dock_anim_t += delta
+	var active := state in [STATE_MANEUVER, STATE_TUG, STATE_CAPTURED] and not target_loc.is_empty()
+	if not active:
+		if _collar_beacon_light != null:
+			_collar_beacon_light.enabled = false
+		for rl in _runway_lights:
+			rl.enabled = false
+		if _tug_beam_light != null:
+			_tug_beam_light.enabled = false
+		return
+
+	var collar := _collar_world()
+	var a := _approach_dir()
+	var perp := a.rotated(PI * 0.5)
+	var dock: Dictionary = target_loc.get("dock", {})
+	var lat := float(dock.get("capture_lateral", 36.0))
+	var in_win := bool(telemetry.get("in_window", false))
+
+	if _collar_beacon_light != null:
+		_collar_beacon_light.enabled = true
+		_collar_beacon_light.global_position = collar
+		if state == STATE_CAPTURED:
+			_collar_beacon_light.color = Color("#22E3FF")
+			_collar_beacon_light.energy = 1.65 + 0.35 * sin(_dock_anim_t * 16.0)
+			_collar_beacon_light.texture_scale = 3.8
+		elif in_win:
+			_collar_beacon_light.color = Color("#3CE89E")
+			_collar_beacon_light.energy = 1.25 + 0.25 * sin(_dock_anim_t * 8.0)
+			_collar_beacon_light.texture_scale = 3.4
+		else:
+			_collar_beacon_light.color = Color("#F2B134")
+			_collar_beacon_light.energy = 0.85 + 0.25 * sin(_dock_anim_t * 5.0)
+			_collar_beacon_light.texture_scale = 3.0
+
+	# 3 sequenced pairs of runway approach strobe lights marching INWARD toward the collar!
+	var step_dists: Array[float] = [620.0, 420.0, 230.0]
+	var lane_col := Color("#3CE89E") if (in_win or state == STATE_TUG) else Color("#F2B134")
+	for pair_i in range(3):
+		var chase := 0.5 + 0.5 * sin(_dock_anim_t * 6.0 - float(pair_i) * 1.35)
+		var pulse_e := 0.38 + 0.80 * pow(chase, 2.0)
+		var center_pt: Vector2 = collar - a * step_dists[pair_i]
+		for side_i in range(2):
+			var idx := pair_i * 2 + side_i
+			var rl := _runway_lights[idx]
+			rl.enabled = true
+			rl.global_position = center_pt + perp * lat * (-1.0 if side_i == 0 else 1.0)
+			rl.color = lane_col
+			rl.energy = pulse_e
+			rl.texture_scale = 2.4
+
+	if _tug_beam_light != null:
+		_tug_beam_light.enabled = (state == STATE_TUG)
+		if state == STATE_TUG:
+			_tug_beam_light.global_position = _tug_pos.lerp(ship.global_position, 0.5)
+			_tug_beam_light.energy = 0.95 + 0.25 * sin(_dock_anim_t * 10.0)
+
+
 func set_initial_docked(loc_id: String) -> void:
 	## Stille Synchronisation, wenn die Scene bereits angedockt startet (M2-Verhalten).
-	target_loc = DataRegistry.get_by_id("locations", loc_id)
+	target_loc = _get_loc_by_id(loc_id)
 	state = STATE_DOCKED
+	if ship != null and not target_loc.is_empty():
+		ship.global_position = _final_dock_point()
+		ship.rotation = _approach_dir().angle()
+		ship.velocity = Vector2.ZERO
 	if _hud != null:
 		_hud.refresh_state()
 	# M3.5: DOCKED-Zustand für Audio-Director & HUD-Bridges melden (Lounge-Musik im Hub).
@@ -113,7 +255,7 @@ func _build_patrol_contacts() -> void:
 			"pos": Vector2(float(first[0]), float(first[1])),
 			"type": "patrol",
 			"tex_key": str(fac.get("sprite_key", "patrol_corvette")),
-			"size": 162.0,
+			"size": float(fac.get("ship_size_px", 460.0)),
 			"color": str(fac.get("color", "#E63956")),
 			"profile_m": float(fac.get("sensor_profile_m", 800.0)),
 			"angle": heading,
@@ -153,8 +295,8 @@ func _step_patrols(delta: float) -> void:
 			var dist_ship := to_ship.length()
 			var desired := to_ship.angle() if dist_ship > 4.0 else heading
 			heading = lerp_angle(heading, desired, clampf(delta * 2.4, 0.0, 1.0))
-			var chase_speed := float(p["route"].get("speed_ms", 50.0)) * 1.55
-			if dist_ship < 180.0:
+			var chase_speed := float(p["route"].get("speed_ms", 110.0)) * 1.55
+			if dist_ship < 480.0:
 				chase_speed *= 0.15 # Loitern neben dem Ziel während der Warnschuss-Sequenz (nicht rammen!)
 			pos += Vector2.RIGHT.rotated(heading) * chase_speed * delta
 			if ship_docked:
@@ -356,6 +498,7 @@ func step(delta: float) -> void:
 	_step_pod_retrieval()
 	_step_docking_state(delta)
 	_compute_telemetry()
+	_update_docking_ambient_lights(delta)
 	_step_prox_alarm(delta)
 	_step_zone_watch()
 	queue_redraw()
@@ -381,7 +524,7 @@ func _location_for_contact(ct: Dictionary) -> Dictionary:
 	var loc_id := str(ct.get("location_id", ""))
 	if loc_id.is_empty():
 		return {}
-	return DataRegistry.get_by_id("locations", loc_id)
+	return _get_loc_by_id(loc_id)
 
 
 func _step_docking_state(delta: float) -> void:
@@ -443,10 +586,10 @@ func _step_prox_alarm(delta: float) -> void:
 func _step_zone_watch() -> void:
 	var nearest_id := ""
 	var nearest_danger := 0.0
-	for loc in DataRegistry.get_list("locations"):
+	for loc in system_locations:
 		var pos_arr: Array = loc.get("sector_pos", [0, 0])
 		var lp := Vector2(float(pos_arr[0]), float(pos_arr[1]))
-		if ship.global_position.distance_to(lp) <= float(loc.get("zone_radius", 900.0)):
+		if ship.global_position.distance_to(lp) <= float(loc.get("zone_radius", 2400.0)):
 			nearest_id = str(loc.get("id", ""))
 			nearest_danger = float(loc.get("danger_level", 0.2))
 			break
@@ -464,28 +607,39 @@ func _approach_dir() -> Vector2:
 	return Vector2.RIGHT.rotated(deg_to_rad(float(dock.get("approach_deg", 270.0))))
 
 
-func _contact_for_target() -> Dictionary:
+func _contact_for_loc(loc_id: String) -> Dictionary:
 	for ct in contacts:
-		if str(ct.get("location_id", "")) == str(target_loc.get("id", "")):
+		if str(ct.get("location_id", "")) == loc_id:
 			return ct
 	return {}
 
 
+func _contact_for_target() -> Dictionary:
+	return _contact_for_loc(str(target_loc.get("id", "")))
+
+
+func _collar_world_for(loc: Dictionary) -> Vector2:
+	var dock: Dictionary = loc.get("dock", {})
+	var offset: Array = dock.get("collar_offset", [0, 995])
+	var ct := _contact_for_loc(str(loc.get("id", "")))
+	var base: Vector2 = ct["pos"] if not ct.is_empty() else Vector2(float(loc.get("sector_pos", [0, 0])[0]), float(loc.get("sector_pos", [0, 0])[1]))
+	var ang := float(ct.get("angle", deg_to_rad(float(loc.get("initial_angle_deg", 0.0)))))
+	return base + Vector2(float(offset[0]), float(offset[1])).rotated(ang)
+
+
 func _collar_world() -> Vector2:
-	var dock: Dictionary = target_loc.get("dock", {})
-	var offset: Array = dock.get("collar_offset", [0, 160])
-	var ct := _contact_for_target()
-	var base: Vector2 = ct["pos"] if not ct.is_empty() else Vector2.ZERO
-	return base + Vector2(float(offset[0]), float(offset[1])).rotated(float(ct.get("angle", 0.0)))
+	return _collar_world_for(target_loc)
 
 
 func _pre_stage_point() -> Vector2:
 	var dock: Dictionary = target_loc.get("dock", {})
-	return _collar_world() - _approach_dir() * float(dock.get("pre_stage_dist", 150.0))
+	var nose := ship.get_nose_half_length() if ship != null else 300.0
+	return _collar_world() - _approach_dir() * (nose + float(dock.get("pre_stage_dist", 460.0)))
 
 
 func _final_dock_point() -> Vector2:
-	return _collar_world() - _approach_dir() * 46.0
+	var nose := ship.get_nose_half_length() if ship != null else 300.0
+	return _collar_world() - _approach_dir() * (nose + 28.0)
 
 
 func _max_safe_speed() -> float:
@@ -501,7 +655,8 @@ func _capture_angle_limit_deg() -> float:
 func _raw_telemetry() -> Dictionary:
 	var collar := _collar_world()
 	var a := _approach_dir()
-	var to_collar := collar - ship.global_position
+	var dock_pt := _final_dock_point()
+	var to_collar := dock_pt - ship.global_position
 	var axial := to_collar.dot(a)
 	var lateral_vec := to_collar - a * axial
 	var forward := Vector2.RIGHT.rotated(ship.rotation)
@@ -517,7 +672,7 @@ func _raw_telemetry() -> Dictionary:
 		"angle_err_deg": angle_err_deg,
 		"vrel": vrel,
 		"vcrs": vcrs,
-		"dist": ship.global_position.distance_to(collar),
+		"dist": ship.global_position.distance_to(dock_pt),
 	}
 
 
@@ -588,13 +743,13 @@ func _check_impact(tel: Dictionary) -> bool:
 	var fine := int(30.0 + 90.0 * intensity)
 	var wall := _random_exterior_wall_tile()
 	if wall != Vector2i(-1, -1):
-		ship.grid.add_damage(wall, "dock_scrape", 0.25 + 0.55 * intensity, "Dock-Krash: Leitplankeberuehrung")
+		ship.grid.add_damage(wall, "dock_scrape", 0.25 + 0.55 * intensity, "Dock-Crash: Leitplankenberührung")
 		ship.queue_redraw()
 	if GameState.credits >= fine:
 		GameState.credits -= fine
-		EventBus.log_message.emit("HAFEN", "HARTER AUFPRALL! Huellenschaden + Hafenmeister-Strafe (%d Cr). Langsamere Annaeherung!" % fine)
+		EventBus.log_message.emit("HAFEN", "HARTER AUFPRALL! Hüllenschaden + Hafenmeister-Strafe (%d Cr). Langsamere Annäherung!" % fine)
 	else:
-		EventBus.log_message.emit("HAFEN", "HARTER AUFPRALL! Huellenschaden — Hafenmeister zieht das Pfand ein (Konto fast leer)!")
+		EventBus.log_message.emit("HAFEN", "HARTER AUFPRALL! Hüllenschaden — Hafenmeister zieht das Pfand ein (Konto fast leer)!")
 	return true
 
 
@@ -633,9 +788,9 @@ func _finish_dock() -> void:
 	if _capture_impact_speed <= max_safe * 0.45 and _capture_angle_err <= 6.0:
 		var bonus := int(dock.get("clean_bonus_credits", 50))
 		GameState.credits += bonus
-		EventBus.log_message.emit("DOCK", "SAUBER-DOCK bei %s! Hafenmeister erlaesst die Gebuehr & praemiiert +%d Cr." % [loc_name, bonus])
+		EventBus.log_message.emit("DOCK", "SAUBER-DOCK bei %s! Hafenmeister erlässt die Gebühr & prämiert +%d Cr." % [loc_name, bonus])
 	else:
-		EventBus.log_message.emit("DOCK", "Mag-Clamps verriegelt bei %s. Werft, Hangar, Lackierung & Reparatur freigeschaltet." % loc_name)
+		EventBus.log_message.emit("DOCK", "Mag-Clamps verriegelt bei %s. Werft, Crew-Markt, Triebwerke & Lackierung freigeschaltet." % loc_name)
 	_set_state(STATE_DOCKED)
 
 
@@ -657,15 +812,16 @@ func setup_demo_approach(loc_id: String) -> void:
 	## und startet direkt das manuelle Andock-Manöver (offenes Docking-HUD).
 	if ship == null:
 		return
-	var loc := DataRegistry.get_by_id("locations", loc_id)
+	var loc := _get_loc_by_id(loc_id)
 	if loc.is_empty():
 		return
 	target_loc = loc
 	var a := _approach_dir_for(loc)
 	var collar := _collar_world()
-	ship.global_position = collar - a * 430.0
+	var nose := ship.get_nose_half_length()
+	ship.global_position = collar - a * (nose + 420.0)
 	ship.rotation = a.angle()
-	ship.velocity = a * 34.0
+	ship.velocity = a * 26.0
 	_tug_phase = 1
 	_set_state(STATE_MANEUVER)
 
@@ -706,20 +862,8 @@ func patrols() -> Array:
 # ---------------------------------------------------------------------------
 
 func nearest_dockable_name() -> String:
-	if ship == null:
-		return ""
-	var best := ""
-	var best_dist := 520.0
-	for loc in DataRegistry.get_list("locations"):
-		if not bool(loc.get("dockable", false)):
-			continue
-		var pos_arr: Array = loc.get("sector_pos", [0, 0])
-		var lp := Vector2(float(pos_arr[0]), float(pos_arr[1]))
-		var d := ship.global_position.distance_to(lp)
-		if d <= best_dist:
-			best_dist = d
-			best = str(loc.get("name", ""))
-	return best
+	var loc := _nearest_dockable_loc()
+	return str(loc.get("name", "")) if not loc.is_empty() else ""
 
 
 func begin_docking_approach() -> void:
@@ -727,12 +871,12 @@ func begin_docking_approach() -> void:
 		return
 	var loc := _nearest_dockable_loc()
 	if loc.is_empty():
-		EventBus.log_message.emit("DOCK", "Kein Andockziel in Reichweite (< 520 m)!")
+		EventBus.log_message.emit("DOCK", "Kein Andockziel in Reichweite (< %.0f m am Andock-Kragen)!" % DOCK_APPROACH_RANGE)
 		return
 	target_loc = loc
 	_tug_phase = 1
 	_set_state(STATE_MANEUVER)
-	EventBus.log_message.emit("DOCK", "Manuelles Andock-Manoevr bei %s — BRG/VCRS/VREL angleichen, [R] Drift-Bremse, [T] Schlepper, [X] Schnelldock, [E] Abbruch." % str(loc.get("name", "")))
+	EventBus.log_message.emit("DOCK", "Manuelles Andock-Manöver bei %s — folge den Anflug-Lichtern in die grüne Fangzone! [R] Bremse, [T] Schlepper, [X] Schnelldock." % str(loc.get("name", "")))
 
 
 func abort_docking() -> void:
@@ -781,7 +925,7 @@ func skip_tug_express() -> void:
 	var dock: Dictionary = target_loc.get("dock", {})
 	var express := int(round(float(dock.get("tug_fee_credits", 120)) * 1.5))
 	if GameState.credits < express:
-		EventBus.log_message.emit("SCHNELLDOK", "Nicht genug Credits fuer den Schnell-Dock-Pass (%d Cr)!" % express)
+		EventBus.log_message.emit("SCHNELLDOCK", "Nicht genug Credits für den Schnell-Dock-Pass (%d Cr)!" % express)
 		return
 	GameState.credits -= express
 	var tel := _raw_telemetry()
@@ -793,7 +937,7 @@ func skip_tug_express() -> void:
 	ship.clear_autopilot()
 	_set_state(STATE_CAPTURED)
 	EventBus.docking_clamp_locked.emit(str(target_loc.get("id", "")))
-	EventBus.log_message.emit("SCHNELLDOK", "Schnelldock-Pass engeloest (-%d Cr) — Mag-Clamps ziehen dich sofort ins Schloss!" % express)
+	EventBus.log_message.emit("SCHNELLDOCK", "Schnelldock-Pass eingelöst (-%d Cr) — Mag-Clamps ziehen dich sofort ins Schloss!" % express)
 
 
 func begin_undock() -> void:
@@ -830,13 +974,12 @@ func _nearest_dockable_loc() -> Dictionary:
 	if ship == null:
 		return {}
 	var best: Dictionary = {}
-	var best_dist := 520.0
-	for loc in DataRegistry.get_list("locations"):
+	var best_dist := DOCK_APPROACH_RANGE
+	for loc in system_locations:
 		if not bool(loc.get("dockable", false)):
 			continue
-		var pos_arr: Array = loc.get("sector_pos", [0, 0])
-		var lp := Vector2(float(pos_arr[0]), float(pos_arr[1]))
-		var d := ship.global_position.distance_to(lp)
+		var collar := _collar_world_for(loc)
+		var d := ship.global_position.distance_to(collar)
 		if d <= best_dist:
 			best_dist = d
 			best = loc
@@ -905,35 +1048,76 @@ func _draw() -> void:
 		var ang := float(ct.get("angle", 0.0))
 		if _collar_tex != null:
 			draw_set_transform(collar, ang, Vector2.ONE)
-			draw_texture_rect(_collar_tex, Rect2(-55, -55, 110, 110), false)
+			draw_texture_rect(_collar_tex, Rect2(-92, -92, 184, 184), false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			draw_arc(collar, 52.0, 0.0, TAU, 40, Color("#22E3FF"), 2.0)
-		# Anflugachse (Pre-Stage -> Kragen) als gestrichelte Cyan-Linie.
+			draw_arc(collar, 84.0, 0.0, TAU, 40, Color("#22E3FF"), 2.5)
+		# Anflugachse & beleuchtete Fangzone (in Richtung anfliegendes Schiff: collar - a * dist!)
 		var pre := _pre_stage_point()
+		var cap_dist := float(dock.get("capture_dist", 190.0))
+		var lat := float(dock.get("capture_lateral", 76.0))
+		var perp := a.rotated(PI * 0.5)
+		var in_win := bool(telemetry.get("in_window", false))
+		var lateral_ok := float(telemetry.get("lateral", 999.0)) <= lat
+		var speed_ok := absf(float(telemetry.get("vrel", 999.0))) <= float(dock.get("max_safe_speed_ms", 34.0))
+		var corridor_col := Color("#3CE89E") if (in_win or (lateral_ok and speed_ok and state == STATE_MANEUVER)) else Color("#F2B134")
+
+		# 1. Transluzente Fangzonen-Box direkt vor dem Andock-Kragen (klar erkennbar!)
+		var cap_box := PackedVector2Array([
+			collar + perp * lat,
+			collar - perp * lat,
+			collar - a * (cap_dist + 90.0) - perp * lat,
+			collar - a * (cap_dist + 90.0) + perp * lat,
+		])
+		draw_colored_polygon(cap_box, Color(corridor_col.r, corridor_col.g, corridor_col.b, 0.24 if in_win else 0.13))
+		draw_polyline(cap_box + PackedVector2Array([cap_box[0]]), Color(corridor_col.r, corridor_col.g, corridor_col.b, 0.88), 2.8)
+
+		# 2. Korridor-Leitschienen RICHTIGHERUM nach außen (collar -> collar - a * dist)!
+		for side in [-1.0, 1.0]:
+			var base: Vector2 = collar + perp * lat * side
+			var outer: Vector2 = base - a * 680.0
+			draw_line(base, outer, Color(corridor_col.r, corridor_col.g, corridor_col.b, 0.70), 2.6)
+
+		# 3. Sequenzierte Runway-Lichter + animierte Einflug-Chevrons (>>>) Richtung Kragen!
 		var t := 0.0
 		while t < 1.0:
 			var p0 := pre.lerp(collar, t)
 			var p1 := pre.lerp(collar, minf(t + 0.035, 1.0))
-			draw_line(p0, p1, Color(0.13, 0.89, 1.0, 0.75), 2.0)
+			draw_line(p0, p1, Color(0.13, 0.89, 1.0, 0.75), 2.6)
 			t += 0.075
-		# Fangkorridor: zwei Parallellinien +/-capture_lateral, gruen wenn im Fenster.
-		var lateral_ok := float(telemetry.get("lateral", 999.0)) <= float(dock.get("capture_lateral", 36.0))
-		var speed_ok := absf(float(telemetry.get("vrel", 999.0))) <= float(dock.get("max_safe_speed_ms", 24.0))
-		var corridor_col := Color("#3CE89E") if (lateral_ok and speed_ok and state == STATE_MANEUVER) else Color("#F2B134")
-		var perp := a.rotated(PI * 0.5)
-		var lat := float(dock.get("capture_lateral", 36.0))
-		for side in [-1.0, 1.0]:
-			var base: Vector2 = collar + perp * lat * side
-			draw_line(base, base + a * 300.0, Color(corridor_col.r, corridor_col.g, corridor_col.b, 0.5), 1.6)
-		draw_circle(pre, 7.0, Color(0.13, 0.89, 1.0, 0.85))
-		draw_string(mono, pre + Vector2(12, 4), "PRE-STAGING (%d px)" % int(dock.get("pre_stage_dist", 150)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#22E3FF"))
+
+		for chev_i in range(4):
+			var phase := fmod(_dock_anim_t * 0.9 + float(chev_i) * 0.25, 1.0)
+			var d_chev := lerpf(640.0, 90.0, phase)
+			var c_pt := collar - a * d_chev
+			var c_alpha := sin(phase * PI) * 0.88
+			var chevron := PackedVector2Array([
+				c_pt - a * 24.0 - perp * (lat * 0.58),
+				c_pt + a * 12.0,
+				c_pt - a * 24.0 + perp * (lat * 0.58),
+			])
+			draw_polyline(chevron, Color(corridor_col.r, corridor_col.g, corridor_col.b, c_alpha), 3.4)
+
+		# 4. Leuchtende Runway-Strobe-Punkte links & rechts entlang des Einflug-Korridors
+		var step_dists: Array[float] = [620.0, 420.0, 230.0]
+		for pair_i in range(3):
+			var chase := 0.5 + 0.5 * sin(_dock_anim_t * 6.0 - float(pair_i) * 1.35)
+			var r_dot := 7.0 + 4.5 * pow(chase, 2.0)
+			var c_row: Vector2 = collar - a * step_dists[pair_i]
+			for side in [-1.0, 1.0]:
+				var lp: Vector2 = c_row + perp * lat * float(side)
+				draw_circle(lp, r_dot * 2.2, Color(corridor_col.r, corridor_col.g, corridor_col.b, 0.30 * chase))
+				draw_circle(lp, r_dot, Color(1.0, 0.98, 0.90, 0.58 + 0.42 * chase))
+
+		draw_circle(pre, 11.0, Color(0.13, 0.89, 1.0, 0.92))
+		draw_string(mono, pre + Vector2(22, 6), "ANFLUG-PUNKT (%d m)" % int(dock.get("pre_stage_dist", 460)), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#22E3FF"))
+		draw_string(mono, collar - a * (cap_dist * 0.65) + perp * (lat + 22.0), "FANGZONE" if not in_win else "FANGZONE BEREIT!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, corridor_col)
 		if is_cold_coasting():
-			draw_string(mono, collar + Vector2(-70, -74), "COLD-COAST (SIG. 35%)", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#3CE89E"))
+			draw_string(mono, collar + Vector2(-110, -108), "COLD-COAST (SIG. 35%)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#3CE89E"))
 	if state == STATE_TUG and _tug_tex != null:
 		draw_set_transform(_tug_pos, _approach_dir().angle(), Vector2.ONE)
-		draw_texture_rect(_tug_tex, Rect2(-40, -40, 80, 80), false)
+		draw_texture_rect(_tug_tex, Rect2(-70, -70, 140, 140), false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var pulse := 0.45 + 0.3 * sin(Time.get_ticks_msec() * 0.012)
-		draw_line(_tug_pos, ship.global_position, Color(0.13, 0.89, 1.0, pulse), 3.0)
-		draw_line(_tug_pos, ship.global_position, Color(0.85, 0.98, 1.0, pulse * 0.6), 1.2)
+		draw_line(_tug_pos, ship.global_position, Color(0.13, 0.89, 1.0, pulse), 4.0)
+		draw_line(_tug_pos, ship.global_position, Color(0.85, 0.98, 1.0, pulse * 0.6), 1.8)

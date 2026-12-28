@@ -61,3 +61,11 @@ signal external_pod_jettisoned(item_id: String, item_name: String, mass_kg: floa
 signal drift_pod_retrieved(item_id: String, pod_uid: String)
 signal tug_called(location_id: String, fee_credits: int)
 signal surrender_offer(faction_id: String) # M3.5: Piraten-Surrender-Angebot (M4-Brücke für Kaperei)
+
+# Career Progression, Swappable Engines, Crew Recruitment & Tutorial
+signal engine_changed(engine_id: String)
+signal crew_recruited(crew_def: Dictionary)
+signal distress_rescued(event_id: String, reward_credits: int)
+signal tutorial_step_completed(step_id: String)
+signal star_system_changed(system_id: String, system_name: String)
+signal planet_landed(planet_id: String, planet_name: String)

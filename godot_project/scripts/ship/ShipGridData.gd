@@ -468,6 +468,8 @@ func compute_metrics() -> Dictionary:
 	var extra_sensor_m := 0.0
 	var void_reduction := 0.0
 	var profile_reduction := 0.0
+	var extra_dock_ports := 0
+	var stealth_boarding_bonus := 0.0
 
 	var non_void := 0
 	for y in range(height):
@@ -487,6 +489,13 @@ func compute_metrics() -> Dictionary:
 			if get_tile(Vector2i(x, y)) != "VOID":
 				weighted_pos += Vector2(float(x) + 0.5, float(y) + 0.5) * tile_mass
 
+	# Installed swappable main engine drive (`data/engines.json`)!
+	var eng_def := GameState.get_active_engine()
+	if not eng_def.is_empty():
+		total_mass += float(eng_def.get("mass_t", 0.0))
+		total_thrust += float(eng_def.get("thrust_bonus_kn", 0.0))
+		profile_reduction -= float(eng_def.get("sensor_profile_delta_m", 0.0))
+
 	# Installed interior & external ship modules!
 	for mgp in installed_modules.keys():
 		var mdef := DataRegistry.get_by_id("ship_modules", str(installed_modules[mgp]))
@@ -497,6 +506,8 @@ func compute_metrics() -> Dictionary:
 		extra_sensor_m += float(mdef.get("sensor_bonus_m", 0.0))
 		void_reduction += float(mdef.get("void_reduction", 0.0))
 		profile_reduction += float(mdef.get("sensor_profile_reduction_m", 0.0))
+		extra_dock_ports += int(mdef.get("docking_port_bonus", 0))
+		stealth_boarding_bonus = maxf(stealth_boarding_bonus, float(mdef.get("stealth_boarding_bonus", 0.0)))
 
 	var exposed_contra := 0
 	var hidden_contra := 0
@@ -554,6 +565,8 @@ func compute_metrics() -> Dictionary:
 		"legal_cargo": legal_count,
 		"installed_module_count": installed_modules.size(),
 		"active_damage_count": damage_map.size(),
-		"sensor_strength_m": (sensor_strength_m + extra_sensor_m) * sensor_bonus,
+		"sensor_strength_m": (maxf(2600.0, sensor_strength_m * 2.15) + extra_sensor_m * 1.8) * sensor_bonus,
 		"sensor_profile_m": profile_m,
+		"extra_dock_ports": extra_dock_ports,
+		"stealth_boarding_bonus": stealth_boarding_bonus,
 	}

@@ -5,7 +5,7 @@ extends Node2D
 ## and the frantic Rost-Marder space critter!
 ## Renders using real transparent Nano Banana Top-Down Wusel Sprites (locked Style E).
 
-enum Kind { CAPTAIN, BOT, PASSENGER, CRITTER }
+enum Kind { CAPTAIN, CREW, BOT, PASSENGER, CRITTER }
 enum PassengerState { SEATED, WANDERING, TAMPERING, PANICKING, HOSTILE, DETAINED }
 
 var unit_id: String = ""
@@ -79,6 +79,27 @@ func setup_captain(p_grid: ShipGridData, p_board: JobBoard, prof: Dictionary, st
 	hp = max_hp
 	move_speed = 138.0
 	squad_group = 1
+	queue_redraw()
+
+
+func setup_crew_member(p_grid: ShipGridData, p_board: JobBoard, crew_def: Dictionary, start_tile: Vector2i) -> void:
+	unit_id = str(crew_def.get("id", "crew_%d" % _rng.randi()))
+	display_name = str(crew_def.get("name", "Crew"))
+	kind = Kind.CREW
+	var prof: Dictionary = crew_def.get("profile", {})
+	visual_profile = prof.duplicate(true)
+	programs = crew_def.get("programs", ["REPAIR"]).duplicate()
+	program_slots = maxi(2, programs.size())
+	accent_color = Color(str(prof.get("outfit_trim_hex", "#3CE89E")))
+	grid_data = p_grid
+	job_board = p_board
+	current_tile = start_tile
+	home_tile = start_tile
+	position = grid_data.tile_to_local_center(start_tile)
+	max_hp = 115.0
+	hp = max_hp
+	move_speed = 130.0
+	squad_group = int(crew_def.get("squad_group", 1))
 	queue_redraw()
 
 
@@ -197,7 +218,7 @@ func _find_chassis(cid: String) -> Dictionary:
 
 
 func is_idle_for_job() -> bool:
-	return kind == Kind.BOT and not is_disabled and stumble_timer <= 0.0 and _active_job.is_empty() and _path_world.is_empty() and stance == "AUTO"
+	return (kind == Kind.BOT or kind == Kind.CREW) and not is_disabled and stumble_timer <= 0.0 and _active_job.is_empty() and _path_world.is_empty() and stance == "AUTO"
 
 
 func get_passenger_state_name() -> String:
@@ -223,7 +244,7 @@ func get_status_label() -> String:
 		return "MISHAP!" if bool(_active_job.get("is_mishap", false)) else jt
 	if not _path_world.is_empty():
 		return "UNTERWEGS"
-	if kind == Kind.BOT and "PILOT" in programs and current_tile == grid_data.find_tile_of_type("COCKPIT_HELM"):
+	if (kind == Kind.BOT or kind == Kind.CREW) and "PILOT" in programs and current_tile == grid_data.find_tile_of_type("COCKPIT_HELM"):
 		return "AM STEUER"
 	return "BEREIT"
 
@@ -438,11 +459,11 @@ func _process(delta: float) -> void:
 		need_redraw = true
 		if _work_timer >= _work_duration:
 			_finish_active_job()
-	elif kind == Kind.BOT and stance == "AUTO":
+	elif (kind == Kind.BOT or kind == Kind.CREW) and stance == "AUTO":
 		_idle_poll_timer += delta
 		if _idle_poll_timer >= 0.7:
 			_idle_poll_timer = 0.0
-			var claimed := job_board.claim_best_job_for_bot(unit_id, current_tile, programs, true)
+			var claimed := job_board.claim_best_job_for_bot(unit_id, current_tile, programs, kind == Kind.BOT)
 			if not claimed.is_empty():
 				assign_job(claimed)
 			elif "PILOT" in programs:

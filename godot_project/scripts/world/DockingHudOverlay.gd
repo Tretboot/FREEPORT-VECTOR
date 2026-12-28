@@ -171,7 +171,7 @@ func _build() -> void:
 	_btn_alarm = _make_btn("PROX-ALARM: AN", COL_AMBER, _on_alarm_toggled)
 	_btn_brake = _make_btn("[R] DRIFT-BREMSE", COL_CYAN, _on_brake)
 	_btn_tug = _make_btn("[T] SCHLEPPER", COL_GREEN, _on_tug)
-	_btn_express = _make_btn("[X] SCHNELLDOK", COL_CYAN, _on_express)
+	_btn_express = _make_btn("[X] SCHNELLDOCK", COL_CYAN, _on_express)
 	_btn_abort = _make_btn("[E] ABBRECHEN", COL_RED, _on_abort)
 	for b in [_btn_alarm, _btn_brake, _btn_tug, _btn_express, _btn_abort]:
 		btn_row.add_child(b)
@@ -199,14 +199,14 @@ func refresh_state() -> void:
 	var fee := int(_controller.telemetry.get("tug_fee", 120))
 	var express := int(_controller.telemetry.get("express_fee", 180))
 	_btn_tug.text = "[T] SCHLEPPER %d Cr" % fee
-	_btn_express.text = "[X] SCHNELLDOK %d Cr" % express
+	_btn_express.text = "[X] SCHNELLDOCK %d Cr" % express
 	_btn_alarm.text = "PROX-ALARM: " + ("AN" if _controller.prox_alarm_enabled else "AUS")
 	match st:
 		DockingController.STATE_MANEUVER:
 			_state_lbl.text = "MANUELLER ANFLUG"
 			UiThemeFactory.style_mono_label(_state_lbl, 12, "#F2B134")
 		DockingController.STATE_TUG:
-			_state_lbl.text = "SCHLEPPER ZIEHT AN (PD-REGELER)"
+			_state_lbl.text = "SCHLEPPER ZIEHT AN (PD-REGLER)"
 			UiThemeFactory.style_mono_label(_state_lbl, 12, "#3CE89E")
 		DockingController.STATE_CAPTURED:
 			_state_lbl.text = "MAG-CLAMPS ZIEHEN INS SCHLOSS..."

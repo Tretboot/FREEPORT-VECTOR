@@ -1,0 +1,428 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "kestrel_rand",
+      "name": "KESTREL-RAND",
+      "subtitle": "Freihafen-Grenzsektor",
+      "star_name": "KESTREL-A (Gelber Zwerg)",
+      "star_color": "#FFD880",
+      "accent_color": "#22E3FF",
+      "faction_control": "Neutral / CPC-Zoll",
+      "danger_level": 0.25,
+      "galaxy_pos": [0.24, 0.56],
+      "jump_links": ["valkyr_guertel", "nyx_nebel"],
+      "fuel_cost_credits": 120,
+      "description": "Dein Heimatsystem am äußeren Rand: Die riesige Werftstation Kestrel-Hub, das Trümmerfeld Die Drift, der Kasino-Riese Fortuna Rex und der Ozeanplanet Vespera-IV.",
+      "planet_bar": {
+        "location_id": "vespera_iv",
+        "planet_name": "VESPERA-IV",
+        "starport_name": "Vespera-Hafen Sektor 7",
+        "bar_name": "ZUR ROSTIGEN DÜSE",
+        "bartender_name": "Maren 'Schraubenschlüssel' Voss",
+        "bartender_body": "athletic_f",
+        "bartender_hair": "#F2B134",
+        "atmosphere_color": "#1E4C78",
+        "accent_color": "#22E3FF",
+        "drink_name": "Blauer Stickstoff-Gin",
+        "drink_price": 35,
+        "greeting": "Willkommen in der Rostigen Düse, Captain! Frische Kurier-Aufträge in den Valkyr-Gürtel und neue Crew-Gesichter am Tresen.",
+        "rumors": [
+          "Im Trümmerfeld von Wrack Drift-04 blinkt seit gestern ein Notrufsender — soll noch eine intakte Rettungskapsel drin sein.",
+          "Die Erz-Raffinerie Argus-9 im Valkyr-Gürtel zahlt dreifach für eilige Datenkerne ohne CPC-Stempel.",
+          "Auf Sable-IX im Nyx-Nebel heuern Schmuggler alte Veteranen an, die keine Fragen stellen."
+        ]
+      },
+      "quests": [
+        {
+          "id": "q_kestrel_to_valkyr_parts",
+          "title": "Eil-Ersatzteile nach Ferrum-Prime",
+          "giver": "Maren Voss (Zur Rostigen Düse)",
+          "target_system": "valkyr_guertel",
+          "target_location": "ferrum_prime",
+          "reward_credits": 1450,
+          "summary": "Liefere kalibrierte Reaktor-Steuerchips per Hyperraumsprung nach Ferrum-Prime im Valkyr-Gürtel und melde dich in der Taverne 'Schmelztiegel'."
+        },
+        {
+          "id": "q_kestrel_drift_salvage",
+          "title": "Notruf aus Wrack Drift-04",
+          "giver": "Hafenmeister Kestrel-Hub",
+          "target_system": "kestrel_rand",
+          "target_location": "die_drift",
+          "reward_credits": 950,
+          "summary": "Docke im Kestrel-Rand an das rotierende Großwrack DRIFT-04 an und birg die Flugschreiber (oder rette Überlebende)."
+        }
+      ],
+      "locations_source": "locations"
+    },
+    {
+      "id": "valkyr_guertel",
+      "name": "VALKYR-GÜRTEL",
+      "subtitle": "Schwerindustrie & Erz-Raffinerien",
+      "star_name": "VALKYR-B (Oranger Riese)",
+      "star_color": "#FF9844",
+      "accent_color": "#F2B134",
+      "faction_control": "Frachtführer-Gilde",
+      "danger_level": 0.45,
+      "galaxy_pos": [0.54, 0.30],
+      "jump_links": ["kestrel_rand", "solis_zentrum", "nyx_nebel"],
+      "fuel_cost_credits": 160,
+      "description": "Dichte Asteroiden-Schmieden, Schwerlast-Raffinerien und lukrative Gilde-Aufträge. Perfekt für Großfrachter und Triebwerk-Upgrades.",
+      "planet_bar": {
+        "location_id": "ferrum_prime",
+        "planet_name": "FERRUM-PRIME",
+        "starport_name": "Hochofen-Dock Nord",
+        "bar_name": "SCHMELZTIEGEL-TAVERNE",
+        "bartender_name": "Brak 'Hammer' Korvath",
+        "bartender_body": "corpulent",
+        "bartender_hair": "#C05432",
+        "atmosphere_color": "#54321C",
+        "accent_color": "#F2B134",
+        "drink_name": "Gießerei-Malt (80%)",
+        "drink_price": 45,
+        "greeting": "Stahl hält, Schiffe brechen! Setz dich, Captain — hier gibt's ehrliche Credits für harte Frachtrouten Richtung Solis-Zentrum.",
+        "rumors": [
+          "Unser altes Bergbauschiff 'Helios' treibt führerlos im äußeren Gürtel — die Gilde zahlt eine Prämie für geborgene Kerne.",
+          "Im Solis-Zentrum sind die Zoll-Patrouillen scharf, aber die Honorare in der Sky-Lounge auf Aurelia-III sind astronomisch."
+        ]
+      },
+      "quests": [
+        {
+          "id": "q_valkyr_to_solis_ore",
+          "title": "Reinst-Titan-Kurier nach Aurelia-III",
+          "giver": "Brak Korvath (Schmelztiegel)",
+          "target_system": "solis_zentrum",
+          "target_location": "aurelia_iii",
+          "reward_credits": 2200,
+          "summary": "Springe ins Solis-Zentrum und übergebe die versiegelten Titan-Isotope in der Sky-Lounge 'Goldener Horizont' auf Aurelia-III."
+        },
+        {
+          "id": "q_valkyr_to_nyx_smuggle",
+          "title": "Schatten-Fracht in den Nyx-Nebel",
+          "giver": "Anonymer Fixer (Hochofen-Dock)",
+          "target_system": "nyx_nebel",
+          "target_location": "sable_ix",
+          "reward_credits": 2400,
+          "summary": "Schmuggle unregistrierte Plasma-Injektoren in den Nyx-Nebel und liefere sie im Club 'Neon-Spiegel' auf Sable-IX ab."
+        }
+      ],
+      "locations": [
+        {
+          "id": "ferrum_prime",
+          "name": "PLANET: FERRUM-PRIME",
+          "kind": "planet",
+          "sector_pos": [-4600, 2200],
+          "sprite_key": "planet_ferrum_prime",
+          "sprite_size": 3800.0,
+          "color": "#F2B134",
+          "profile_m": 5800.0,
+          "initial_angle_deg": 0.0,
+          "danger_level": 0.30,
+          "zone_radius": 3200.0,
+          "dockable": false,
+          "landable": true,
+          "starport_name": "Hochofen-Dock Nord",
+          "bar_name": "Schmelztiegel-Taverne",
+          "services": ["bar", "crew", "reparatur"],
+          "description": "Industriewelt mit gewaltigen Orbital-Gießereien. Landung am Hochofen-Dock möglich."
+        },
+        {
+          "id": "argus_9",
+          "name": "RAFFINERIE: ARGUS-9",
+          "kind": "station",
+          "sector_pos": [150, -1480],
+          "sprite_key": "station_kestrel_hub",
+          "sprite_size": 2300.0,
+          "color": "#F2B134",
+          "profile_m": 3400.0,
+          "initial_angle_deg": 18.0,
+          "danger_level": 0.40,
+          "zone_radius": 2600.0,
+          "dockable": true,
+          "services": ["werft", "hangar", "lackierung", "reparatur", "markt"],
+          "description": "Schwerindustrie-Ringstation der Frachtführer-Gilde. Bietet vollen Werft- und Triebwerksservice.",
+          "dock": {
+            "collar_offset": [0, 1030],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 460.0,
+            "capture_dist": 195.0,
+            "capture_lateral": 78.0,
+            "max_safe_speed_ms": 34.0,
+            "drift_vel": [0, 0],
+            "drift_rot_deg_s": 0.35,
+            "tug_fee_credits": 130,
+            "clean_bonus_credits": 90
+          }
+        },
+        {
+          "id": "wrack_helios",
+          "name": "WRACK: ERZSCHIFF HELIOS",
+          "kind": "wreck",
+          "sector_pos": [2950, 1250],
+          "sprite_key": "wreck_drift_04",
+          "sprite_size": 1460.0,
+          "color": "#F2B134",
+          "profile_m": 1700.0,
+          "initial_angle_deg": 26.0,
+          "danger_level": 0.75,
+          "zone_radius": 1800.0,
+          "dockable": true,
+          "services": ["salvage"],
+          "description": "Aufgegebenes Großraum-Bergbauschiff mit intakten Erz-Containern und Notrufsignal.",
+          "dock": {
+            "collar_offset": [375, 232],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 410.0,
+            "capture_dist": 175.0,
+            "capture_lateral": 68.0,
+            "max_safe_speed_ms": 24.0,
+            "drift_vel": [-4, 3],
+            "drift_rot_deg_s": 0.42,
+            "tug_fee_credits": 100,
+            "clean_bonus_credits": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "nyx_nebel",
+      "name": "NYX-NEBEL",
+      "subtitle": "Gesetzloser Schmuggler- & Piratensektor",
+      "star_name": "NYX-PULSAR (Violetter Riese)",
+      "star_color": "#D46BFF",
+      "accent_color": "#FF3E8A",
+      "faction_control": "Kobal-Kartell / Freihäfen",
+      "danger_level": 0.80,
+      "galaxy_pos": [0.46, 0.78],
+      "jump_links": ["kestrel_rand", "valkyr_guertel", "solis_zentrum"],
+      "fuel_cost_credits": 180,
+      "description": "Ionisierter Nebel voller Wracks, geheimer Schwarzmarkt-Stationen und hochbezahlter Risiko-Aufträge ohne Zoll-Aufsicht.",
+      "planet_bar": {
+        "location_id": "sable_ix",
+        "planet_name": "SABLE-IX",
+        "starport_name": "Schatten-Landeplatz 9",
+        "bar_name": "CLUB NEON-SPIEGEL",
+        "bartender_name": "Lyra 'Chroma' Vale",
+        "bartender_body": "androgynous",
+        "bartender_hair": "#FF3E8A",
+        "atmosphere_color": "#381446",
+        "accent_color": "#FF3E8A",
+        "drink_name": "Synth-Absinth Neon",
+        "drink_price": 60,
+        "greeting": "Psst — Transponder auslassen, Captain. Im Neon-Spiegel handeln wir Geheimrouten, heiße Crew und Aufträge, die das CPC nie sehen darf.",
+        "rumors": [
+          "Auf dem Freihafen Nachtwache liegt ein Overdrive-Triebwerk aus einem alten Rennkurier.",
+          "Wer einen sauberen Run zurück zum Kestrel-Rand wagt, kassiert in der Rostigen Düse fette Prämien."
+        ]
+      },
+      "quests": [
+        {
+          "id": "q_nyx_to_kestrel_data",
+          "title": "Verschlüsselte Sternenkarten für Vespera-IV",
+          "giver": "Lyra Vale (Club Neon-Spiegel)",
+          "target_system": "kestrel_rand",
+          "target_location": "vespera_iv",
+          "reward_credits": 1950,
+          "summary": "Bringe die frischen Nebel-Sprungkoordinaten zurück in den Kestrel-Rand zur Bar 'Zur Rostigen Düse' auf Vespera-IV."
+        }
+      ],
+      "locations": [
+        {
+          "id": "sable_ix",
+          "name": "MOND: SABLE-IX",
+          "kind": "planet",
+          "sector_pos": [-4200, -2400],
+          "sprite_key": "planet_sable_ix",
+          "sprite_size": 3600.0,
+          "color": "#FF3E8A",
+          "profile_m": 5400.0,
+          "initial_angle_deg": 0.0,
+          "danger_level": 0.65,
+          "zone_radius": 3100.0,
+          "dockable": false,
+          "landable": true,
+          "starport_name": "Schatten-Landeplatz 9",
+          "bar_name": "Club Neon-Spiegel",
+          "services": ["bar", "blackmarket", "crew"],
+          "description": "Dunkler Nebel-Mond mit illegalem Freihafen-Landeplatz und dem berüchtigten Club Neon-Spiegel."
+        },
+        {
+          "id": "freihafen_nachtwache",
+          "name": "FREIHAFEN: NACHTWACHE",
+          "kind": "casino",
+          "sector_pos": [350, -1520],
+          "sprite_key": "fortuna_rex",
+          "sprite_size": 2500.0,
+          "color": "#FF3E8A",
+          "profile_m": 3600.0,
+          "initial_angle_deg": -8.0,
+          "danger_level": 0.72,
+          "zone_radius": 2700.0,
+          "dockable": true,
+          "services": ["werft", "hangar", "blackmarket", "reparatur"],
+          "description": "Umgebauter Großkreuzer als fliegender Schwarzmarkt-Freihafen im Herzen des Nyx-Nebels.",
+          "dock": {
+            "collar_offset": [0, 650],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 470.0,
+            "capture_dist": 195.0,
+            "capture_lateral": 80.0,
+            "max_safe_speed_ms": 30.0,
+            "drift_vel": [0, 0],
+            "drift_rot_deg_s": -0.35,
+            "tug_fee_credits": 180,
+            "clean_bonus_credits": 100
+          }
+        },
+        {
+          "id": "wrack_vesper",
+          "name": "WRACK: FREGATTE VESPER",
+          "kind": "wreck",
+          "sector_pos": [2800, 1400],
+          "sprite_key": "wreck_drift_04",
+          "sprite_size": 1400.0,
+          "color": "#FF3E8A",
+          "profile_m": 1650.0,
+          "initial_angle_deg": -28.0,
+          "danger_level": 0.85,
+          "zone_radius": 1750.0,
+          "dockable": true,
+          "services": ["salvage"],
+          "description": "Geister-Fregatte im Nebel-Schatten — reich an Schmuggel-Technik und verschollenen Piloten.",
+          "dock": {
+            "collar_offset": [362, 224],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 410.0,
+            "capture_dist": 175.0,
+            "capture_lateral": 66.0,
+            "max_safe_speed_ms": 23.0,
+            "drift_vel": [6, 2],
+            "drift_rot_deg_s": -0.45,
+            "tug_fee_credits": 110,
+            "clean_bonus_credits": 140
+          }
+        }
+      ]
+    },
+    {
+      "id": "solis_zentrum",
+      "name": "SOLIS-ZENTRUM",
+      "subtitle": "Kernwelt-Metropole & CPC-Flottenbasis",
+      "star_name": "SOLIS-PRIME (Blauweißer Stern)",
+      "star_color": "#A8EEFF",
+      "accent_color": "#3CE89E",
+      "faction_control": "CPC-Kernrat (Hohe Sicherheit)",
+      "danger_level": 0.35,
+      "galaxy_pos": [0.80, 0.50],
+      "jump_links": ["valkyr_guertel", "nyx_nebel"],
+      "fuel_cost_credits": 200,
+      "description": "Das glänzende Handelszentrum der Kernwelten: streng überwacht von CPC-Patrouillen, aber mit den besten Schiffen, Luxus-Lounges und lukrativsten Verträgen.",
+      "planet_bar": {
+        "location_id": "aurelia_iii",
+        "planet_name": "AURELIA-III",
+        "starport_name": "Aurelia Sky-Terminal Prime",
+        "bar_name": "SKY-LOUNGE GOLDENER HORIZONT",
+        "bartender_name": "Soren Alverez (Concierge)",
+        "bartender_body": "athletic_m",
+        "bartender_hair": "#DCE6F0",
+        "atmosphere_color": "#164A5E",
+        "accent_color": "#3CE89E",
+        "drink_name": "Aurelia Champagner-Spritz",
+        "drink_price": 85,
+        "greeting": "Guten Abend, Captain! Im Goldenen Horizont verkehren die reichsten Reeder des Sektors — beste Bezahlung für verlässliche Kuriere.",
+        "rumors": [
+          "Im Valkyr-Gürtel sucht die Gilde dringend nach einem Großfrachter der Albatros-Klasse.",
+          "Die Zoll-Zitadelle Aegis gewährt großzügige Sauber-Dock-Prämien für tadellose Anflüge."
+        ]
+      },
+      "quests": [
+        {
+          "id": "q_solis_to_kestrel_vip",
+          "title": "Diplomatische Depesche nach Vespera-IV",
+          "giver": "Soren Alverez (Goldener Horizont)",
+          "target_system": "kestrel_rand",
+          "target_location": "vespera_iv",
+          "reward_credits": 2600,
+          "summary": "Bringe eine versiegelte Diplomaten-Depesche quer durch den Sektor zurück in den Kestrel-Rand nach Vespera-IV."
+        }
+      ],
+      "locations": [
+        {
+          "id": "aurelia_iii",
+          "name": "PLANET: AURELIA-III",
+          "kind": "planet",
+          "sector_pos": [4900, -2500],
+          "sprite_key": "planet_aurelia_iii",
+          "sprite_size": 4200.0,
+          "color": "#3CE89E",
+          "profile_m": 6200.0,
+          "initial_angle_deg": 0.0,
+          "danger_level": 0.20,
+          "zone_radius": 3500.0,
+          "dockable": false,
+          "landable": true,
+          "starport_name": "Aurelia Sky-Terminal Prime",
+          "bar_name": "Sky-Lounge Goldener Horizont",
+          "services": ["bar", "crew", "reparatur", "markt"],
+          "description": "Strahlende Kernwelt mit Orbital-Skyline. Landung am Sky-Terminal Prime für Luxus-Lounge & Verträge."
+        },
+        {
+          "id": "zitadelle_aegis",
+          "name": "ZITADELLE: AEGIS-RING",
+          "kind": "station",
+          "sector_pos": [-150, -1550],
+          "sprite_key": "station_kestrel_hub",
+          "sprite_size": 2450.0,
+          "color": "#3CE89E",
+          "profile_m": 3800.0,
+          "initial_angle_deg": 0.0,
+          "danger_level": 0.30,
+          "zone_radius": 2700.0,
+          "dockable": true,
+          "services": ["werft", "hangar", "lackierung", "reparatur", "markt"],
+          "description": "Gewaltige Orbital-Zitadelle des Kernrats mit erstklassigen Werft- & Triebwerksdocks.",
+          "dock": {
+            "collar_offset": [0, 1105],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 490.0,
+            "capture_dist": 200.0,
+            "capture_lateral": 82.0,
+            "max_safe_speed_ms": 36.0,
+            "drift_vel": [0, 0],
+            "drift_rot_deg_s": 0.30,
+            "tug_fee_credits": 180,
+            "clean_bonus_credits": 140
+          }
+        },
+        {
+          "id": "dock_elysium",
+          "name": "LUXUS-DOCK: ELYSIUM",
+          "kind": "casino",
+          "sector_pos": [-3800, 1450],
+          "sprite_key": "fortuna_rex",
+          "sprite_size": 2650.0,
+          "color": "#22E3FF",
+          "profile_m": 3900.0,
+          "initial_angle_deg": 12.0,
+          "danger_level": 0.25,
+          "zone_radius": 2800.0,
+          "dockable": true,
+          "services": ["casino", "bar", "werft"],
+          "description": "Exklusiver Kernwelt-Promenadenkreuzer im Orbit um Solis-Prime.",
+          "dock": {
+            "collar_offset": [0, 690],
+            "approach_deg": 270.0,
+            "pre_stage_dist": 480.0,
+            "capture_dist": 200.0,
+            "capture_lateral": 82.0,
+            "max_safe_speed_ms": 32.0,
+            "drift_vel": [0, 0],
+            "drift_rot_deg_s": 0.25,
+            "tug_fee_credits": 240,
+            "clean_bonus_credits": 150
+          }
+        }
+      ]
+    }
+  ]
+}

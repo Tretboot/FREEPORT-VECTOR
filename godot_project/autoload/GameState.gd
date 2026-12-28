@@ -1,12 +1,25 @@
 extends Node
-## Central persistent game state: Captain profile (BG3-decoupled identity, morphology,
-## skills, cyberware cap), ship livery, flight/controls settings, credits & wanted state.
+## Central persistent game state: Captain profile, Normal Career Start (small starter ship
+## `sc_wren_1`, 1 starter crewmate, modest credits), owned ships & swappable MOD-sample
+## engines, recruited/rescued crew roster, livery, controls & Retro-FX settings.
 
-var credits: int = 14250
+var credits: int = 1200
 var wanted_stars: int = 0
 var transponder_active: bool = false
-var active_ship_id: String = "mv_kestrel_7"
+var active_ship_id: String = "sc_wren_1"
 var active_livery_id: String = "kestrel_polar"
+var active_engine_id: String = "eng_stock_ion"
+var owned_ships: Array[String] = ["sc_wren_1"]
+var owned_engines: Array[String] = ["eng_stock_ion"]
+var hired_crew: Array[Dictionary] = []
+var rescued_crew_count: int = 0
+var salvaged_locations: Array[String] = []
+var completed_contracts: int = 0
+var current_system_id: String = "kestrel_rand"
+var visited_systems: Array[String] = ["kestrel_rand"]
+var active_quests: Array[Dictionary] = []
+var completed_quest_ids: Array[String] = []
+var tutorial_dismissed: bool = false
 var game_paused: bool = false
 
 # Controls & Accessibility Settings (Keyboard/Mouse + Gamepad Controller)
@@ -19,26 +32,21 @@ var controls_config: Dictionary = {
 	"show_secret_overlay": true,
 }
 
-# Graphics & Retro-FX (80er/90er-Look: Downscale, Scanlines, Farbtiefe+Dithering,
-# Vignette, Chroma-Versatz, CRT-Krümmung). Gesteuert vom RetroFx-Autoload
-# (Vollbild-Nachbearbeitung über allen Szenen).
-# Playtest-Wunsch v0.0.1.3: Start-Look = CRT 80S (Scanlines STRK, Vignette,
-# Chroma sanft, Krümmung subtil) MIT 2x-Downscale.
+# Graphics & Retro-FX (80er/90er-Look).
+# Regression-Fix: Default = CLEAN (kristallklare HD-Lesbarkeit!), und `world_only = true`
+# schützt HUD-Text & Telemetrie auch dann, wenn der Spieler CRT/Amiga/Pixel90s aktiviert!
 var gfx_config: Dictionary = {
-	"preset": "crt",        # "clean" | "amiga" | "crt" | "pixel90s" | "custom"
-	"pixel_downscale": 2,   # 1 = aus | 2..4 = Downscale-Faktor
-	"scanlines": 0.45,      # 0..1 Stärke (STRK-Stufe)
+	"preset": "clean",      # "clean" | "amiga" | "crt" | "pixel90s" | "custom"
+	"pixel_downscale": 1,   # 1 = aus | 2..4 = Downscale-Faktor
+	"scanlines": 0.0,       # 0..1 Stärke
 	"color_steps": 0.0,     # 0 = aus | 5..10 Quantisierungsstufen pro Kanal
 	"dither": 0.0,          # 0..1 geordnetes Bayer-4x4-Dithering
-	"vignette": 0.3,        # 0..1
-	"aberration": 0.7,      # chromatischer Versatz in px (SANFT)
-	"curvature": 0.02,      # Ballungskrümmung (SUBTIL)
+	"vignette": 0.0,        # 0..1
+	"aberration": 0.0,      # chromatischer Versatz in px
+	"curvature": 0.0,       # Ballungskrümmung
+	"world_only": true,     # true = Retro-FX nur auf Spielwelt (HUD bleibt 100% scharf!)
 }
 
-## Fertig abgestimmte Looks (Werte deckungsgleich mit den RetroFx-Uniformen).
-## v0.0.1.3-Feinschliff: CRT = der gelobte Playtest-Look + 2x-Downscale;
-## Dither-Presets (amiga/pixel90s) überarbeitet — weniger Dither/Raster,
-## dafür sauberere Quantisierung, damit es nicht nach Rauschen aussieht.
 const GFX_PRESETS: Dictionary = {
 	"clean": {
 		"pixel_downscale": 1, "scanlines": 0.0, "color_steps": 0.0,
@@ -49,8 +57,8 @@ const GFX_PRESETS: Dictionary = {
 		"dither": 0.30, "vignette": 0.12, "aberration": 0.0, "curvature": 0.0,
 	},
 	"crt": {
-		"pixel_downscale": 2, "scanlines": 0.45, "color_steps": 0.0,
-		"dither": 0.0, "vignette": 0.30, "aberration": 0.7, "curvature": 0.02,
+		"pixel_downscale": 2, "scanlines": 0.35, "color_steps": 0.0,
+		"dither": 0.0, "vignette": 0.25, "aberration": 0.5, "curvature": 0.015,
 	},
 	"pixel90s": {
 		"pixel_downscale": 2, "scanlines": 0.18, "color_steps": 6.0,
@@ -58,18 +66,18 @@ const GFX_PRESETS: Dictionary = {
 	},
 }
 
-# Default Captain Profile (immediately playable even when skipping CharGen via CLI QA)
+# Default Captain Profile (clean athletic humanoid pilot, collapsible pronouns default "he")
 var captain: Dictionary = {
-	"name": "Nova",
-	"callsign": "KESTREL-01",
+	"name": "Corvus",
+	"callsign": "WREN-01",
 	"species_id": "human",
 	"morphology_id": "arms_2",
-	"body_type_id": "androgynous",
-	"pronoun_id": "they",
-	"custom_pronouns": {"nom": "dey", "dat": "denen", "poss": "deren", "title": "Capt."},
-	"voice_id": "soft",
-	"hairstyle_id": "tousled_anime",
-	"hair_color_hex": "#38C6FF",
+	"body_type_id": "athletic_m",
+	"pronoun_id": "he",
+	"custom_pronouns": {"nom": "xier", "dat": "xiesem", "poss": "xieser", "title": "Capt."},
+	"voice_id": "deep",
+	"hairstyle_id": "standard",
+	"hair_color_hex": "#6E4229",
 	"facial_hair_id": "none",
 	"face_id": "sharp_smirk",
 	"face_width": 1.0,
@@ -80,20 +88,129 @@ var captain: Dictionary = {
 	"outfit_trim_hex": "#22E3FF",
 	"skills": {
 		"charisma": 4,
-		"piloting": 4,
+		"piloting": 5,
 		"engineering": 3,
-		"physique": 2,
-		"subterfuge": 4,
-		"tactics": 2,
+		"physique": 3,
+		"subterfuge": 3,
+		"tactics": 1,
 	},
 	"installed_cyberware": [],
 	"capacity_shards": 0,
 }
 
+const SETTINGS_PATH := "user://freeport_settings.json"
+const SETTINGS_VERSION := 2
+
+
+func _ready() -> void:
+	_init_starter_crew()
+	load_settings()
+
+
+func _init_starter_crew() -> void:
+	if not hired_crew.is_empty():
+		return
+	# Normal Game Start: 1 loyal starter crewmate (Co-Pilotin & Bordingenieurin!)
+	hired_crew = [
+		{
+			"id": "crew_starter_01",
+			"name": "Kira (Co-Pilotin)",
+			"role_title": "Co-Pilotin & Mechanikerin",
+			"programs": ["PILOT", "REPAIR"],
+			"squad_group": 1,
+			"hire_cost": 0,
+			"origin": "Start-Crew",
+			"profile": {
+				"name": "Kira",
+				"role": "crew",
+				"species_id": "human",
+				"morphology_id": "arms_2",
+				"body_type_id": "athletic_f",
+				"hairstyle_id": "standard",
+				"hair_color_hex": "#B84A2D",
+				"skin_hex": "#F4D4BC",
+				"outfit_primary_hex": "#DCE6F0",
+				"outfit_trim_hex": "#22E3FF",
+				"face_id": "sharp_smirk",
+				"wusel_key": "athletic_f",
+			},
+		}
+	]
+
+
+## Resets career progression cleanly when starting a fresh game from CharGen!
+func start_new_career() -> void:
+	credits = 1200
+	wanted_stars = 0
+	transponder_active = false
+	active_ship_id = "sc_wren_1"
+	active_livery_id = "kestrel_polar"
+	active_engine_id = "eng_stock_ion"
+	owned_ships = ["sc_wren_1"]
+	owned_engines = ["eng_stock_ion"]
+	rescued_crew_count = 0
+	salvaged_locations.clear()
+	completed_contracts = 0
+	current_system_id = "kestrel_rand"
+	visited_systems = ["kestrel_rand"]
+	active_quests.clear()
+	completed_quest_ids.clear()
+	tutorial_dismissed = false
+	hired_crew.clear()
+	_init_starter_crew()
+	EventBus.engine_changed.emit(active_engine_id)
+
 
 func set_captain_profile(profile: Dictionary) -> void:
 	captain = profile.duplicate(true)
 	EventBus.captain_created.emit(captain)
+
+
+func get_active_engine() -> Dictionary:
+	var ed := DataRegistry.get_by_id("engines", active_engine_id)
+	if ed.is_empty():
+		var all_e := DataRegistry.get_list("engines")
+		return all_e[0] if not all_e.is_empty() else {}
+	return ed
+
+
+func buy_or_equip_engine(engine_id: String) -> Dictionary:
+	var ed := DataRegistry.get_by_id("engines", engine_id)
+	if ed.is_empty():
+		return {"ok": false, "reason": "Unbekanntes Triebwerk."}
+	if engine_id in owned_engines:
+		active_engine_id = engine_id
+		EventBus.engine_changed.emit(engine_id)
+		return {"ok": true, "reason": "Triebwerk gewechselt: %s!" % str(ed["name"])}
+	var cost := int(ed.get("cost_credits", 1000))
+	if credits < cost:
+		return {"ok": false, "reason": "Nicht genug Credits (%d Cr benötigt)!" % cost}
+	credits -= cost
+	owned_engines.append(engine_id)
+	active_engine_id = engine_id
+	EventBus.engine_changed.emit(engine_id)
+	return {"ok": true, "reason": "%s gekauft & installiert (-%d Cr)!" % [str(ed["name"]), cost]}
+
+
+func buy_or_select_ship(ship_id: String) -> Dictionary:
+	var sdef := DataRegistry.get_by_id("ships", ship_id)
+	if sdef.is_empty():
+		return {"ok": false, "reason": "Unbekanntes Schiff."}
+	if ship_id in owned_ships:
+		active_ship_id = ship_id
+		return {"ok": true, "reason": "Schiff aus dem Hangar geholt: %s." % str(sdef["name"])}
+	var cost := int(sdef.get("price_credits", 12000))
+	if credits < cost:
+		return {"ok": false, "reason": "Nicht genug Credits für %s (%d Cr benötigt)!" % [str(sdef["name"]), cost]}
+	credits -= cost
+	owned_ships.append(ship_id)
+	active_ship_id = ship_id
+	return {"ok": true, "reason": "Neues Schiff gekauft: %s (-%d Cr)!" % [str(sdef["name"]), cost]}
+
+
+func add_hired_crew(crew_def: Dictionary) -> void:
+	hired_crew.append(crew_def.duplicate(true))
+	EventBus.crew_recruited.emit(crew_def)
 
 
 func get_species() -> Dictionary:
@@ -138,8 +255,8 @@ func get_captain_customs_heat() -> float:
 
 
 func format_pronoun_sample(profile: Dictionary) -> String:
-	var cname := str(profile.get("name", "Nova"))
-	var pid := str(profile.get("pronoun_id", "they"))
+	var cname := str(profile.get("name", "Corvus"))
+	var pid := str(profile.get("pronoun_id", "he"))
 	var pr := _resolve_pronouns(pid, profile.get("custom_pronouns", {}), cname)
 	return "Funk: \"%s %s? %s darf andocken – schick %s die Frachtliste.\"" % [
 		pr["title"], cname, pr["nom"].capitalize(), pr["dat"]
@@ -157,12 +274,12 @@ func _resolve_pronouns(pid: String, custom: Dictionary, cname: String) -> Dictio
 	for entry in DataRegistry.get_list("appearance_presets", "pronouns"):
 		if str(entry.get("id", "")) == pid:
 			return {
-				"nom": str(entry.get("nom", "dey")).replace("{name}", cname),
-				"dat": str(entry.get("dat", "denen")).replace("{name}", cname),
-				"poss": str(entry.get("poss", "deren")).replace("{name}", cname),
+				"nom": str(entry.get("nom", "er")).replace("{name}", cname),
+				"dat": str(entry.get("dat", "ihm")).replace("{name}", cname),
+				"poss": str(entry.get("poss", "sein")).replace("{name}", cname),
 				"title": str(entry.get("title", "Capt.")),
 			}
-	return {"nom": "dey", "dat": "denen", "poss": "deren", "title": "Capt."}
+	return {"nom": "er", "dat": "ihm", "poss": "sein", "title": "Capt."}
 
 
 func set_livery(livery_id: String) -> void:
@@ -187,9 +304,6 @@ func update_gfx_config(key: String, value: Variant) -> void:
 	save_settings()
 
 
-## Wendet ein Fertig-Preset an (setzt auch den Preset-Tag für die UI-Hervorhebung).
-## `persist=false` für QA-Flags (--qa-gfx), damit Test-Läufe die gespeicherten
-## Spielereinstellungen nicht überschreiben.
 func apply_gfx_preset(preset: String, persist: bool = true) -> void:
 	if not GFX_PRESETS.has(preset):
 		return
@@ -202,18 +316,6 @@ func apply_gfx_preset(preset: String, persist: bool = true) -> void:
 		save_settings()
 
 
-# ---------------------------------------------------------------------------
-# Persistenz (Playtest: "Ich stelle die Steuerung immer beim Start neu ein")
-# ---------------------------------------------------------------------------
-
-const SETTINGS_PATH := "user://freeport_settings.json"
-
-
-func _ready() -> void:
-	load_settings()
-
-
-## Lädt Controls- & GFX-Einstellungen (user://) — unbekannte Keys werden ignoriert.
 func load_settings() -> void:
 	if not FileAccess.file_exists(SETTINGS_PATH):
 		return
@@ -226,19 +328,21 @@ func load_settings() -> void:
 		for k in cc:
 			if controls_config.has(k):
 				controls_config[k] = (cc as Dictionary)[k]
-	var gc: Variant = src.get("gfx", {})
-	if gc is Dictionary:
-		for k in gc:
-			if gfx_config.has(k):
-				gfx_config[k] = (gc as Dictionary)[k]
+	# Only restore gfx settings saved with SETTINGS_VERSION >= 2 so obsolete v0.0.1.3
+	# forced CRT-over-UI files cleanly migrate to crisp HD default!
+	if int(src.get("version", 1)) >= SETTINGS_VERSION:
+		var gc: Variant = src.get("gfx", {})
+		if gc is Dictionary:
+			for k in gc:
+				if gfx_config.has(k):
+					gfx_config[k] = (gc as Dictionary)[k]
 	EventBus.controls_config_changed.emit(controls_config)
 	EventBus.gfx_config_changed.emit(gfx_config)
 
 
-## Sichert beide Configs nach jeder Änderung (Datei ist winzig, Writes selten).
 func save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"controls": controls_config, "gfx": gfx_config}))
+	f.store_string(JSON.stringify({"version": SETTINGS_VERSION, "controls": controls_config, "gfx": gfx_config}))
 	f.close()

@@ -129,7 +129,8 @@ func _step_pending(delta: float) -> void:
 		var off_ang := _rng.randf_range(0.0, TAU)
 		var aim_point := aim + Vector2.RIGHT.rotated(off_ang) * off_dist
 		var dir := (aim_point - from).normalized()
-		_spawn_bolt(from, dir * float(q["speed"]), q["color"], "enemy", 0.0)
+		var dmg := 10.0 if bool(q.get("damaging", false)) else 0.0
+		_spawn_bolt(from, dir * float(q["speed"]), q["color"], "enemy", dmg)
 
 
 # ---------------------------------------------------------------------------
@@ -144,7 +145,9 @@ func _spawn_bolt(from: Vector2, vel: Vector2, color: Color, kind: String, damage
 	_bolts.append({"bolt": bolt, "kind": kind, "damage": damage, "dir": vel.normalized()})
 	EventBus.weapon_fired.emit("sector_laser_%s" % kind)
 	var am := get_node_or_null("/root/AudioManager")
-	if am != null and am.has_method("play_sfx"):
+	if am != null and am.has_method("play_spatial_sfx"):
+		am.call("play_spatial_sfx", "weapon_laser", from, _rng.randf_range(0.92, 1.12), -6.0)
+	elif am != null and am.has_method("play_sfx"):
 		am.call("play_sfx", "weapon_laser", _rng.randf_range(0.92, 1.12), -7.0)
 
 

@@ -1,17 +1,19 @@
 extends Control
-## Interactive Clean Neo-Anime Character Creator v2 (Locked Style C & Style E!).
-## Full Deep Individualization:
-##   - Live Facial & Body Morphing Sliders (Face Width, Face Length, Shoulder Width!)
-##   - 8 Diverse Skin Tones, 10 Natural & Neo-Anime Hair Colors, 9 Authentic Hairstyles
-##   - 5 Facial Hair Styles (Stubble, Full Beard, Goatee, Mustache), 7 Face Details (Glasses, Scar, Freckles, Visor, Cyber-Eye)
-##   - Classic Frontier Smuggler Preset + Capt. Nova + Unit-09 + Keth-4 + Silt + Random
-##   - Starter Ship Selector (MV Kestrel-7 / FV Albatros-Mk.IV / SC Dart-9)!
+## Rebuilt Studio-Grade Clean Neo-Anime Character Creator (v3):
+##   - Cohesive, unchopped Nano Banana portraits for Bodyshapes A (Athletic M),
+##     B (Athletic F), C (Androgynous), D (Corpulent/Heavy Magnate), Synth, Keth & Silt
+##   - Semantic RGB-Mask Live Tinting (10 Hair Colors, 8 Skin Tones, 5 Outfit Accents)
+##   - Collapsible Pronouns Drawer (collapsed cleanly by default — never pushes neo-pronouns!)
+##   - Zero-clipping 3-column layout + Normal Game Start preview (`SS Zaunkönig-1` Starter Ship)!
 
 const DECK_SCENE_PATH := "res://scenes/world/deck_and_flight.tscn"
 
 var _profile: Dictionary = {}
 var _portrait: PortraitRenderer
 var _name_edit: LineEdit
+var _pronoun_toggle_btn: Button
+var _pronoun_drawer: VBoxContainer
+var _pronouns_expanded: bool = false
 var _custom_nom_edit: LineEdit
 var _custom_dat_edit: LineEdit
 var _custom_box: HBoxContainer
@@ -40,7 +42,6 @@ var _skin_btns: Dictionary = {}
 var _beard_btns: Dictionary = {}
 var _face_btns: Dictionary = {}
 var _outfit_btns: Dictionary = {}
-var _ship_btns: Dictionary = {}
 var _skill_val_lbls: Dictionary = {}
 var _skill_meters: Dictionary = {}
 
@@ -52,35 +53,37 @@ func _ready() -> void:
 	theme = UiThemeFactory.build_global_theme()
 	_profile = GameState.captain.duplicate(true)
 	_build_ui()
-	if QaCapture.cli_preset == "robot":
-		_apply_preset_robot()
-	elif QaCapture.cli_preset == "keth":
-		_apply_preset_keth()
-	elif QaCapture.cli_preset == "smuggler":
-		_apply_preset_smuggler()
-	elif QaCapture.cli_preset == "silt_morph":
-		_apply_preset_nova()
-		_profile["species_id"] = "silt_chameleon"
-		_profile["body_type_id"] = "type_a"
-		_profile["hairstyle_id"] = "tousled_anime"
-		_profile["hair_color_hex"] = "#38B6FF"
-		_profile["face_width"] = 1.12
-		_profile["face_height"] = 1.00
-		_profile["shoulder_width"] = 0.94
-		_clamp_skills_to_budget()
-		_refresh_all()
-	elif QaCapture.cli_preset == "modular_demo":
-		_apply_preset_nova()
-		_profile["hairstyle_id"] = "long_ponytail"
-		_profile["hair_color_hex"] = "#FF4D94"
-		_profile["face_id"] = "visor_shades"
-		_profile["morphology_id"] = "arms_4"
-		_clamp_skills_to_budget()
-		_refresh_all()
-	else:
-		_refresh_all()
 
-	# M3.5: FREEPORT FM Start-/Menümusik (degradiert gracefully ohne AudioManager).
+	match QaCapture.cli_preset:
+		"athletic_m", "smuggler":
+			_apply_preset_athletic_m()
+		"athletic_f":
+			_apply_preset_athletic_f()
+		"androgynous", "nova":
+			_apply_preset_nova()
+		"corpulent", "magnate":
+			_apply_preset_corpulent()
+		"robot":
+			_apply_preset_robot()
+		"keth":
+			_apply_preset_keth()
+		"silt_morph":
+			_apply_preset_athletic_m()
+			_profile["species_id"] = "silt_chameleon"
+			_profile["body_type_id"] = "silt_noir"
+			_profile["face_width"] = 1.08
+			_clamp_skills_to_budget()
+			_refresh_all()
+		"modular_demo":
+			_apply_preset_athletic_f()
+			_profile["hair_color_hex"] = "#FF4D94"
+			_profile["face_id"] = "visor_shades"
+			_profile["morphology_id"] = "arms_4"
+			_clamp_skills_to_budget()
+			_refresh_all()
+		_:
+			_refresh_all()
+
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("play_menu_music"):
 		am.call("play_menu_music")
@@ -99,20 +102,20 @@ func _build_ui() -> void:
 	root_vbox.add_theme_constant_override("separation", 10)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 14)
 	add_child(margin)
 	margin.add_child(root_vbox)
 
-	# --- STYLE C HEADER BAR ---
+	# --- HEADER BAR ---
 	var header_wrap := VBoxContainer.new()
 	header_wrap.add_theme_constant_override("separation", 6)
 	root_vbox.add_child(header_wrap)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", 8)
 	header_wrap.add_child(hbox)
 
 	var brand := Label.new()
@@ -125,10 +128,12 @@ func _build_ui() -> void:
 	hbox.add_child(spacer)
 
 	for preset_cfg in [
-		{"label": "Capt. Nova", "fn": "_apply_preset_nova"},
-		{"label": "Schmuggler (Klassik)", "fn": "_apply_preset_smuggler"},
-		{"label": "Unit-09 (Synth)", "fn": "_apply_preset_robot"},
-		{"label": "Keth-4 (4 Arme)", "fn": "_apply_preset_keth"},
+		{"label": "Pilot (Typ A)", "fn": "_apply_preset_athletic_m"},
+		{"label": "Pilotin (Typ B)", "fn": "_apply_preset_athletic_f"},
+		{"label": "Nova (Typ C)", "fn": "_apply_preset_nova"},
+		{"label": "Magnat (Typ D)", "fn": "_apply_preset_corpulent"},
+		{"label": "Unit-09", "fn": "_apply_preset_robot"},
+		{"label": "Keth-4", "fn": "_apply_preset_keth"},
 		{"label": "Zufall", "fn": "_apply_random"},
 	]:
 		var b := Button.new()
@@ -145,7 +150,7 @@ func _build_ui() -> void:
 	UiThemeFactory.style_header_label(title_r, 14, "#EAF2FA")
 	sub_col.add_child(title_r)
 	var ver_r := Label.new()
-	ver_r.text = "● ● ●  SYS.VER 2.60 // VECTOR_OS"
+	ver_r.text = "● ● ●  SYS.VER 3.0 // VECTOR_OS"
 	ver_r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UiThemeFactory.style_mono_label(ver_r, 11, "#22E3FF")
 	sub_col.add_child(ver_r)
@@ -159,7 +164,7 @@ func _build_ui() -> void:
 	# --- MAIN 3-COLUMN STAGE ---
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 14)
 	root_vbox.add_child(cols)
 
 	cols.add_child(_build_left_identity_column())
@@ -193,12 +198,12 @@ func _build_left_identity_column() -> PanelContainer:
 	name_row.add_child(name_lbl)
 	_name_edit = LineEdit.new()
 	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name_edit.text = str(_profile.get("name", "Nova"))
+	_name_edit.text = str(_profile.get("name", "Corvus"))
 	_name_edit.text_changed.connect(func(t: String): _profile["name"] = t; _refresh_pronoun_sample())
 	name_row.add_child(_name_edit)
 	vbox.add_child(name_row)
 
-	vbox.add_child(_sub_label("SPECIES / CHASSIS"))
+	vbox.add_child(_sub_label("SPEZIES / CHASSIS"))
 	var sp_grid := GridContainer.new()
 	sp_grid.columns = 2
 	sp_grid.add_theme_constant_override("h_separation", 5)
@@ -207,6 +212,7 @@ func _build_left_identity_column() -> PanelContainer:
 		var id := str(sp["id"])
 		var btn := Button.new()
 		btn.text = str(sp["name"])
+		btn.clip_text = true
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(func(): _select_species(id))
 		sp_grid.add_child(btn)
@@ -218,7 +224,7 @@ func _build_left_identity_column() -> PanelContainer:
 	UiThemeFactory.style_mono_label(_species_tagline_lbl, 11, "#22E3FF")
 	vbox.add_child(_species_tagline_lbl)
 
-	vbox.add_child(_sub_label("BODY TYPE / OUTFIT-STIL (ENTKOPPELT)"))
+	vbox.add_child(_sub_label("KÖRPERFORM / BODYSHAPE (TYP A / B / C / D & CHASSIS)"))
 	var body_grid := GridContainer.new()
 	body_grid.columns = 2
 	body_grid.add_theme_constant_override("h_separation", 5)
@@ -227,13 +233,14 @@ func _build_left_identity_column() -> PanelContainer:
 		var id := str(bt["id"])
 		var btn := Button.new()
 		btn.text = str(bt["name"])
+		btn.clip_text = true
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(func(): _profile["body_type_id"] = id; _refresh_all())
+		btn.pressed.connect(func(): _select_body_type(id))
 		body_grid.add_child(btn)
 		_body_btns[id] = btn
 	vbox.add_child(body_grid)
 
-	# Live Sculpting Sliders (Face Width / Face Height / Shoulder Width!)
+	# Live Sculpting Sliders
 	vbox.add_child(_sub_label("GESICHTS- & STATUR-PROPORTIONEN (LIVE-MORPH)"))
 	var morph_box := PanelContainer.new()
 	morph_box.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091222", "#1F3C61", 1, 5, 0.95))
@@ -242,13 +249,34 @@ func _build_left_identity_column() -> PanelContainer:
 	morph_box.add_child(mvb)
 	_sl_face_w = _add_morph_slider(mvb, "Gesichtsbreite (Schmal ↔ Breit)", 0.84, 1.18, func(v: float): _profile["face_width"] = v; _refresh_morph_only())
 	_sl_face_h = _add_morph_slider(mvb, "Gesichtslänge (Kompakt ↔ Lang)", 0.88, 1.14, func(v: float): _profile["face_height"] = v; _refresh_morph_only())
-	_sl_shoulder_w = _add_morph_slider(mvb, "Schultern / Statur (Zierlich ↔ Breit)", 0.86, 1.20, func(v: float): _profile["shoulder_width"] = v; _refresh_morph_only())
+	_sl_shoulder_w = _add_morph_slider(mvb, "Statur / Breite (Zierlich ↔ Massig)", 0.85, 1.22, func(v: float): _profile["shoulder_width"] = v; _refresh_morph_only())
 	_morph_val_lbl = Label.new()
 	UiThemeFactory.style_mono_label(_morph_val_lbl, 10, "#7EA6C9")
 	mvb.add_child(_morph_val_lbl)
 	vbox.add_child(morph_box)
 
-	vbox.add_child(_sub_label("PRONOUNS / ANREDE (ENTKOPPELT VON STIMME)"))
+	# --- COLLAPSIBLE PRONOUNS DRAWER (collapsed cleanly by default!) ---
+	_pronoun_toggle_btn = Button.new()
+	_pronoun_toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_pronoun_toggle_btn.pressed.connect(func():
+		_pronouns_expanded = not _pronouns_expanded
+		_pronoun_drawer.visible = _pronouns_expanded
+		_refresh_pronoun_header()
+	)
+	vbox.add_child(_pronoun_toggle_btn)
+
+	_pronoun_drawer = VBoxContainer.new()
+	_pronoun_drawer.visible = false
+	_pronoun_drawer.add_theme_constant_override("separation", 5)
+	vbox.add_child(_pronoun_drawer)
+
+	var pr_panel := PanelContainer.new()
+	pr_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091222", "#1F3C61", 1, 5, 0.95))
+	var pr_vb := VBoxContainer.new()
+	pr_vb.add_theme_constant_override("separation", 5)
+	pr_panel.add_child(pr_vb)
+	_pronoun_drawer.add_child(pr_panel)
+
 	var pr_row := HFlowContainer.new()
 	pr_row.add_theme_constant_override("h_separation", 5)
 	pr_row.add_theme_constant_override("v_separation", 5)
@@ -259,7 +287,7 @@ func _build_left_identity_column() -> PanelContainer:
 		btn.pressed.connect(func(): _profile["pronoun_id"] = id; _refresh_all())
 		pr_row.add_child(btn)
 		_pronoun_btns[id] = btn
-	vbox.add_child(pr_row)
+	pr_vb.add_child(pr_row)
 
 	_custom_box = HBoxContainer.new()
 	_custom_nom_edit = LineEdit.new()
@@ -274,14 +302,14 @@ func _build_left_identity_column() -> PanelContainer:
 	_custom_dat_edit.text_changed.connect(func(t: String): _profile["custom_pronouns"]["dat"] = t; _refresh_pronoun_sample())
 	_custom_box.add_child(_custom_nom_edit)
 	_custom_box.add_child(_custom_dat_edit)
-	vbox.add_child(_custom_box)
+	pr_vb.add_child(_custom_box)
 
 	_pronoun_sample_lbl = Label.new()
 	_pronoun_sample_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiThemeFactory.style_mono_label(_pronoun_sample_lbl, 11, "#3CE89E")
-	vbox.add_child(_pronoun_sample_lbl)
+	pr_vb.add_child(_pronoun_sample_lbl)
 
-	vbox.add_child(_sub_label("VOICE / AUDIO PROFILE"))
+	vbox.add_child(_sub_label("STIMME / FUNK-PROFIL"))
 	var vc_row := HFlowContainer.new()
 	vc_row.add_theme_constant_override("h_separation", 5)
 	vc_row.add_theme_constant_override("v_separation", 4)
@@ -294,7 +322,7 @@ func _build_left_identity_column() -> PanelContainer:
 		_voice_btns[id] = btn
 	vbox.add_child(vc_row)
 
-	vbox.add_child(_sub_label("ARMS / MORPHOLOGY (POINT-BUY TRADEOFF)"))
+	vbox.add_child(_sub_label("ARME / MORPHOLOGIE (POINT-BUY TRADEOFF)"))
 	var arm_row := HBoxContainer.new()
 	arm_row.add_theme_constant_override("separation", 5)
 	for m in DataRegistry.get_list("morphology"):
@@ -340,26 +368,26 @@ func _add_morph_slider(parent: VBoxContainer, label_t: String, min_v: float, max
 func _build_center_preview_column() -> Control:
 	var stage_col := VBoxContainer.new()
 	stage_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage_col.size_flags_stretch_ratio = 1.18
+	stage_col.size_flags_stretch_ratio = 1.16
 	stage_col.add_theme_constant_override("separation", 8)
 
 	var hero_wrap := Control.new()
 	hero_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero_wrap.size_flags_stretch_ratio = 1.45
-	hero_wrap.custom_minimum_size = Vector2(360, 390)
+	hero_wrap.size_flags_stretch_ratio = 1.38
+	hero_wrap.custom_minimum_size = Vector2(360, 380)
 	stage_col.add_child(hero_wrap)
 
 	_portrait = PortraitRenderer.new()
 	_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hero_wrap.add_child(_portrait)
 
-	# Floating Glass Switch Card (Style C!)
+	# Floating Glass Switch Card
 	var robot_card := PanelContainer.new()
 	robot_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	robot_card.offset_left = -148
 	robot_card.offset_right = -6
-	robot_card.offset_top = 14
-	robot_card.offset_bottom = 140
+	robot_card.offset_top = 12
+	robot_card.offset_bottom = 136
 	robot_card.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0D1C32", "#22E3FF", 1, 6, 0.88, "#22E3FF"))
 	var rvb := VBoxContainer.new()
 	rvb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -385,10 +413,39 @@ func _build_center_preview_column() -> Control:
 	rvb.add_child(_robot_switch_btn)
 	hero_wrap.add_child(robot_card)
 
-	# Scrollable Rich Modular Appearance Bar (9 Hairstyles, 10 Hair Colors, 8 Skin Tones, 5 Beards, 7 Extras!)
+	# Expression & Dialogue Lip-Sync Animation Preview Strip (Cutscene-Ready!)
+	var expr_bar := HBoxContainer.new()
+	expr_bar.add_theme_constant_override("separation", 4)
+	stage_col.add_child(expr_bar)
+	var ex_lbl := Label.new()
+	ex_lbl.text = "MIMIK:"
+	UiThemeFactory.style_mono_label(ex_lbl, 10, "#7EA6C9")
+	expr_bar.add_child(ex_lbl)
+	for ex_cfg in [
+		{"id": "neutral", "label": "Neutral"},
+		{"id": "happy", "label": "Lächeln"},
+		{"id": "angry", "label": "Wütend"},
+		{"id": "surprised", "label": "Erstaunt"},
+		{"id": "worried", "label": "Besorgt"},
+	]:
+		var ex_id := str(ex_cfg["id"])
+		var eb := Button.new()
+		eb.text = str(ex_cfg["label"])
+		eb.add_theme_font_size_override("font_size", 11)
+		UiThemeFactory.style_button(eb, ex_id == "neutral", "#22E3FF")
+		eb.pressed.connect(func(): _portrait.set_expression(ex_id))
+		expr_bar.add_child(eb)
+	var talk_btn := Button.new()
+	talk_btn.text = "💬 SPRECHEN"
+	talk_btn.add_theme_font_size_override("font_size", 11)
+	UiThemeFactory.style_button(talk_btn, true, "#3CE89E")
+	talk_btn.pressed.connect(func(): _portrait.speak_for(2.8))
+	expr_bar.add_child(talk_btn)
+
+	# Clean Scrollable Appearance Studio (zero clipped bottom labels!)
 	var look_panel := PanelContainer.new()
 	look_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	look_panel.size_flags_stretch_ratio = 0.88
+	look_panel.size_flags_stretch_ratio = 0.96
 	look_panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0C1628", "#22446B", 1, 6, 0.90))
 	stage_col.add_child(look_panel)
 
@@ -401,20 +458,7 @@ func _build_center_preview_column() -> Control:
 	lv.add_theme_constant_override("separation", 5)
 	lscroll.add_child(lv)
 
-	lv.add_child(_sub_label("FRISUR (9 MODULARE NEO-ANIME-LAYER)"))
-	var hs_row := HFlowContainer.new()
-	hs_row.add_theme_constant_override("h_separation", 4)
-	hs_row.add_theme_constant_override("v_separation", 4)
-	for hs in DataRegistry.get_list("appearance_presets", "hairstyles"):
-		var id := str(hs["id"])
-		var btn := Button.new()
-		btn.text = str(hs["name"])
-		btn.pressed.connect(func(): _profile["hairstyle_id"] = id; _refresh_all())
-		hs_row.add_child(btn)
-		_hair_style_btns[id] = btn
-	lv.add_child(hs_row)
-
-	lv.add_child(_sub_label("HAAR- & BARTFARBE (NATUR- & NEO-ANIME-TÖNE)"))
+	lv.add_child(_sub_label("HAAR- & BARTFARBE (LIVE-MASKEN-FÄRBUNG)"))
 	var hc_row := HFlowContainer.new()
 	hc_row.add_theme_constant_override("h_separation", 4)
 	hc_row.add_theme_constant_override("v_separation", 4)
@@ -427,7 +471,7 @@ func _build_center_preview_column() -> Control:
 		_hair_color_btns[hx] = btn
 	lv.add_child(hc_row)
 
-	lv.add_child(_sub_label("HAUTTON (LIVE-SHADER-TÖNUNG)"))
+	lv.add_child(_sub_label("HAUTTON (LIVE-MASKEN-TÖNUNG)"))
 	var sk_row := HFlowContainer.new()
 	sk_row.add_theme_constant_override("h_separation", 4)
 	sk_row.add_theme_constant_override("v_separation", 4)
@@ -439,32 +483,6 @@ func _build_center_preview_column() -> Control:
 		sk_row.add_child(btn)
 		_skin_btns[hx] = btn
 	lv.add_child(sk_row)
-
-	lv.add_child(_sub_label("BART / GESICHTSBEHAARUNG"))
-	var bd_row := HFlowContainer.new()
-	bd_row.add_theme_constant_override("h_separation", 4)
-	bd_row.add_theme_constant_override("v_separation", 4)
-	for bd in DataRegistry.get_list("appearance_presets", "facial_hair"):
-		var id := str(bd["id"])
-		var btn := Button.new()
-		btn.text = str(bd["name"])
-		btn.pressed.connect(func(): _profile["facial_hair_id"] = id; _refresh_all())
-		bd_row.add_child(btn)
-		_beard_btns[id] = btn
-	lv.add_child(bd_row)
-
-	lv.add_child(_sub_label("GESICHTSDETAILS (BRILLE / NARBE / SOMMERSPROSSEN / VISIER)"))
-	var fc_row := HFlowContainer.new()
-	fc_row.add_theme_constant_override("h_separation", 4)
-	fc_row.add_theme_constant_override("v_separation", 4)
-	for fc in DataRegistry.get_list("appearance_presets", "face_presets"):
-		var id := str(fc["id"])
-		var btn := Button.new()
-		btn.text = str(fc["name"])
-		btn.pressed.connect(func(): _profile["face_id"] = id; _refresh_all())
-		fc_row.add_child(btn)
-		_face_btns[id] = btn
-	lv.add_child(fc_row)
 
 	lv.add_child(_sub_label("OUTFIT-AKZENTFARBE"))
 	var ot_row := HFlowContainer.new()
@@ -483,6 +501,45 @@ func _build_center_preview_column() -> Control:
 		_outfit_btns[id] = btn
 	lv.add_child(ot_row)
 
+	lv.add_child(_sub_label("GESICHTSDETAILS (BRILLE / NARBE / SOMMERSPROSSEN / VISIER)"))
+	var fc_row := HFlowContainer.new()
+	fc_row.add_theme_constant_override("h_separation", 4)
+	fc_row.add_theme_constant_override("v_separation", 4)
+	for fc in DataRegistry.get_list("appearance_presets", "face_presets"):
+		var id := str(fc["id"])
+		var btn := Button.new()
+		btn.text = str(fc["name"])
+		btn.pressed.connect(func(): _profile["face_id"] = id; _refresh_all())
+		fc_row.add_child(btn)
+		_face_btns[id] = btn
+	lv.add_child(fc_row)
+
+	lv.add_child(_sub_label("BART / GESICHTSBEHAARUNG"))
+	var bd_row := HFlowContainer.new()
+	bd_row.add_theme_constant_override("h_separation", 4)
+	bd_row.add_theme_constant_override("v_separation", 4)
+	for bd in DataRegistry.get_list("appearance_presets", "facial_hair"):
+		var id := str(bd["id"])
+		var btn := Button.new()
+		btn.text = str(bd["name"])
+		btn.pressed.connect(func(): _profile["facial_hair_id"] = id; _refresh_all())
+		bd_row.add_child(btn)
+		_beard_btns[id] = btn
+	lv.add_child(bd_row)
+
+	lv.add_child(_sub_label("FRISUR-ÜBERLAGERUNG (STANDARD = NAHTLOSES ORIGINAL)"))
+	var hs_row := HFlowContainer.new()
+	hs_row.add_theme_constant_override("h_separation", 4)
+	hs_row.add_theme_constant_override("v_separation", 4)
+	for hs in DataRegistry.get_list("appearance_presets", "hairstyles"):
+		var id := str(hs["id"])
+		var btn := Button.new()
+		btn.text = str(hs["name"])
+		btn.pressed.connect(func(): _profile["hairstyle_id"] = id; _refresh_all())
+		hs_row.add_child(btn)
+		_hair_style_btns[id] = btn
+	lv.add_child(hs_row)
+
 	return stage_col
 
 
@@ -493,7 +550,7 @@ func _build_right_skills_column() -> PanelContainer:
 	panel.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0C1628", "#22446B", 1, 6, 0.90, "#22E3FF"))
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 7)
 	panel.add_child(vbox)
 
 	var top_row := HBoxContainer.new()
@@ -579,30 +636,40 @@ func _build_right_skills_column() -> PanelContainer:
 	cw_box.add_child(_cw_cap_meter)
 	vbox.add_child(cw_panel)
 
-	# Starter Ship Selector (3 playable ships!)
-	vbox.add_child(_sub_label("STARTSCHIFF WÄHLEN (3 SPIELBARE SCHIFFE)"))
-	var ship_row := HBoxContainer.new()
-	ship_row.add_theme_constant_override("separation", 5)
-	for sh in DataRegistry.get_list("ships"):
-		var sh_id := str(sh["id"])
-		var sb := Button.new()
-		sb.text = str(sh["name"])
-		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sb.pressed.connect(func():
-			GameState.active_ship_id = sh_id
-			GameState.active_livery_id = str(sh.get("default_livery", "kestrel_polar"))
-			_refresh_ship_buttons()
-		)
-		ship_row.add_child(sb)
-		_ship_btns[sh_id] = sb
-	vbox.add_child(ship_row)
+	# Normal Game Start — Starter Ship Card (`SS Zaunkönig-1`!)
+	var starter_def := DataRegistry.get_by_id("ships", "sc_wren_1")
+	var ship_card := PanelContainer.new()
+	ship_card.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091426", "#22E3FF", 1, 5, 0.94))
+	var sh_row := HBoxContainer.new()
+	sh_row.add_theme_constant_override("separation", 10)
+	ship_card.add_child(sh_row)
+	var hull_thumb := TextureRect.new()
+	hull_thumb.texture = PortraitRenderer.load_tex(str(starter_def.get("hull_sprite", "res://assets/sprites/ships/sc_wren_1_hull.png")))
+	hull_thumb.custom_minimum_size = Vector2(96, 62)
+	hull_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hull_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sh_row.add_child(hull_thumb)
+	var sh_info := VBoxContainer.new()
+	sh_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh_info.add_theme_constant_override("separation", 2)
+	var sh_t := Label.new()
+	sh_t.text = "STARTSCHIFF: " + str(starter_def.get("name", "SS Zaunkönig-1")).to_upper()
+	UiThemeFactory.style_header_label(sh_t, 12, "#F2B134")
+	sh_info.add_child(sh_t)
+	var sh_d := Label.new()
+	sh_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sh_d.text = "1x Kleiner Kurier · 1x Start-Crew · 1.200 Cr\nWeitere Crew, Triebwerke & größere Schiffe im Sektor & Raumdock!"
+	UiThemeFactory.style_mono_label(sh_d, 10, "#B8D2EC")
+	sh_info.add_child(sh_d)
+	sh_row.add_child(sh_info)
+	vbox.add_child(ship_card)
 
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(filler)
 
 	var launch_btn := Button.new()
-	launch_btn.text = "»   LAUNCH VECTOR   »"
+	launch_btn.text = "»   SPIEL STARTEN   »"
 	launch_btn.custom_minimum_size = Vector2(0, 52)
 	UiThemeFactory.style_cta_button(launch_btn)
 	launch_btn.pressed.connect(_on_launch_pressed)
@@ -634,7 +701,7 @@ func _sub_label(t: String) -> Label:
 
 func _toggle_robot_mode() -> void:
 	if str(_profile["species_id"]) == "autonomous_robot":
-		_apply_preset_nova()
+		_apply_preset_athletic_m()
 	else:
 		_apply_preset_robot()
 
@@ -643,13 +710,8 @@ func _refresh_morph_only() -> void:
 	var fw := float(_profile.get("face_width", 1.0))
 	var fh := float(_profile.get("face_height", 1.0))
 	var sw := float(_profile.get("shoulder_width", 1.0))
-	_morph_val_lbl.text = "BREITE %d%%  |  LÄNGE %d%%  |  SCHULTERN %d%%" % [roundi(fw * 100.0), roundi(fh * 100.0), roundi(sw * 100.0)]
+	_morph_val_lbl.text = "BREITE %d%%  |  LÄNGE %d%%  |  STATUR %d%%" % [roundi(fw * 100.0), roundi(fh * 100.0), roundi(sw * 100.0)]
 	_portrait.set_profile(_profile)
-
-
-func _refresh_ship_buttons() -> void:
-	for sid in _ship_btns.keys():
-		UiThemeFactory.style_button(_ship_btns[sid], sid == GameState.active_ship_id, "#F2B134")
 
 
 func _get_available_skill_budget() -> int:
@@ -692,10 +754,38 @@ func _select_species(id: String) -> void:
 	elif id == "keth_hauler":
 		_profile["body_type_id"] = "heavy_alien"
 	elif id == "silt_chameleon":
-		_profile["body_type_id"] = "type_a"
+		_profile["body_type_id"] = "silt_noir"
 	elif str(_profile["body_type_id"]) in ["synth_shell", "heavy_alien", "industrial_bot"]:
-		_profile["body_type_id"] = "androgynous"
+		_profile["body_type_id"] = "athletic_m"
+	_profile["hairstyle_id"] = "standard"
 	_clamp_skills_to_budget()
+	_refresh_all()
+
+
+func _select_body_type(id: String) -> void:
+	_profile["body_type_id"] = id
+	_profile["hairstyle_id"] = "standard"
+	# Pick matching natural hair & default pronoun smoothly without forcing neo-pronouns
+	match id:
+		"athletic_m":
+			_profile["hair_color_hex"] = "#6E4229"
+			_profile["pronoun_id"] = "he"
+			_profile["voice_id"] = "deep"
+		"athletic_f":
+			_profile["hair_color_hex"] = "#6E4229"
+			_profile["pronoun_id"] = "she"
+			_profile["voice_id"] = "soft"
+		"androgynous":
+			_profile["hair_color_hex"] = "#38C6FF"
+			_profile["pronoun_id"] = "neutral"
+			_profile["voice_id"] = "neutral"
+		"corpulent":
+			_profile["hair_color_hex"] = "#DCE6F2"
+			_profile["pronoun_id"] = "neutral"
+			_profile["voice_id"] = "deep"
+		"synth_shell":
+			_profile["hair_color_hex"] = "#DCE6F2"
+			_profile["voice_id"] = "synth"
 	_refresh_all()
 
 
@@ -714,14 +804,58 @@ func _adjust_skill(sid: String, delta: int) -> void:
 	_refresh_all()
 
 
+func _apply_preset_athletic_m() -> void:
+	_profile["name"] = "Corvus"
+	_profile["species_id"] = "human"
+	_profile["morphology_id"] = "arms_2"
+	_profile["body_type_id"] = "athletic_m"
+	_profile["pronoun_id"] = "he"
+	_profile["voice_id"] = "deep"
+	_profile["hairstyle_id"] = "standard"
+	_profile["hair_color_hex"] = "#6E4229"
+	_profile["facial_hair_id"] = "none"
+	_profile["face_id"] = "sharp_smirk"
+	_profile["face_width"] = 1.0
+	_profile["face_height"] = 1.0
+	_profile["shoulder_width"] = 1.0
+	_profile["skin_hex"] = "#F4D4BC"
+	_profile["outfit_primary_hex"] = "#DCE6F0"
+	_profile["outfit_trim_hex"] = "#22E3FF"
+	_profile["skills"] = {"charisma": 4, "piloting": 5, "engineering": 3, "physique": 3, "subterfuge": 3, "tactics": 1}
+	_name_edit.text = "Corvus"
+	_refresh_all()
+
+
+func _apply_preset_athletic_f() -> void:
+	_profile["name"] = "Elena"
+	_profile["species_id"] = "human"
+	_profile["morphology_id"] = "arms_2"
+	_profile["body_type_id"] = "athletic_f"
+	_profile["pronoun_id"] = "she"
+	_profile["voice_id"] = "soft"
+	_profile["hairstyle_id"] = "standard"
+	_profile["hair_color_hex"] = "#6E4229"
+	_profile["facial_hair_id"] = "none"
+	_profile["face_id"] = "sharp_smirk"
+	_profile["face_width"] = 1.0
+	_profile["face_height"] = 1.0
+	_profile["shoulder_width"] = 1.0
+	_profile["skin_hex"] = "#F4D4BC"
+	_profile["outfit_primary_hex"] = "#DCE6F0"
+	_profile["outfit_trim_hex"] = "#22E3FF"
+	_profile["skills"] = {"charisma": 4, "piloting": 4, "engineering": 4, "physique": 2, "subterfuge": 3, "tactics": 2}
+	_name_edit.text = "Elena"
+	_refresh_all()
+
+
 func _apply_preset_nova() -> void:
 	_profile["name"] = "Nova"
 	_profile["species_id"] = "human"
 	_profile["morphology_id"] = "arms_2"
 	_profile["body_type_id"] = "androgynous"
-	_profile["pronoun_id"] = "they"
+	_profile["pronoun_id"] = "neutral"
 	_profile["voice_id"] = "soft"
-	_profile["hairstyle_id"] = "tousled_anime"
+	_profile["hairstyle_id"] = "standard"
 	_profile["hair_color_hex"] = "#38C6FF"
 	_profile["facial_hair_id"] = "none"
 	_profile["face_id"] = "sharp_smirk"
@@ -736,26 +870,25 @@ func _apply_preset_nova() -> void:
 	_refresh_all()
 
 
-func _apply_preset_smuggler() -> void:
-	# Classic roguish frontier smuggler preset (broad jaw, swept chestnut hair, 3-day stubble!)
-	_profile["name"] = "Corvus"
+func _apply_preset_corpulent() -> void:
+	_profile["name"] = "Orlo"
 	_profile["species_id"] = "human"
 	_profile["morphology_id"] = "arms_2"
-	_profile["body_type_id"] = "smuggler_rogue"
-	_profile["pronoun_id"] = "he"
+	_profile["body_type_id"] = "corpulent"
+	_profile["pronoun_id"] = "neutral"
 	_profile["voice_id"] = "deep"
-	_profile["hairstyle_id"] = "smuggler_wave"
-	_profile["hair_color_hex"] = "#6E4229"
-	_profile["facial_hair_id"] = "stubble"
+	_profile["hairstyle_id"] = "standard"
+	_profile["hair_color_hex"] = "#DCE6F2"
+	_profile["facial_hair_id"] = "none"
 	_profile["face_id"] = "sharp_smirk"
-	_profile["face_width"] = 1.08
-	_profile["face_height"] = 1.04
+	_profile["face_width"] = 1.06
+	_profile["face_height"] = 1.0
 	_profile["shoulder_width"] = 1.12
-	_profile["skin_hex"] = "#DCAD88"
+	_profile["skin_hex"] = "#F4D4BC"
 	_profile["outfit_primary_hex"] = "#334763"
-	_profile["outfit_trim_hex"] = "#F2B134"
-	_profile["skills"] = {"charisma": 5, "piloting": 5, "engineering": 2, "physique": 3, "subterfuge": 3, "tactics": 1}
-	_name_edit.text = "Corvus"
+	_profile["outfit_trim_hex"] = "#22E3FF"
+	_profile["skills"] = {"charisma": 6, "piloting": 2, "engineering": 3, "physique": 2, "subterfuge": 4, "tactics": 2}
+	_name_edit.text = "Orlo"
 	_refresh_all()
 
 
@@ -766,13 +899,13 @@ func _apply_preset_robot() -> void:
 	_profile["body_type_id"] = "synth_shell"
 	_profile["pronoun_id"] = "she"
 	_profile["voice_id"] = "synth"
-	_profile["hairstyle_id"] = "sleek_bob"
-	_profile["hair_color_hex"] = "#E6F0FA"
+	_profile["hairstyle_id"] = "standard"
+	_profile["hair_color_hex"] = "#DCE6F2"
 	_profile["facial_hair_id"] = "none"
 	_profile["face_id"] = "calm_focused"
-	_profile["face_width"] = 0.96
+	_profile["face_width"] = 1.0
 	_profile["face_height"] = 1.0
-	_profile["shoulder_width"] = 0.96
+	_profile["shoulder_width"] = 1.0
 	_profile["skin_hex"] = "#E6EEF6"
 	_profile["outfit_primary_hex"] = "#E4ECF5"
 	_profile["outfit_trim_hex"] = "#22E3FF"
@@ -788,17 +921,17 @@ func _apply_preset_keth() -> void:
 	_profile["body_type_id"] = "heavy_alien"
 	_profile["pronoun_id"] = "he"
 	_profile["voice_id"] = "deep"
-	_profile["hairstyle_id"] = "chrome_dome"
-	_profile["hair_color_hex"] = "#F2B134"
+	_profile["hairstyle_id"] = "standard"
+	_profile["hair_color_hex"] = "#7E97B0"
 	_profile["facial_hair_id"] = "none"
 	_profile["face_id"] = "calm_focused"
-	_profile["face_width"] = 1.05
-	_profile["face_height"] = 1.04
-	_profile["shoulder_width"] = 1.14
+	_profile["face_width"] = 1.02
+	_profile["face_height"] = 1.02
+	_profile["shoulder_width"] = 1.08
 	_profile["skin_hex"] = "#7E97B0"
 	_profile["outfit_primary_hex"] = "#334763"
 	_profile["outfit_trim_hex"] = "#F2B134"
-	_profile["skills"] = {"charisma": 2, "piloting": 2, "engineering": 3, "physique": 5, "subterfuge": 2, "tactics": 2}
+	_profile["skills"] = {"charisma": 2, "piloting": 2, "engineering": 3, "physique": 6, "subterfuge": 1, "tactics": 2}
 	_name_edit.text = "Keth-4"
 	_refresh_all()
 
@@ -806,117 +939,124 @@ func _apply_preset_keth() -> void:
 func _apply_random() -> void:
 	var rnd := NpcGenerator.generate_random_profile(_rng, "captain")
 	for k in rnd.keys():
-		if k != "role":
-			_profile[k] = rnd[k]
-	var skins := DataRegistry.get_list("appearance_presets", "skin_tones")
-	if not skins.is_empty():
-		_profile["skin_hex"] = str(skins[_rng.randi_range(0, skins.size() - 1)]["hex"])
-	var beards := DataRegistry.get_list("appearance_presets", "facial_hair")
-	if not beards.is_empty():
-		_profile["facial_hair_id"] = str(beards[_rng.randi_range(0, beards.size() - 1)]["id"])
-	_profile["face_width"] = snappedf(_rng.randf_range(0.88, 1.14), 0.02)
-	_profile["face_height"] = snappedf(_rng.randf_range(0.92, 1.10), 0.02)
-	_profile["shoulder_width"] = snappedf(_rng.randf_range(0.90, 1.16), 0.02)
+		_profile[k] = rnd[k]
+	_profile["hairstyle_id"] = "standard"
+	_profile["face_width"] = snappedf(_rng.randf_range(0.94, 1.08), 0.02)
+	_profile["face_height"] = snappedf(_rng.randf_range(0.96, 1.06), 0.02)
+	_profile["shoulder_width"] = snappedf(_rng.randf_range(0.94, 1.10), 0.02)
+	_profile["facial_hair_id"] = "none" if _rng.randf() < 0.72 else "stubble"
 	_name_edit.text = str(_profile["name"])
 	_clamp_skills_to_budget()
 	_refresh_all()
 
 
+func _refresh_pronoun_header() -> void:
+	var pid := str(_profile.get("pronoun_id", "he"))
+	var plabel := "Er / Ihm"
+	for pr in DataRegistry.get_list("appearance_presets", "pronouns"):
+		if str(pr["id"]) == pid:
+			plabel = str(pr["label"])
+			break
+	var arrow := "▾" if _pronouns_expanded else "▸"
+	_pronoun_toggle_btn.text = "%s  ANREDE / PRONOMEN: %s  (Klick zum Aufklappen)" % [arrow, plabel]
+	UiThemeFactory.style_button(_pronoun_toggle_btn, _pronouns_expanded, "#22E3FF")
+
+
 func _refresh_pronoun_sample() -> void:
+	_refresh_pronoun_header()
 	_pronoun_sample_lbl.text = GameState.format_pronoun_sample(_profile)
 
 
 func _refresh_all() -> void:
-	var sp_id := str(_profile["species_id"])
-	var sp := DataRegistry.get_by_id("species", sp_id)
-	var morph_id := str(_profile["morphology_id"])
-	var morph := DataRegistry.get_by_id("morphology", morph_id)
-
-	_species_tagline_lbl.text = str(sp.get("tagline", ""))
-	var is_robot := sp_id == "autonomous_robot"
-	_robot_switch_btn.text = "AKTIV [ON]" if is_robot else "OFF"
-	UiThemeFactory.style_button(_robot_switch_btn, is_robot, "#22E3FF")
-
-	_sl_face_w.set_value_no_signal(float(_profile.get("face_width", 1.0)))
-	_sl_face_h.set_value_no_signal(float(_profile.get("face_height", 1.0)))
-	_sl_shoulder_w.set_value_no_signal(float(_profile.get("shoulder_width", 1.0)))
+	var sp_id := str(_profile.get("species_id", "human"))
+	var bt_id := str(_profile.get("body_type_id", "athletic_m"))
+	var pr_id := str(_profile.get("pronoun_id", "he"))
+	var vc_id := str(_profile.get("voice_id", "deep"))
+	var mr_id := str(_profile.get("morphology_id", "arms_2"))
+	var hs_id := str(_profile.get("hairstyle_id", "standard"))
+	var hc_hex := str(_profile.get("hair_color_hex", "#6E4229"))
+	var sk_hex := str(_profile.get("skin_hex", "#F4D4BC"))
+	var bd_id := str(_profile.get("facial_hair_id", "none"))
+	var fc_id := str(_profile.get("face_id", "sharp_smirk"))
+	var ot_trim := str(_profile.get("outfit_trim_hex", "#22E3FF"))
 
 	for id in _species_btns.keys():
 		UiThemeFactory.style_button(_species_btns[id], id == sp_id)
 	for id in _body_btns.keys():
-		UiThemeFactory.style_button(_body_btns[id], id == str(_profile["body_type_id"]), "#FF3E8A")
+		UiThemeFactory.style_button(_body_btns[id], id == bt_id, "#FF3E8A")
 	for id in _pronoun_btns.keys():
-		UiThemeFactory.style_button(_pronoun_btns[id], id == str(_profile["pronoun_id"]))
+		UiThemeFactory.style_button(_pronoun_btns[id], id == pr_id)
 	for id in _voice_btns.keys():
-		UiThemeFactory.style_button(_voice_btns[id], id == str(_profile["voice_id"]))
+		UiThemeFactory.style_button(_voice_btns[id], id == vc_id)
 	for id in _hair_style_btns.keys():
-		UiThemeFactory.style_button(_hair_style_btns[id], id == str(_profile["hairstyle_id"]))
+		UiThemeFactory.style_button(_hair_style_btns[id], id == hs_id)
 	for hx in _hair_color_btns.keys():
-		UiThemeFactory.style_button(_hair_color_btns[hx], hx.to_upper() == str(_profile["hair_color_hex"]).to_upper(), hx)
+		UiThemeFactory.style_button(_hair_color_btns[hx], hx.to_upper() == hc_hex.to_upper(), hx)
 	for hx in _skin_btns.keys():
-		UiThemeFactory.style_button(_skin_btns[hx], hx.to_upper() == str(_profile["skin_hex"]).to_upper(), hx)
+		UiThemeFactory.style_button(_skin_btns[hx], hx.to_upper() == sk_hex.to_upper(), "#F2B134")
 	for id in _beard_btns.keys():
-		UiThemeFactory.style_button(_beard_btns[id], id == str(_profile.get("facial_hair_id", "none")), "#F2B134")
+		UiThemeFactory.style_button(_beard_btns[id], id == bd_id, "#F2B134")
 	for id in _face_btns.keys():
-		UiThemeFactory.style_button(_face_btns[id], id == str(_profile["face_id"]), "#FF3E8A" if id == "visor_shades" else "#22E3FF")
+		UiThemeFactory.style_button(_face_btns[id], id == fc_id)
 	for ot in DataRegistry.get_list("appearance_presets", "outfit_colors"):
 		var oid := str(ot["id"])
-		var active := str(ot["primary"]) == str(_profile["outfit_primary_hex"]) and str(ot["trim"]) == str(_profile["outfit_trim_hex"])
-		UiThemeFactory.style_button(_outfit_btns[oid], active, str(ot["trim"]))
-	_refresh_ship_buttons()
+		if _outfit_btns.has(oid):
+			UiThemeFactory.style_button(_outfit_btns[oid], str(ot["trim"]).to_upper() == ot_trim.to_upper(), str(ot["trim"]))
+
+	_custom_box.visible = (pr_id == "custom")
+	_refresh_pronoun_sample()
+
+	var sp := DataRegistry.get_by_id("species", sp_id)
+	_species_tagline_lbl.text = str(sp.get("tagline", ""))
+
+	var is_robot := (sp_id == "autonomous_robot")
+	_robot_switch_btn.text = "ON (ROBOT)" if is_robot else "OFF"
+	UiThemeFactory.style_button(_robot_switch_btn, is_robot, "#3CE89E" if is_robot else "#22E3FF")
 
 	for m in DataRegistry.get_list("morphology"):
 		var mid := str(m["id"])
 		var cost := GameState.get_arm_skill_cost(sp_id, mid)
 		var btn: Button = _arm_btns[mid]
-		btn.text = "%d Arme (%s)" % [int(m["arm_count"]), "0 Pkt" if cost == 0 else "-%d Pkt" % cost]
-		UiThemeFactory.style_button(btn, mid == morph_id, "#F2B134" if mid != "arms_2" else "#22E3FF")
+		var short_nm := str(m["name"]).split("(")[0].strip_edges()
+		btn.text = "%s (%s)" % [short_nm, "-%d Pkt" % cost if cost > 0 else "0 Pkt"]
+		btn.clip_text = true
+		UiThemeFactory.style_button(btn, mid == mr_id, "#E63956" if mid == "arms_4" else "#22E3FF")
 
-	_arm_warn_lbl.text = "%s — %s" % [str(morph.get("name", "")), str(morph.get("summary", ""))]
-	_custom_box.visible = str(_profile["pronoun_id"]) == "custom"
-	_refresh_pronoun_sample()
+	var morph := DataRegistry.get_by_id("morphology", mr_id)
+	_arm_warn_lbl.text = str(morph.get("tradeoff_note", ""))
+
+	_sl_face_w.set_value_no_signal(float(_profile.get("face_width", 1.0)))
+	_sl_face_h.set_value_no_signal(float(_profile.get("face_height", 1.0)))
+	_sl_shoulder_w.set_value_no_signal(float(_profile.get("shoulder_width", 1.0)))
+	_refresh_morph_only()
 
 	var budget := _get_available_skill_budget()
 	var spent := _get_spent_points()
-	var left := budget - spent
-	_points_left_lbl.text = "FREI: %d / %d" % [left, budget]
-	var bonuses: Dictionary = sp.get("starting_skill_bonuses", {})
+	_points_left_lbl.text = "FREI: %d / %d" % [maxi(0, budget - spent), budget]
+
 	for sk in DataRegistry.get_list("skills"):
 		var sid := str(sk["id"])
-		var base_v := int(_profile["skills"].get(sid, 1))
-		var sp_b := int(bonuses.get(sid, 0))
-		var eff := maxi(0, base_v + sp_b)
-		var col := Color("#FF3E8A") if eff <= 2 else Color(str(sk.get("color", "#22E3FF")))
-		(_skill_meters[sid] as SegmentedMeter).set_values(eff, 10, col)
-		var lbl: Label = _skill_val_lbls[sid]
-		lbl.text = "%02d / 10 (%+d)" % [eff, sp_b] if sp_b != 0 else "%02d / 10" % eff
-		lbl.add_theme_color_override("font_color", col)
+		var val := int(_profile["skills"].get(sid, 1))
+		_skill_val_lbls[sid].text = "%02d / 10" % val
+		_skill_meters[sid].set_values(val, 10, Color(str(sk.get("color", "#22E3FF"))))
 
-	var prev_saved := GameState.captain
+	# Live derived stats summary
+	var old_cap := GameState.captain
 	GameState.captain = _profile
-	var max_carry := GameState.get_captain_max_carry_kg()
+	var carry := GameState.get_captain_max_carry_kg()
 	var cw_cap := GameState.get_captain_cyberware_cap()
-	var heat_pct := roundi(GameState.get_captain_customs_heat() * 100.0)
-	GameState.captain = prev_saved
+	var heat := roundi(GameState.get_captain_customs_heat() * 100.0)
+	GameState.captain = old_cap
 
-	var pod_tag := " [SOLO AUSSEN-PODS!]" if max_carry >= 110.0 else " (Pods: Logistik-Bot)"
-	_stats_summary_lbl.text = "MAX TRAGLAST: %.0f kg%s\nZOLL-HEAT: %+d%%  |  TRAITS: %s" % [
-		max_carry,
-		pod_tag,
-		heat_pct,
-		", ".join(sp.get("traits", [])),
+	var traits: Array = sp.get("traits", [])
+	_stats_summary_lbl.text = "MAX TRAGLAST: %.0f kg  |  ZOLL-HEAT: %+d%%\nTRAITS: %s" % [
+		carry, heat, ", ".join(traits) if not traits.is_empty() else "STANDARD"
 	]
-	_cw_cap_lbl.text = "CYBERWARE CAPACITY (RIPPERDOC M5)       0 / %d CAP (+20 OVERCLOCK)" % cw_cap
-	_cw_cap_meter.set_values(0, clampi(cw_cap / 2, 12, 24), Color("#22E3FF"))
-
-	_refresh_morph_only()
+	_cw_cap_lbl.text = "CYBERWARE CAPACITY: 0 / %d CAP (+20 OVERCLOCK)" % cw_cap
+	_cw_cap_meter.set_values(0, cw_cap, Color("#22E3FF"))
 
 
 func _on_launch_pressed() -> void:
-	var sp := DataRegistry.get_by_id("species", str(_profile["species_id"]))
-	var bonuses: Dictionary = sp.get("starting_skill_bonuses", {})
-	var final_prof := _profile.duplicate(true)
-	for sid in bonuses.keys():
-		final_prof["skills"][sid] = maxi(0, int(final_prof["skills"].get(sid, 1)) + int(bonuses[sid]))
-	GameState.set_captain_profile(final_prof)
+	GameState.set_captain_profile(_profile)
+	GameState.start_new_career()
 	get_tree().change_scene_to_file(DECK_SCENE_PATH)

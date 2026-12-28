@@ -1,29 +1,31 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "body_types": [
-    {"id": "androgynous", "name": "Androgyn / Schlank"},
-    {"id": "smuggler_rogue", "name": "Schmuggler-Weste"},
-    {"id": "type_a", "name": "Typ A (Taktik-Mantel)"},
-    {"id": "type_b", "name": "Typ B (Pilot-Jacke)"},
+    {"id": "athletic_m", "name": "Typ A: Sportlich (M)"},
+    {"id": "athletic_f", "name": "Typ B: Sportlich (W)"},
+    {"id": "androgynous", "name": "Typ C: Androgyn / Schlank"},
+    {"id": "corpulent", "name": "Typ D: Massig / Unförmig"},
+    {"id": "silt_noir", "name": "Neo-Noir Mantel"},
     {"id": "heavy_alien", "name": "Schwer / 4-Arm-Alien"},
     {"id": "synth_shell", "name": "Synthetik-Hülle"},
     {"id": "industrial_bot", "name": "Industrie-Chassis"}
   ],
   "pronouns": [
-    {"id": "they", "label": "Dey / Deren", "nom": "dey", "dat": "denen", "poss": "deren", "title": "Capt."},
-    {"id": "he", "label": "Er / Ihm", "nom": "er", "dat": "ihm", "poss": "sein", "title": "Capt."},
-    {"id": "she", "label": "Sie / Ihr", "nom": "sie", "dat": "ihr", "poss": "ihr", "title": "Capt."},
-    {"id": "neutral", "label": "Neutral (Nur Name)", "nom": "{name}", "dat": "{name}", "poss": "{name}s", "title": "Capt."},
-    {"id": "custom", "label": "Custom...", "nom": "xier", "dat": "xiesem", "poss": "xieser", "title": "Capt."}
+    {"id": "he", "label": "Er / Ihm", "nom": "er", "dat": "ihm", "poss": "sein", "title": "Capt.", "standard": true},
+    {"id": "she", "label": "Sie / Ihr", "nom": "sie", "dat": "ihr", "poss": "ihr", "title": "Capt.", "standard": true},
+    {"id": "neutral", "label": "Neutral (Nur Name)", "nom": "{name}", "dat": "{name}", "poss": "{name}s", "title": "Capt.", "standard": true},
+    {"id": "they", "label": "Dey / Deren", "nom": "dey", "dat": "denen", "poss": "deren", "title": "Capt.", "standard": false},
+    {"id": "custom", "label": "Eigene (Custom)...", "nom": "xier", "dat": "xiesem", "poss": "xieser", "title": "Capt.", "standard": false}
   ],
   "voices": [
-    {"id": "soft", "name": "Weich"},
     {"id": "neutral", "name": "Neutral"},
     {"id": "deep", "name": "Tief"},
+    {"id": "soft", "name": "Weich"},
     {"id": "synth", "name": "Synth-Vocoder"},
     {"id": "beep", "name": "Terminal-Beep"}
   ],
   "hairstyles": [
+    {"id": "standard", "name": "Typ-Original"},
     {"id": "tousled_anime", "name": "Strubbel-Cut"},
     {"id": "smuggler_wave", "name": "Schmuggler-Welle"},
     {"id": "sleek_bob", "name": "Sleek Bob"},
@@ -35,12 +37,12 @@
     {"id": "chrome_dome", "name": "Glatze / Chrom"}
   ],
   "hair_colors": [
-    {"id": "sky_blue", "name": "Himmelblau", "hex": "#38C6FF"},
     {"id": "chestnut", "name": "Kastanienbraun", "hex": "#6E4229"},
+    {"id": "sky_blue", "name": "Himmelblau", "hex": "#38C6FF"},
     {"id": "dark_blond", "name": "Dunkelblond", "hex": "#C49A52"},
     {"id": "copper_red", "name": "Kupferrot", "hex": "#B84A2D"},
     {"id": "obsidian", "name": "Tiefschwarz", "hex": "#222B3D"},
-    {"id": "silver_white", "name": "Silberweiß", "hex": "#E6F0FA"},
+    {"id": "silver_white", "name": "Silberweiß", "hex": "#DCE6F2"},
     {"id": "steel_grey", "name": "Grau-Meliert", "hex": "#8A9AB0"},
     {"id": "neon_pink", "name": "Neo-Magenta", "hex": "#FF4D94"},
     {"id": "solar_gold", "name": "Sonnen-Gold", "hex": "#F2B134"},
@@ -64,7 +66,7 @@
     {"id": "mustache", "name": "Schnurrbart"}
   ],
   "face_presets": [
-    {"id": "sharp_smirk", "name": "Freches Grinsen"},
+    {"id": "sharp_smirk", "name": "Standard (Frei)"},
     {"id": "calm_focused", "name": "Kühl & Fokussiert"},
     {"id": "pilot_glasses", "name": "Piloten-Brille"},
     {"id": "scar", "name": "Narbe (Auge/Wange)"},
@@ -73,15 +75,15 @@
     {"id": "visor_shades", "name": "Neo-Noir Visier"}
   ],
   "outfit_colors": [
-    {"id": "polar_white_navy", "name": "Polar Weiß-Navy", "primary": "#DCE6F0", "trim": "#22E3FF"},
-    {"id": "frontier_gold_slate", "name": "Randsektor Gold-Schiefer", "primary": "#334763", "trim": "#F2B134"},
-    {"id": "synth_pearl_tech", "name": "Perlweiß-Tech", "primary": "#E4ECF5", "trim": "#22E3FF"},
-    {"id": "night_teal_pink", "name": "Nacht-Petrol & Neon", "primary": "#264B59", "trim": "#FF3E8A"},
+    {"id": "polar_white_navy", "name": "Polar Weiß-Cyan", "primary": "#DCE6F0", "trim": "#22E3FF"},
+    {"id": "frontier_gold_slate", "name": "Randsektor Gold", "primary": "#334763", "trim": "#F2B134"},
+    {"id": "synth_pearl_tech", "name": "Perlweiß-Tech", "primary": "#E4ECF5", "trim": "#3CE89E"},
+    {"id": "night_teal_pink", "name": "Nacht-Neon", "primary": "#264B59", "trim": "#FF3E8A"},
     {"id": "dockyard_crimson", "name": "Werft-Signalrot", "primary": "#252D3D", "trim": "#E63956"}
   ],
   "random_npc_names": [
     "Nova", "Vex", "Kira", "Milo", "Sora", "Tarik", "Lumi", "Juno",
     "Unit-09", "Keth-4", "Zara", "Riven", "Nyx", "Cael", "Aya", "Dax",
-    "Corvus", "Elena", "Marek", "Lia"
+    "Corvus", "Elena", "Marek", "Lia", "Bram", "Tessa", "Orlo", "Svenja"
   ]
 }

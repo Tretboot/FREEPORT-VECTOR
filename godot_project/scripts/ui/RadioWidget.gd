@@ -229,7 +229,7 @@ func _refresh_tooltip() -> void:
 	if _audio.has_method("get_current_track_info"):
 		info = _audio.call("get_current_track_info")
 	# In-Fiction-Tooltip: keine Dateinamen/Mod-Details — nur Sender-Flavor & Stimmung.
-	tooltip_text = "FREEPORT FM ARCHIV\\nSendung: %s\\nStimmung: %s  |  Paula-Filter: %s\\nSFX-Matching: %d von %d Slots aus dem Archiv — Rest: 8-Bit-Synth" % [
+	tooltip_text = "FREEPORT FM ARCHIV\nSendung: %s\nStimmung: %s  |  Paula-Filter: %s\nSFX-Matching: %d von %d Slots aus dem Archiv — Rest: 8-Bit-Synth" % [
 		String(info.get("title", "NO SIGNAL")),
 		String(info.get("mood", "SECTOR")),
 		"AN" if bool(info.get("paula_filter", true)) else "AUS",

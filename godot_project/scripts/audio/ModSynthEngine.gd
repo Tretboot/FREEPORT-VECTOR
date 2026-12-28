@@ -224,6 +224,44 @@ func set_paula_filter(enabled: bool) -> void:
 
 
 var _filter_flag: bool = true
+var _nebula_depth: float = 0.0
+var _nebula_lfo_t: float = 0.0
+
+
+## Sanfter „Unterwasser“-LFO auf dem bestehenden Paula-LPF (Index 0 von ModMusic)
+## wenn das Schiff in einen leuchtenden Weltraum-Nebel eintaucht (0 = klar, 1 = tief im Nebel).
+func set_nebula_depth(depth_0_1: float) -> void:
+	_nebula_depth = clampf(depth_0_1, 0.0, 1.0)
+	if not _enabled:
+		return
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx < 0 or AudioServer.get_bus_effect_count(idx) < 1:
+		return
+	if _nebula_depth <= 0.01:
+		var lpf := AudioServer.get_bus_effect(idx, 0) as AudioEffectLowPassFilter
+		if lpf != null:
+			lpf.cutoff_hz = PAULA_LPF_HZ
+			lpf.resonance = 0.5
+		AudioServer.set_bus_effect_enabled(idx, 0, _filter_flag)
+
+
+func _step_nebula_lfo(delta: float) -> void:
+	if _nebula_depth <= 0.01:
+		return
+	_nebula_lfo_t += delta
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx < 0 or AudioServer.get_bus_effect_count(idx) < 1:
+		return
+	var lpf := AudioServer.get_bus_effect(idx, 0) as AudioEffectLowPassFilter
+	if lpf == null:
+		return
+	AudioServer.set_bus_effect_enabled(idx, 0, true)
+	# Organisches 0,26-Hz-Atmen: schließt den Filter tief im Nebel auf 620..1140 Hz (Unterwasser-Gefühl ohne Dröhnen!)
+	var lfo := 0.5 + 0.5 * sin(_nebula_lfo_t * TAU * 0.26)
+	var submerged_hz := lerpf(620.0, 1140.0, lfo)
+	var base_hz := PAULA_LPF_HZ if _filter_flag else 16000.0
+	lpf.cutoff_hz = lerpf(base_hz, submerged_hz, _nebula_depth)
+	lpf.resonance = lerpf(0.5, 0.58, _nebula_depth)
 
 
 func is_paula_filter_enabled() -> bool:
@@ -354,6 +392,7 @@ func _fade_finished() -> void:
 func _process(delta: float) -> void:
 	if not _enabled:
 		return
+	_step_nebula_lfo(delta)
 	# Lazy playback-Akquise (Generator kann im ersten Frame noch nicht liefern).
 	if _playback == null and _player != null:
 		if not _player.playing:

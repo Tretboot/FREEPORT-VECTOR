@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "items": [
     {
       "id": "cpc_zoll",
@@ -7,8 +7,9 @@
       "disposition": "lawful",
       "color": "#E63956",
       "sprite_key": "patrol_corvette",
-      "sensor_profile_m": 950.0,
-      "scan_range_m": 520.0,
+      "ship_size_px": 460.0,
+      "sensor_profile_m": 1600.0,
+      "scan_range_m": 820.0,
       "bribe_resistance": 0.7,
       "description": "Offizielle Zoll- & Patrouillenmacht des Kestrel-Rands. Transponder-Pflicht; Abfangen schmutziger Schiffe per Inspektion."
     },
@@ -17,20 +18,22 @@
       "name": "FRACHTFÜHRER-GILDE",
       "disposition": "friendly",
       "color": "#3CE89E",
-      "sprite_key": "patrol_corvette",
-      "sensor_profile_m": 600.0,
-      "scan_range_m": 380.0,
+      "sprite_key": "npc_guild_courier",
+      "ship_size_px": 560.0,
+      "sensor_profile_m": 1400.0,
+      "scan_range_m": 620.0,
       "bribe_resistance": 0.2,
-      "description": "Unabhängige Kurier- & Handels gilde. Fliegt Handelsrouten, ignoriert legale Fracht, gibt Gerüchte weiter."
+      "description": "Unabhängige Kurier- & Handelsgilde. Fliegt Handelsrouten zwischen den Systemen, ignoriert legale Fracht und teilt Gerüchte."
     },
     {
       "id": "kobal_kartell",
       "name": "KOBAL-KARTELL (BERGER)",
       "disposition": "hostile",
       "color": "#F2B134",
-      "sprite_key": "patrol_corvette",
-      "sensor_profile_m": 750.0,
-      "scan_range_m": 420.0,
+      "sprite_key": "npc_raider_scout",
+      "ship_size_px": 430.0,
+      "sensor_profile_m": 1500.0,
+      "scan_range_m": 740.0,
       "bribe_resistance": 0.55,
       "description": "Bergungs-Kartell im Trümmerfeld von Die Drift. Jagt driftende Container & plündert Wracks; misstraut Schmugglern."
     }
@@ -41,40 +44,40 @@
       "name": "HUB-PATROLLE",
       "faction_id": "cpc_zoll",
       "loop": true,
-      "speed_ms": 52.0,
-      "waypoints": [[900, 290], [680, 455], [460, 290], [680, 125]],
+      "speed_ms": 115.0,
+      "waypoints": [[1750, -350], [950, 680], [-1150, 580], [-1650, -680]],
       "covers": ["kestrel_hub"],
-      "cone": {"half_angle_deg": 20.0, "range_m": 360.0, "scan_strength": 0.85}
+      "cone": {"half_angle_deg": 20.0, "range_m": 760.0, "scan_strength": 0.80}
     },
     {
       "id": "route_rex_run",
       "name": "REX-PATROLLE",
       "faction_id": "cpc_zoll",
       "loop": true,
-      "speed_ms": 46.0,
-      "waypoints": [[1180, -420], [1480, -900], [1800, -420], [1500, -160]],
+      "speed_ms": 110.0,
+      "waypoints": [[2400, -1400], [4200, -3300], [6000, -1400], [4200, 150]],
       "covers": ["fortuna_rex"],
-      "cone": {"half_angle_deg": 22.0, "range_m": 380.0, "scan_strength": 0.8}
+      "cone": {"half_angle_deg": 22.0, "range_m": 820.0, "scan_strength": 0.80}
     },
     {
       "id": "route_drift_skirmish",
-      "name": "DRIFT-SCHWARME",
+      "name": "DRIFT-SCHWARM",
       "faction_id": "kobal_kartell",
       "loop": true,
-      "speed_ms": 58.0,
-      "waypoints": [[-680, 320], [-1180, 660], [-420, 780], [-240, 220]],
+      "speed_ms": 125.0,
+      "waypoints": [[-1350, 1850], [-3650, 2050], [-3550, 120], [-1250, 260]],
       "covers": ["die_drift"],
-      "cone": {"half_angle_deg": 24.0, "range_m": 340.0, "scan_strength": 0.6}
+      "cone": {"half_angle_deg": 24.0, "range_m": 720.0, "scan_strength": 0.62}
     },
     {
       "id": "route_gilde_courier",
       "name": "GILDE-KURIER",
       "faction_id": "fracht_gilde",
       "loop": true,
-      "speed_ms": 66.0,
-      "waypoints": [[-1750, -1050], [-950, -620], [360, -250], [120, -60]],
+      "speed_ms": 140.0,
+      "waypoints": [[-3200, -2100], [-1900, -900], [1850, -120], [2600, -650]],
       "covers": ["vespera_iv", "kestrel_hub"],
-      "cone": {"half_angle_deg": 16.0, "range_m": 300.0, "scan_strength": 0.35}
+      "cone": {"half_angle_deg": 16.0, "range_m": 620.0, "scan_strength": 0.35}
     }
   ]
 }

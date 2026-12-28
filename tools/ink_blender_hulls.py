@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SPRITES = Path("godot_project/assets/sprites/ships")
-SHIPS = ["mv_kestrel_7", "fv_albatross_heavy", "sc_dart_viper"]
+SHIPS = ["sc_wren_1", "mv_kestrel_7", "fv_albatross_heavy", "sc_dart_viper"]
 
 
 def ink_ship(ship_id: str) -> None:

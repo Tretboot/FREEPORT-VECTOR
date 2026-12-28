@@ -38,3 +38,14 @@
 | **Typografie / Fonts** | **EINGELOCKT** | SIL-OFL Geometrische Sci-Fi-Fonts (`Chakra Petch` Display/UI + `Rajdhani` Condensed + `JetBrains Mono` Telemetrie) gebündelt in `godot_project/assets/fonts/` mit sauberem Linear/Antialiased-Rendering (`default_texture_filter=1`). |
 | **Schiffe & Tilesets** | **EINGELOCKT** | **Hybrid-Tileset + Hero-Sektor-Sprites:** Modulare Nano-Banana-Tiles (Deck, Zelda-3/4-Wände, 45°-Außenhüllen-Panzerplatten, Triebwerke, Props) + Echtzeit-Livery-Shader & Cyan-Holo-Roof-Sweep-Shader für beliebige/Frankenstein-Schiffe + freigestellte Sektor-Sprites (Korvette, Station, Wrack, Fortuna Rex). |
 | **Charakter-Portraits** | **EINGELOCKT** | **Modulares Paperdoll-Layering:** Freigestellte transparente Nano-Banana-Layer (Körper/Spezies + austauschbare neutral-schattierte Frisuren + Visiere/Cyber-Augen/Extra-Arme) mit Echtzeit-Cel-Tint-Shader für Haar- & Outfit-Farben + echte Top-Down-Wusel-Sprites. |
+
+---
+
+## 4. Art- & Scale-Erweiterung (2026-12-28 — Raumschiff-/Stations-Scale, 3D-Interior-Props & Animierte Portraits)
+
+| Bereich | Status | Verbindliche Pipeline |
+| :--- | :---: | :--- |
+| **Spielerschiffe & Legacy-NPCs** | **EINGELOCKT** | 4 neue Blender-5.3-Hüllen (`sc_wren_1`, `sc_dart_viper`, `mv_kestrel_7` asymmetrisch, `fv_albatross_heavy`) mit 3D-Normal-Map-Ink + Normal Maps. Frühere Schiffs-Modelle bleiben als NPC-Frachter & SOS-Wracks (`npc_*`) im Sektor erhalten. |
+| **Monumentale Raumstationen & Planeten** | **EINGELOCKT** | Echter Sektor-Scale: Stationen (`2200–2650 px`), Kapital-Wracks (`1380 px`) & Planeten (`3600–4200 px`) überragen Spielerschiffe deutlich; Blender-5.3-Megastrukturen inkl. 3D-Normal-Maps (`render_sector_megastructures.py`) + 4 System-Planeten (`generate_planets.py`). |
+| **3D-Interior-Props & Ruhige Decks** | **EINGELOCKT** | Alle 21 Interior-Hero-Props, Frachtkisten & Schiffsmodule werden in Blender 5.3 mit 15°-Zelda-3/4-Kameraneigung + `#0B1220`-Ink + Kontaktschatten gerendert (`render_interior_props.py`); ruhige matte Stahl-Decks ohne Streifen-/LED-Unruhe, plus dezente Boden-Zonenbeschriftungen. |
+| **Animierte Portraits & Pronomen-UX** | **EINGELOCKT** | 4 neue Nano-Banana-Basen (`Typ A/B/C/D` inkl. massigem Magnaten) mit RGB-Tint-Masken (`R`=Haar, `G`=Haut, `B`=Trim), eingeklapptem Pronomen-Drawer als Default & Live-Mimik/Blinzeln/4-Visem-Lip-Sync (`PortraitRenderer.gd`) für Dialoge, Rettungen & Planeten-Bars. |

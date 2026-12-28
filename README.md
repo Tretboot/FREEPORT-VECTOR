@@ -52,6 +52,37 @@ FREEPORT VECTOR/
 
 ---
 
+## Release v0.1.0 (aktuell — Großes Schiffs-, Scale-, Interior-, Sternenkarten-, Boarding- & Audio-Overhaul)
+
+Fertige Builds: **[GitHub Release v0.1.0](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.0)** · älter: [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
+
+- **Windows (x86_64):** `FREEPORT_VECTOR_v0.1.0_windows_x86_64.zip` (kompakt gezippt + `.sha256` & `SHA256SUMS.txt` — entpacken und starten, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.1.0_linux_x86_64.tar.gz` (+ `.sha256` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren).
+
+**Highlights in v0.1.0:**
+- **4 neue Blender-5.3-Raumschiffe + monumentaler Sektor-Scale:** Kompaktes Startschiff **SS Zaunkönig-1**, Aufklärer **SC Dart-9**, ikonischer asymmetrischer Frachter **MV Kestrel-7** und Schwerfrachter **FV Albatros-Mk.IV**; alte Schiffsmodelle fliegen als NPC-Frachter & SOS-Wracks weiter. Riesige 3D-normal-mapped Raumstationen (`Kestrel-Hub` 2200 px, `Fortuna Rex` 2600 px, `Wrack Drift-04` 1380 px) & 4 Planeten (bis 4200 px).
+- **3D-Interior-Props & klare Decks:** Alle 23 Innenraum-Möbel, Konsolen, Frachtkisten & Module neu in Blender 5.3 gerendert, ruhige matte Stahl-Decks & ausgewogene Innenraum-Beleuchtung.
+- **Charakter-Generator-Rebuild + Sprach-/Mimik-Animation:** 4 neue Clean-Neo-Anime-Portraits (`Typ A/B/C/D` inkl. massigem Magnaten) mit RGB-Farbmasken, eingeklapptem Pronomen-Menü sowie Live-Mimik, Blinzeln & 4-Visem-Lip-Sync für Dialoge & Bars.
+- **6 wechselbare MOD-Sample-Triebwerke & End-Credits:** Triebwerke mit eigenen 16-Bit-MOD-Sample-Loops & `🔊`-Hörprobe im Dock; vollständige 37-Track-Credits spoilerfrei in eigene End-Credits verschoben.
+- **Nahtlose Sternenkarte, Hyperraumsprünge & Planeten-Bars:** Stufenlos rauszoomen (oder `[M]`) von Deck → Flug → **Sonnensystem-Karte** → **Galaxie-Hyperraumkarte** (4 Sternensysteme mit Warp-Cutscene) + **Planeten-Landungen** mit atmosphärischer Cutscene, animierten Barkeepern, Gerüchten & systemübergreifenden Aufträgen.
+- **Baubare Außen-/Tarn-Dockingports & Schleich-Enter:** Montiere sichtbare oder getarnte Außen-Dockingports, hefte dich an fremde Schiffe (sogar während laufender CPC-Zoll-Inspektionen!) und stiehl Fracht & Safe-Credits.
+- **Signature-Avionik-UI, Nebel, Random Events & Positional Audio:** Überarbeitetes RTS-Squad-Kommando, leuchtende Ionen-Nebel mit **Unterwasser-LFO-Soundtrack-Filter**, 2D-Positional-Audio & zoom-/nebel-abhängigem Raumhall.
+
+### Galerie v0.1.0
+
+![CharGen v0.1.0](docs/screenshots/v010_01_chargen.png)
+![Innenraum & 3D-Props](docs/screenshots/v010_02_interior_wren.png)
+![Asymmetrische Kestrel-7](docs/screenshots/v010_03_interior_kestrel.png)
+![Monumentale Station & Docking](docs/screenshots/v010_04_docking_hub.png)
+![Nebel & Live-Zoll-Inspektion](docs/screenshots/v010_05_nebula_inspection.png)
+![Schleich-Enter-Raubzug](docs/screenshots/v010_06_boarding_heist.png)
+![Sonnensystem-Karte](docs/screenshots/v010_07_starmap_solar.png)
+![Galaxie-Hyperraumkarte](docs/screenshots/v010_08_starmap_galaxy.png)
+![Planeten-Bar Zur Rostigen Düse](docs/screenshots/v010_09_planet_bar.png)
+![Triebwerke & Crew-Werft](docs/screenshots/v010_10_shipyard_engines.png)
+
+---
+
 ## Release v0.0.1.2 (spielbar)
 
 Fertige Builds: **[GitHub Release v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)** · älter: [v0.0.1](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1)

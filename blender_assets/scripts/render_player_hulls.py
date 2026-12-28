@@ -1,20 +1,20 @@
 """FREEPORT VECTOR — High-Craft 3D-to-2D Spacecraft Hull & Normal-Map Pipeline (Blender 5.3).
 
-Redesigned from the ground up using custom multi-vertex `bmesh` chamfered polygon
-spacecraft hulls (NO boxy stacked rectangles!) matching our locked Style A / Style D
-Clean Neo-Anime & Sector Corvette quality bar:
-  - Faceted 45-degree chamfered octagonal & swept-wing silhouettes
-  - Layered multi-tier beveled Titanium-White / Steel-Navy armor plating over dark
-    recessed mechanical sub-chassis trenches (so Cycles AO + Freestyle creases create
-    authentic sci-fi panel seams and mechanical depth!)
-  - Multi-pane framed cockpit canopies (dark titanium mullions over glowing cyan glass)
-  - Multi-stage cylindrical thruster bells, recessed radiator louvers, dorsal docking
-    collars, recon sensor domes, point-defense blisters, and port/starboard nav beacons
-  - Crisp restrained cyan livery accent bands (for live Godot Shader livery recoloring!)
-  - Outputs BOTH:
-      1. `godot_project/assets/sprites/ships/<ship_id>_hull.png` (Diffuse + Freestyle Ink)
-      2. `godot_project/assets/sprites/ships/<ship_id>_hull_normal.png` (Real 3D Tangent-Space Normal Map)
-      3. `blender_assets/scenes/<ship_id>.blend` (Reusable 3D source asset)
+Redesigned from the ground up inspired by classic industrial deep-space tugs,
+asymmetrical light freighters, diamond couriers, and ribbed twin-nacelle haulers,
+translated into our locked Clean Neo-Anime palette (Titanium-White #CDD8E3, Cool
+Mid-Titanium, Steel-Navy #1F3B6D, Dark Gunmetal Trenches, Restrained Cyan/Amber
+Squadron Stripes — ZERO muddy brown tones!).
+
+Ships built & rendered (Diffuse + Crisp Freestyle/Normal Ink + 3D Tangent-Space Normal Map):
+  1. `sc_wren_1`          — SS Zaunkoenig-1 (16x10 Compact Wedge/Diamond Starter Courier)
+  2. `sc_dart_viper`      — SC Dart-9 (22x12 Sleek Swept-Wing Recon & Smuggler Corvette)
+  3. `mv_kestrel_7`       — MV Kestrel-7 (24x14 Iconic Asymmetrical Courier-Freighter!)
+  4. `fv_albatross_heavy` — FV Albatros-Mk.IV (26x16 Heavy Industrial Twin-Nacelle Tug/Hauler)
+
+Every exterior hull is engineered 1:1 against its interior deckplan in `data/ships.json`
+so the Holo-Roof Sweep transition lines up seamlessly with corridors, cockpit, cargo bays,
+airlocks, and thruster banks!
 
 Usage:
     G:\\Tools\\Blender\\blender.exe --background --python blender_assets\\scripts\\render_player_hulls.py
@@ -26,7 +26,6 @@ import math
 from pathlib import Path
 import bpy
 import bmesh
-from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_SPRITES = ROOT / "godot_project" / "assets" / "sprites" / "ships"
@@ -37,7 +36,13 @@ def clear_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_mat(name: str, rgba: tuple[float, float, float, float], metallic: float = 0.25, roughness: float = 0.38, emit_strength: float = 0.0):
+def make_mat(
+    name: str,
+    rgba: tuple[float, float, float, float],
+    metallic: float = 0.25,
+    roughness: float = 0.36,
+    emit_strength: float = 0.0,
+):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -95,19 +100,29 @@ def _link_bmesh_obj(name: str, bm: bmesh.types.BMesh, mat) -> bpy.types.Object:
     return obj
 
 
+def _ensure_ccw(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    area = 0.0
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        area += x1 * y2 - x2 * y1
+    return list(reversed(pts)) if area < 0.0 else pts
+
+
 def add_poly_slab(
     name: str,
     pts_2d: list[tuple[float, float]],
     z_bot: float,
     z_top: float,
     mat,
-    top_inset: float = 0.14,
-    bevel_w: float = 0.08,
+    top_inset: float = 0.12,
+    bevel_w: float = 0.06,
     bevel_segs: int = 2,
 ) -> bpy.types.Object:
-    """Creates a sleek custom-polygon 3D hull armor plate with true chamfered top slope & edge bevels!"""
+    """Custom-polygon 3D hull armor plate with true chamfered top slope & edge bevels."""
+    pts_2d = _ensure_ccw(pts_2d)
     bm = bmesh.new()
-    # Compute centroid for smooth top-face slope/inset (gives real 3D faceted spaceship hull bevels!)
     cx = sum(p[0] for p in pts_2d) / len(pts_2d)
     cy = sum(p[1] for p in pts_2d) / len(pts_2d)
 
@@ -117,7 +132,7 @@ def add_poly_slab(
         vx, vy = x - cx, y - cy
         length = math.hypot(vx, vy)
         if length > 1e-4 and top_inset > 0.0:
-            shrink = max(0.20, (length - top_inset) / length)
+            shrink = max(0.22, (length - top_inset) / length)
             tx, ty = cx + vx * shrink, cy + vy * shrink
         else:
             tx, ty = x, y
@@ -144,8 +159,31 @@ def add_poly_slab(
     return _link_bmesh_obj(name, bm, mat)
 
 
+def add_box(
+    name: str,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    z_bot: float,
+    z_top: float,
+    mat,
+    top_inset: float = 0.06,
+    bevel_w: float = 0.04,
+) -> bpy.types.Object:
+    return add_poly_slab(
+        name,
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+        z_bot,
+        z_top,
+        mat,
+        top_inset=top_inset,
+        bevel_w=bevel_w,
+        bevel_segs=1 if bevel_w < 0.04 else 2,
+    )
+
+
 def mirror_pts_y(pts: list[tuple[float, float]], y_center: float = 0.0) -> list[tuple[float, float]]:
-    """Mirrors a 2D polygon cleanly across y_center while preserving CCW winding."""
     return [(x, 2.0 * y_center - y) for (x, y) in reversed(pts)]
 
 
@@ -159,7 +197,6 @@ def add_sym_poly(
     top_inset: float = 0.14,
     bevel_w: float = 0.07,
 ) -> bpy.types.Object:
-    """Builds one unified symmetric 2D polygon from its +Y upper half profile (from stern to bow)."""
     pts = list(half_pts_top)
     for (x, y) in reversed(half_pts_top):
         my = 2.0 * y_center - y
@@ -168,368 +205,571 @@ def add_sym_poly(
     return add_poly_slab(name, pts, z_bot, z_top, mat, top_inset=top_inset, bevel_w=bevel_w)
 
 
-def add_cylinder_part(name: str, loc: tuple[float, float, float], r1: float, r2: float, depth: float, rot_euler: tuple[float, float, float], mat, segs: int = 24):
-    bpy.ops.mesh.primitive_cone_add(vertices=segs, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot_euler)
+def add_cylinder_part(
+    name: str,
+    loc: tuple[float, float, float],
+    r1: float,
+    r2: float,
+    depth: float,
+    rot_euler: tuple[float, float, float],
+    mat,
+    segs: int = 24,
+):
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=segs, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot_euler
+    )
     obj = bpy.context.active_object
     obj.name = name
     obj.data.materials.append(mat)
     return obj
 
 
+def add_pipe(
+    name: str,
+    p0: tuple[float, float, float],
+    p1: tuple[float, float, float],
+    radius: float,
+    mat,
+    segs: int = 10,
+):
+    """Exposed structural conduit / coolant pipe spanning between two 3D points."""
+    dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+    dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if dist < 1e-4:
+        return None
+    mid = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5)
+    # Orient cylinder (default +Z) along vector (dx, dy, dz)
+    phi = math.acos(max(-1.0, min(1.0, dz / dist)))
+    theta = math.atan2(dy, dx)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=segs, radius=radius, depth=dist, location=mid)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.rotation_mode = "XYZ"
+    obj.rotation_euler = (0.0, phi, theta)
+    obj.data.materials.append(mat)
+    return obj
+
+
+def add_panel_grid(
+    prefix: str,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    nx: int,
+    ny: int,
+    z_bot: float,
+    z_top: float,
+    mats_cycle: list,
+    gap: float = 0.09,
+    bevel_w: float = 0.03,
+) -> None:
+    """Breaks a large flat hull zone into crisp interlocking beveled titanium armor plates!"""
+    dx = (x1 - x0) / nx
+    dy = (y1 - y0) / ny
+    idx = 0
+    for ix in range(nx):
+        for iy in range(ny):
+            px0 = x0 + ix * dx + gap * 0.5
+            px1 = x0 + (ix + 1) * dx - gap * 0.5
+            py0 = y0 + iy * dy + gap * 0.5
+            py1 = y0 + (iy + 1) * dy - gap * 0.5
+            z_var = ((ix * 3 + iy * 5) % 3) * 0.025
+            mat = mats_cycle[(ix + iy * 2) % len(mats_cycle)]
+            add_box(
+                f"{prefix}_{idx}",
+                px0, py0, px1, py1,
+                z_bot, z_top + z_var,
+                mat,
+                top_inset=0.05,
+                bevel_w=bevel_w,
+            )
+            idx += 1
+
+
+def add_ribbed_armor(
+    prefix: str,
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    count: int,
+    z_bot: float,
+    z_top: float,
+    mat,
+    vertical: bool = True,
+) -> None:
+    """Galactica / Nostromo-style heavy structural hull ribs along nacelles & flight pods."""
+    if vertical:
+        step = (x1 - x0) / max(1, count)
+        for i in range(count):
+            cx = x0 + (i + 0.5) * step
+            w = step * 0.42
+            add_box(f"{prefix}_{i}", cx - w * 0.5, y0, cx + w * 0.5, y1, z_bot, z_top, mat, top_inset=0.03, bevel_w=0.02)
+    else:
+        step = (y1 - y0) / max(1, count)
+        for i in range(count):
+            cy = y0 + (i + 0.5) * step
+            h = step * 0.42
+            add_box(f"{prefix}_{i}", x0, cy - h * 0.5, x1, cy + h * 0.5, z_bot, z_top, mat, top_inset=0.03, bevel_w=0.02)
+
+
 def add_thruster_assembly(name: str, loc: tuple[float, float, float], radius: float, mats: dict) -> None:
-    """Detailed multi-stage sci-fi rocket/ion thruster assembly with cowl, cooling rings & glowing plasma throat."""
+    """Multi-stage industrial thruster bell with armored shroud, cooling fins, and plasma throat."""
     x, y, z = loc
     rot = (0.0, math.radians(90.0), 0.0)
-    # Armored mounting collar
-    add_cylinder_part(f"{name}_Collar", (x + radius * 0.65, y, z), radius * 1.15, radius * 1.05, radius * 0.9, rot, mats["sec"], 16)
-    # Tapered dark gunmetal exhaust bell
-    add_cylinder_part(f"{name}_Bell", (x - radius * 0.25, y, z), radius * 0.92, radius * 0.68, radius * 1.1, rot, mats["dark"], 20)
-    # Outer metallic thrust ring
-    add_cylinder_part(f"{name}_Ring", (x + radius * 0.12, y, z), radius * 1.02, radius * 1.02, radius * 0.24, rot, mats["mid"], 20)
-    # Glowing cyan ion throat inside the nozzle
-    add_cylinder_part(f"{name}_Glow", (x - radius * 0.68, y, z), radius * 0.56, radius * 0.42, radius * 0.36, rot, mats["cyan"], 16)
+    add_cylinder_part(f"{name}_Collar", (x + radius * 0.72, y, z), radius * 1.18, radius * 1.05, radius * 0.95, rot, mats["sec"], 16)
+    add_cylinder_part(f"{name}_Bell", (x - radius * 0.28, y, z), radius * 0.96, radius * 0.70, radius * 1.18, rot, mats["dark"], 20)
+    add_cylinder_part(f"{name}_RingA", (x + radius * 0.16, y, z), radius * 1.04, radius * 1.04, radius * 0.20, rot, mats["mid"], 20)
+    add_cylinder_part(f"{name}_RingB", (x - radius * 0.34, y, z), radius * 0.96, radius * 0.96, radius * 0.16, rot, mats["pri_alt"], 20)
+    # 4 directional vectoring vanes on the exhaust lip
+    for ang_deg in (0, 90, 180, 270):
+        ang = math.radians(ang_deg)
+        vy = y + math.sin(ang) * radius * 0.86
+        vz = z + math.cos(ang) * radius * 0.86
+        add_box(f"{name}_Vane_{ang_deg}", x - radius * 0.92, vy - 0.08, x - radius * 0.22, vy + 0.08, vz - 0.08, vz + 0.08, mats["mid"], top_inset=0.01, bevel_w=0.01)
+    add_cylinder_part(f"{name}_Glow", (x - radius * 0.78, y, z), radius * 0.58, radius * 0.44, radius * 0.34, rot, mats["cyan"], 16)
 
 
-def add_dorsal_ring(name: str, loc: tuple[float, float, float], r_outer: float, height: float, mats: dict, accent_dot: bool = False) -> None:
-    """Detailed cylindrical dorsal airlock/docking hatch or recon dome with radial ribs."""
+def add_octagonal_docking_ring(name: str, loc: tuple[float, float, float], r_outer: float, height: float, mats: dict, accent_dot: bool = True) -> None:
+    """Nostromo / Falcon-inspired octagonal armored dorsal docking collar & hatch."""
     x, y, z = loc
-    add_cylinder_part(f"{name}_Base", (x, y, z), r_outer, r_outer * 0.90, height, (0, 0, 0), mats["dark"], 20)
-    add_cylinder_part(f"{name}_Rim", (x, y, z + height * 0.35), r_outer * 0.80, r_outer * 0.72, height * 0.55, (0, 0, 0), mats["pri"], 20)
-    add_cylinder_part(f"{name}_Cap", (x, y, z + height * 0.62), r_outer * 0.48, r_outer * 0.40, height * 0.35, (0, 0, 0), mats["sec"], 16)
+    add_cylinder_part(f"{name}_OctBase", (x, y, z), r_outer * 1.08, r_outer * 0.98, height * 0.75, (0, 0, math.radians(22.5)), mats["dark"], 8)
+    add_cylinder_part(f"{name}_OctRim", (x, y, z + height * 0.32), r_outer * 0.90, r_outer * 0.82, height * 0.55, (0, 0, math.radians(22.5)), mats["pri"], 8)
+    add_cylinder_part(f"{name}_InnerRing", (x, y, z + height * 0.56), r_outer * 0.62, r_outer * 0.56, height * 0.38, (0, 0, 0), mats["sec"], 18)
+    add_cylinder_part(f"{name}_Hatch", (x, y, z + height * 0.72), r_outer * 0.40, r_outer * 0.36, height * 0.26, (0, 0, 0), mats["pri_alt"], 16)
+    # 4 radial clamp lugs
+    for i in range(4):
+        ang = math.radians(i * 90 + 45)
+        lx = x + math.cos(ang) * r_outer * 0.72
+        ly = y + math.sin(ang) * r_outer * 0.72
+        add_box(f"{name}_Lug_{i}", lx - 0.16, ly - 0.16, lx + 0.16, ly + 0.16, z + height * 0.45, z + height * 0.86, mats["mid"], top_inset=0.02, bevel_w=0.02)
     if accent_dot:
-        add_cylinder_part(f"{name}_Core", (x, y, z + height * 0.82), r_outer * 0.22, r_outer * 0.18, height * 0.16, (0, 0, 0), mats["cyan"], 14)
+        add_cylinder_part(f"{name}_Core", (x, y, z + height * 0.88), r_outer * 0.18, r_outer * 0.14, height * 0.14, (0, 0, 0), mats["cyan"], 12)
+
+
+def add_sensor_dish(name: str, loc: tuple[float, float, float], r: float, mats: dict) -> None:
+    """Asymmetric recon radar dish & gimbal mount (classic freighter silhouette cue)."""
+    x, y, z = loc
+    add_cylinder_part(f"{name}_Pedestal", (x, y, z), r * 0.48, r * 0.38, 0.28, (0, 0, 0), mats["dark"], 12)
+    add_cylinder_part(f"{name}_Dish", (x + 0.08, y, z + 0.24), r, r * 0.72, 0.22, (0, math.radians(14), math.radians(-18)), mats["pri"], 18)
+    add_cylinder_part(f"{name}_Feed", (x + 0.14, y, z + 0.36), r * 0.18, r * 0.06, 0.32, (0, math.radians(14), math.radians(-18)), mats["cyan"], 10)
 
 
 def add_turret_pod(name: str, loc: tuple[float, float, float], scale: float, mats: dict) -> None:
-    """Sleek dorsal point-defense turret blister with twin forward barrels (like patrol_corvette!)."""
+    """Compact armored point-defense blister with twin barrels."""
     x, y, z = loc
-    add_cylinder_part(f"{name}_Base", (x, y, z), 0.72 * scale, 0.60 * scale, 0.42 * scale, (0, 0, 0), mats["sec"], 16)
+    add_cylinder_part(f"{name}_Base", (x, y, z), 0.76 * scale, 0.64 * scale, 0.38 * scale, (0, 0, 0), mats["sec"], 16)
     add_poly_slab(
         f"{name}_Housing",
-        [(x - 0.45 * scale, y - 0.38 * scale), (x + 0.38 * scale, y - 0.32 * scale),
-         (x + 0.50 * scale, y), (x + 0.38 * scale, y + 0.32 * scale), (x - 0.45 * scale, y + 0.38 * scale)],
-        z + 0.14 * scale, z + 0.52 * scale, mats["pri"], top_inset=0.06, bevel_w=0.04,
+        [
+            (x - 0.48 * scale, y - 0.40 * scale),
+            (x + 0.36 * scale, y - 0.34 * scale),
+            (x + 0.52 * scale, y),
+            (x + 0.36 * scale, y + 0.34 * scale),
+            (x - 0.48 * scale, y + 0.40 * scale),
+        ],
+        z + 0.12 * scale,
+        z + 0.54 * scale,
+        mats["pri"],
+        top_inset=0.06,
+        bevel_w=0.04,
     )
-    for sy in (-0.16, 0.16):
+    for sy in (-0.17, 0.17):
         add_cylinder_part(
-            f"{name}_Barrel_{sy}", (x + 0.86 * scale, y + sy * scale, z + 0.34 * scale),
-            0.075 * scale, 0.065 * scale, 1.05 * scale, (0.0, math.radians(90.0), 0.0), mats["dark"], 10,
+            f"{name}_Barrel_{sy}",
+            (x + 0.90 * scale, y + sy * scale, z + 0.34 * scale),
+            0.08 * scale,
+            0.065 * scale,
+            1.10 * scale,
+            (0.0, math.radians(90.0), 0.0),
+            mats["dark"],
+            10,
         )
 
 
-def add_louvers(name: str, x0: float, y_center: float, z: float, count: int, step_x: float, w_x: float, w_y: float, mat) -> None:
-    """Adds crisp recessed dark radiator vent gills along armor panels."""
+def add_louvers(
+    name: str, x0: float, y_center: float, z: float, count: int, step_x: float, w_x: float, w_y: float, mat
+) -> None:
     for i in range(count):
         cx = x0 + i * step_x
-        pts = [(cx - w_x * 0.5, y_center - w_y * 0.5), (cx + w_x * 0.5, y_center - w_y * 0.5),
-               (cx + w_x * 0.5, y_center + w_y * 0.5), (cx - w_x * 0.5, y_center + w_y * 0.5)]
-        add_poly_slab(f"{name}_{i}", pts, z, z + 0.14, mat, top_inset=0.02, bevel_w=0.015, bevel_segs=1)
+        add_box(f"{name}_{i}", cx - w_x * 0.5, y_center - w_y * 0.5, cx + w_x * 0.5, y_center + w_y * 0.5, z, z + 0.15, mat, top_inset=0.015, bevel_w=0.012)
 
 
-def add_framed_canopy(name: str, x_back: float, x_front: float, y_center: float, w_back: float, w_front: float, z_base: float, mats: dict) -> None:
-    """Builds a sleek faceted multi-pane cockpit canopy with dark armored window mullions (Style A/Corvette!)."""
-    # Outer beveled steel-navy windshield cowling
+def add_framed_canopy(
+    name: str,
+    x_back: float,
+    x_front: float,
+    y_center: float,
+    w_back: float,
+    w_front: float,
+    z_base: float,
+    mats: dict,
+) -> None:
+    """Multi-pane framed armored cockpit bridge canopy with titanium struts."""
     cowl_pts = [
-        (x_back - 0.45, y_center + w_back + 0.38),
-        (x_front + 0.25, y_center + w_front + 0.28),
-        (x_front + 0.65, y_center + w_front * 0.55),
-        (x_front + 0.65, y_center - w_front * 0.55),
-        (x_front + 0.25, y_center - w_front - 0.28),
-        (x_back - 0.45, y_center - w_back - 0.38),
+        (x_back - 0.42, y_center + w_back + 0.34),
+        (x_front + 0.22, y_center + w_front + 0.24),
+        (x_front + 0.62, y_center + w_front * 0.54),
+        (x_front + 0.62, y_center - w_front * 0.54),
+        (x_front + 0.22, y_center - w_front - 0.24),
+        (x_back - 0.42, y_center - w_back - 0.34),
     ]
-    add_poly_slab(f"{name}_Cowl", cowl_pts, z_base, z_base + 0.46, mats["sec"], top_inset=0.14, bevel_w=0.06)
+    add_poly_slab(f"{name}_Cowl", cowl_pts, z_base, z_base + 0.44, mats["sec"], top_inset=0.14, bevel_w=0.06)
 
-    # Faceted glowing glass core
     glass_pts = [
         (x_back, y_center + w_back),
         (x_front, y_center + w_front),
-        (x_front + 0.35, y_center + w_front * 0.48),
-        (x_front + 0.35, y_center - w_front * 0.48),
+        (x_front + 0.32, y_center + w_front * 0.48),
+        (x_front + 0.32, y_center - w_front * 0.48),
         (x_front, y_center - w_front),
         (x_back, y_center - w_back),
     ]
-    add_poly_slab(f"{name}_Glass", glass_pts, z_base + 0.28, z_base + 0.68, mats["glass"], top_inset=0.12, bevel_w=0.05)
+    add_poly_slab(f"{name}_Glass", glass_pts, z_base + 0.26, z_base + 0.64, mats["glass"], top_inset=0.11, bevel_w=0.04)
 
-    # Crisp dark cockpit window mullion struts (divides windshield into realistic multi-pane glass!)
     xm = (x_back + x_front) * 0.52
-    add_poly_slab(
-        f"{name}_CrossMullion",
-        [(xm - 0.11, y_center - w_back - 0.10), (xm + 0.11, y_center - w_back - 0.10),
-         (xm + 0.11, y_center + w_back + 0.10), (xm - 0.11, y_center + w_back + 0.10)],
-        z_base + 0.55, z_base + 0.74, mats["dark"], top_inset=0.02, bevel_w=0.015, bevel_segs=1,
-    )
+    add_box(f"{name}_CrossMullion", xm - 0.10, y_center - w_back - 0.08, xm + 0.10, y_center + w_back + 0.08, z_base + 0.54, z_base + 0.72, mats["dark"], top_inset=0.015, bevel_w=0.01)
     for sign in (-1.0, 1.0):
         add_poly_slab(
             f"{name}_SideMullion_{sign}",
-            [(x_back - 0.08, y_center + sign * w_back * 0.54 - 0.08),
-             (x_front + 0.28, y_center + sign * w_front * 0.52 - 0.07),
-             (x_front + 0.28, y_center + sign * w_front * 0.52 + 0.07),
-             (x_back - 0.08, y_center + sign * w_back * 0.54 + 0.08)],
-            z_base + 0.55, z_base + 0.74, mats["dark"], top_inset=0.02, bevel_w=0.015, bevel_segs=1,
+            [
+                (x_back - 0.06, y_center + sign * w_back * 0.52 - 0.07),
+                (x_front + 0.26, y_center + sign * w_front * 0.50 - 0.06),
+                (x_front + 0.26, y_center + sign * w_front * 0.50 + 0.06),
+                (x_back - 0.06, y_center + sign * w_back * 0.52 + 0.07),
+            ],
+            z_base + 0.54,
+            z_base + 0.72,
+            mats["dark"],
+            top_inset=0.015,
+            bevel_w=0.01,
         )
 
 
-# ==============================================================================
-# SHIP 1: MV KESTREL-7 (24x14) — Iconic Clean Neo-Anime Courier-Freighter (Style A!)
-# ==============================================================================
-def build_kestrel_7(mats: dict) -> tuple[float, float]:
-    w, h = 24.0, 14.0
-    m_pri, m_mid, m_sec, m_dark, m_cyan = mats["pri"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+def add_nav_beacons(prefix: str, port_xy: tuple[float, float], stbd_xy: tuple[float, float], z: float, mats: dict) -> None:
+    add_cylinder_part(f"{prefix}NavPort", (port_xy[0], port_xy[1], z), 0.14, 0.11, 0.14, (0, 0, 0), mats["nav_red"], 10)
+    add_cylinder_part(f"{prefix}NavStbd", (stbd_xy[0], stbd_xy[1], z), 0.14, 0.11, 0.14, (0, 0, 0), mats["nav_green"], 10)
 
-    # 1. Dark recessed mechanical under-chassis (shows cleanly inside armor panel trenches!)
+
+# ==============================================================================
+# SHIP 1: SS ZAUNKOENIG-1 (`sc_wren_1`, 16x10) — Compact Diamond-Wedge Starter Ship!
+# Inspired by compact sci-fi courier shuttles & diamond light freighters.
+# ==============================================================================
+def build_wren_1(mats: dict) -> tuple[float, float]:
+    w, h = 16.0, 10.0
+    m_pri, m_alt, m_mid, m_sec, m_dark, m_cyan = (
+        mats["pri"], mats["pri_alt"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+    )
+
+    # 1. Compact faceted hexagonal/diamond under-chassis
     sub_half = [
-        (-10.8, 2.8), (-9.6, 5.1), (-5.2, 5.1), (-4.0, 3.8),
-        (-1.4, 3.8), (0.0, 5.2), (5.2, 5.2), (7.6, 3.4),
-        (11.4, 2.4), (11.4, 0.0),
+        (-7.4, 2.2), (-5.8, 3.6), (-1.4, 4.7), (2.2, 4.7),
+        (5.6, 2.9), (7.9, 1.8), (7.9, 0.0),
     ]
-    add_sym_poly("KesSubChassis", sub_half, -0.35, 0.35, m_dark, top_inset=0.08, bevel_w=0.05)
+    add_sym_poly("WrenSub", sub_half, -0.32, 0.34, m_dark, top_inset=0.08, bevel_w=0.05)
 
-    # 2. Mid-Tier Steel-Navy Structural Armor Hull (45-deg chamfered Style A silhouette!)
+    # 2. Mid-tier steel-navy armor frame
     mid_half = [
-        (-10.4, 2.5), (-9.2, 4.9), (-5.4, 4.9), (-4.2, 3.5),
-        (-1.2, 3.5), (0.2, 4.9), (5.0, 4.9), (7.4, 3.2),
-        (10.6, 2.5), (10.6, 0.0),
+        (-7.0, 2.0), (-5.5, 3.35), (-1.2, 4.35), (2.0, 4.35),
+        (5.2, 2.65), (7.3, 1.65), (7.3, 0.0),
     ]
-    add_sym_poly("KesMidHull", mid_half, 0.0, 0.72, m_sec, top_inset=0.22, bevel_w=0.10)
+    add_sym_poly("WrenMid", mid_half, 0.0, 0.72, m_sec, top_inset=0.18, bevel_w=0.08)
 
-    # 3. Layered Primary Titanium-White Armor Plates (SEPARATED by crisp dark mechanical panel gaps!)
-    # 3a. Aft Main Deck Plate
-    aft_plate = [
-        (-9.6, 2.1), (-8.6, 4.3), (-5.8, 4.3), (-4.7, 2.9),
-        (-4.5, 2.1), (-4.5, 0.0),
-    ]
-    add_sym_poly("KesAftPlate", aft_plate, 0.56, 1.08, m_pri, top_inset=0.18, bevel_w=0.07)
+    # 3. Left & Right Diamond Cheek Armor Plates (with side airlock bay & vent louvers!)
+    cheek_port = [(-5.1, 1.45), (-1.1, 4.05), (1.8, 4.05), (4.6, 2.35), (4.6, 1.45)]
+    add_poly_slab("WrenCheekPort", cheek_port, 0.56, 1.06, m_pri, top_inset=0.14, bevel_w=0.06)
+    add_poly_slab("WrenCheekStbd", mirror_pts_y(cheek_port), 0.56, 1.06, m_pri, top_inset=0.14, bevel_w=0.06)
 
-    # 3b. Port & Starboard Wing-Shoulder Cargo Armor Plates (clean hexagonal Style A bulges!)
-    shoulder_port = [
-        (-3.9, 1.25), (-1.4, 1.25), (0.4, 4.45), (4.6, 4.45),
-        (6.6, 2.85), (6.6, 1.25),
-    ]
-    add_poly_slab("KesShoulderPort", shoulder_port, 0.56, 1.12, m_pri, top_inset=0.16, bevel_w=0.07)
-    add_poly_slab("KesShoulderStbd", mirror_pts_y(shoulder_port), 0.56, 1.12, m_pri, top_inset=0.16, bevel_w=0.07)
-
-    # 3c. Recessed dark-titanium utility wing inlays on shoulders + cooling gills
     for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        inlay = [(0.7, sign * 3.1), (4.3, sign * 3.1), (5.2, sign * 2.2), (0.1, sign * 2.2)]
-        if sign < 0:
-            inlay = list(reversed(inlay))
-        add_poly_slab(f"KesInlay{nm}", inlay, 0.96, 1.18, m_mid, top_inset=0.08, bevel_w=0.04)
-        add_louvers(f"KesVent{nm}", 1.1, sign * 3.85, 1.04, 4, 0.72, 0.36, 0.42, m_dark)
+        inlay = [(-3.0, sign * 2.25), (-0.8, sign * 3.50), (1.5, sign * 3.50), (2.6, sign * 2.25)]
+        add_poly_slab(f"WrenInlay{nm}", inlay, 0.96, 1.14, m_alt, top_inset=0.06, bevel_w=0.03)
+        add_louvers(f"WrenVent{nm}", -3.2, sign * 2.75, 1.02, 3, 0.64, 0.30, 0.42, m_dark)
+        # Subtle diagonal squadron stripe
+        st = [(1.8, sign * 3.45), (2.8, sign * 3.00), (2.4, sign * 2.55), (1.4, sign * 3.00)]
+        add_poly_slab(f"WrenStripe{nm}", st, 1.02, 1.14, m_cyan, top_inset=0.015, bevel_w=0.015)
 
-    # 3d. Iconic Twin Forward Swept Mandibles flanking the bridge bow (Style A hero signature!)
-    mandible_port = [
-        (5.4, 1.38), (11.9, 1.22), (12.4, 1.72), (11.5, 2.45),
-        (7.2, 3.25), (5.2, 2.85),
-    ]
-    add_poly_slab("KesMandiblePort", mandible_port, 0.42, 1.06, m_pri, top_inset=0.15, bevel_w=0.06)
-    add_poly_slab("KesMandibleStbd", mirror_pts_y(mandible_port), 0.42, 1.06, m_pri, top_inset=0.15, bevel_w=0.06)
-
-    # Mandible dark tip armor + subtle crisp cyan livery stripes (recolorable!)
+    # 4. Snub Twin Forward Cargo Bumper Prongs
+    prong_port = [(3.8, 1.08), (7.8, 0.96), (8.2, 1.42), (7.4, 1.98), (4.6, 2.38)]
+    add_poly_slab("WrenProngPort", prong_port, 0.44, 0.98, m_pri, top_inset=0.10, bevel_w=0.05)
+    add_poly_slab("WrenProngStbd", mirror_pts_y(prong_port), 0.44, 0.98, m_pri, top_inset=0.10, bevel_w=0.05)
     for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        tip = [(9.4, sign * 1.48), (11.8, sign * 1.42), (11.3, sign * 2.15), (9.2, sign * 2.45)]
-        if sign < 0:
-            tip = list(reversed(tip))
-        add_poly_slab(f"KesMandibleTip{nm}", tip, 0.96, 1.16, m_sec, top_inset=0.06, bevel_w=0.03)
-        # Crisp restrained accent stripe (NOT a giant glowing bar!)
-        stripe = [(6.2, sign * 1.72), (8.9, sign * 1.66), (8.8, sign * 2.04), (6.1, sign * 2.18)]
-        if sign < 0:
-            stripe = list(reversed(stripe))
-        add_poly_slab(f"{name_fix('KesStripe', nm)}", stripe, 1.00, 1.14, m_cyan, top_inset=0.02, bevel_w=0.02)
-        # Subtle chevron livery accent on shoulder
-        sh_st = [(-0.2, sign * 3.55), (0.5, sign * 4.22), (1.3, sign * 4.22), (0.6, sign * 3.55)]
-        if sign < 0:
-            sh_st = list(reversed(sh_st))
-        add_poly_slab(f"KesShStripe{nm}", sh_st, 1.06, 1.18, m_cyan, top_inset=0.02, bevel_w=0.02)
+        add_box(f"WrenBumper{nm}", 6.5, sign * 1.15 - 0.14, 7.8, sign * 1.15 + 0.14, 0.90, 1.04, m_mid, top_inset=0.02, bevel_w=0.015)
 
-    # 4. Sculpted Central Dorsal Spine Ridge (tiered faceted plating with crisp breaks!)
-    spine_aft = [(-8.6, 1.15), (-4.8, 1.15), (-4.4, 0.95), (-4.4, -0.95), (-4.8, -1.15), (-8.6, -1.15)]
-    add_poly_slab("KesSpineAft", spine_aft, 0.96, 1.42, m_pri, top_inset=0.14, bevel_w=0.05)
-    spine_mid = [(-4.1, 1.08), (1.8, 1.08), (2.2, 0.95), (2.2, -0.95), (1.8, -1.08), (-4.1, -1.08)]
-    add_poly_slab("KesSpineMid", spine_mid, 0.96, 1.44, m_pri, top_inset=0.14, bevel_w=0.05)
-    spine_fwd = [(2.5, 1.12), (7.6, 1.02), (7.6, -1.02), (2.5, -1.12)]
-    add_poly_slab("KesSpineFwd", spine_fwd, 0.92, 1.38, m_pri, top_inset=0.14, bevel_w=0.05)
+    # 5. Segmented Central Spine Armor Panels + Exposed Mechanical Pipes
+    add_panel_grid("WrenCenterGrid", -5.8, -1.25, 3.8, 1.25, 4, 2, 0.80, 1.28, [m_pri, m_alt], gap=0.10, bevel_w=0.04)
+    add_pipe("WrenPipeP", (-5.4, 1.38, 0.96), (3.4, 1.38, 0.96), 0.08, m_mid)
+    add_pipe("WrenPipeS", (-5.4, -1.38, 0.96), (3.4, -1.38, 0.96), 0.08, m_mid)
+    add_box("WrenSpineLine", -5.0, -0.13, 2.8, 0.13, 1.24, 1.36, m_cyan, top_inset=0.015, bevel_w=0.01)
 
-    # Restrained sleek central cyan racing accent line along the dorsal spine
-    add_poly_slab("KesSpineStripeA", [(-7.8, -0.18), (-5.0, -0.18), (-5.0, 0.18), (-7.8, 0.18)], 1.36, 1.49, m_cyan, top_inset=0.02, bevel_w=0.015)
-    add_poly_slab("KesSpineStripeB", [(3.1, -0.18), (6.5, -0.18), (6.5, 0.18), (3.1, 0.18)], 1.32, 1.45, m_cyan, top_inset=0.02, bevel_w=0.015)
+    # 6. Dorsal Docking Hatch, Compact Sensor Dish & Bubble Bridge Canopy!
+    add_octagonal_docking_ring("WrenHatch", (-0.8, 0.0, 1.28), 0.96, 0.34, mats, accent_dot=True)
+    add_sensor_dish("WrenDish", (-3.8, 1.8, 1.06), 0.56, mats)
+    add_framed_canopy("WrenCockpit", x_back=3.8, x_front=6.5, y_center=0.0, w_back=0.86, w_front=0.56, z_base=0.92, mats=mats)
 
-    # 5. Hero Dorsal Details: Docking Collar Hatch, Compact Point-Defense Turret & Multi-Pane Cockpit!
-    add_dorsal_ring("KesDockCollar", (-1.1, 0.0, 1.40), 1.02, 0.34, mats, accent_dot=True)
-    add_turret_pod("KesDorsalTurret", (-6.2, 0.0, 1.34), 0.72, mats)
-    add_framed_canopy("KesBridge", x_back=7.0, x_front=9.9, y_center=0.0, w_back=0.88, w_front=0.62, z_base=1.05, mats=mats)
+    # 7. Aft Armored Engine Shroud & Twin Main Ion Thrusters
+    add_ribbed_armor("WrenAftRibs", -6.8, -5.6, -2.0, 2.0, 3, 0.72, 1.18, m_mid, vertical=True)
+    add_thruster_assembly("WrenThrP", (-7.4, 1.35, 0.28), 0.72, mats)
+    add_thruster_assembly("WrenThrS", (-7.4, -1.35, 0.28), 0.72, mats)
 
-    # 6. Aft Engine Cowlings & Triple Detailed Ion Thrusters (Asymmetric extra upper nacelle power!)
-    add_thruster_assembly("KesMainPort", (-10.6, 3.45, 0.25), 0.76, mats)
-    add_thruster_assembly("KesMainCenterPort", (-11.1, 1.05, 0.22), 0.68, mats)
-    add_thruster_assembly("KesMainCenterStbd", (-11.1, -1.05, 0.22), 0.68, mats)
-    add_thruster_assembly("KesMainStbd", (-10.6, -3.45, 0.25), 0.66, mats)
-
-    # Port/Starboard subtle navigation beacon lamps
-    add_cylinder_part("KesNavPort", (11.5, 2.38, 1.06), 0.13, 0.11, 0.14, (0, 0, 0), mats["nav_red"], 10)
-    add_cylinder_part("KesNavStbd", (11.5, -2.38, 1.06), 0.13, 0.11, 0.14, (0, 0, 0), mats["nav_green"], 10)
-    return (w + 3.0, h + 2.0)
-
-
-def name_fix(prefix: str, suffix: str) -> str:
-    return f"{prefix}{suffix}"
+    add_nav_beacons("Wren", (7.6, 1.85), (7.6, -1.85), 0.98, mats)
+    return (w + 3.0, h + 2.2)
 
 
 # ==============================================================================
-# SHIP 2: FV ALBATROS-Mk.IV (26x16) — Heavy Twin-Boom Industrial Blockade-Runner!
-# ==============================================================================
-def build_albatross_heavy(mats: dict) -> tuple[float, float]:
-    w, h = 26.0, 16.0
-    m_pri, m_mid, m_sec, m_dark, m_cyan = mats["pri"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
-
-    # 1. Massive Armored Catamaran Sub-Chassis
-    sub_half = [
-        (-12.2, 6.2), (-6.2, 6.2), (-4.6, 4.3), (-1.2, 4.3),
-        (0.8, 6.0), (8.2, 6.0), (10.4, 4.0), (12.8, 3.0),
-        (12.8, 0.0),
-    ]
-    add_sym_poly("AlbSub", sub_half, -0.40, 0.36, m_dark, top_inset=0.10, bevel_w=0.06)
-
-    # 2. Steel-Navy Heavy Armor Core
-    mid_half = [
-        (-11.8, 5.8), (-6.4, 5.8), (-4.8, 3.9), (-1.0, 3.9),
-        (1.0, 5.6), (7.8, 5.6), (10.0, 3.6), (12.2, 2.7),
-        (12.2, 0.0),
-    ]
-    add_sym_poly("AlbMid", mid_half, 0.0, 0.80, m_sec, top_inset=0.22, bevel_w=0.10)
-
-    # 3. Sculpted Twin Heavy Aft Engine Booms (Port & Starboard!)
-    boom_port = [(-11.4, 3.5), (-11.4, 5.55), (-6.6, 5.55), (-5.2, 3.8), (-5.2, 2.7), (-10.6, 2.7)]
-    add_poly_slab("AlbBoomPort", boom_port, 0.62, 1.24, m_pri, top_inset=0.16, bevel_w=0.07)
-    add_poly_slab("AlbBoomStbd", mirror_pts_y(boom_port), 0.62, 1.24, m_pri, top_inset=0.16, bevel_w=0.07)
-    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        add_louvers(f"AlbBoomVent{nm}", -10.4, sign * 4.2, 1.18, 5, 0.92, 0.42, 1.45, m_dark)
-        add_thruster_assembly(f"AlbBoomThrA{nm}", (-12.2, sign * 5.0, 0.35), 0.78, mats)
-        add_thruster_assembly(f"AlbBoomThrB{nm}", (-12.2, sign * 3.35, 0.35), 0.68, mats)
-
-    # 4. Broad Armored Cargo Bay Sponsons (Port & Starboard) with recessed crane tracks
-    sponson_port = [(0.6, 2.6), (1.4, 5.25), (7.4, 5.25), (9.2, 3.5), (9.2, 2.6)]
-    add_poly_slab("AlbSponsonPort", sponson_port, 0.62, 1.20, m_pri, top_inset=0.18, bevel_w=0.07)
-    add_poly_slab("AlbSponsonStbd", mirror_pts_y(sponson_port), 0.62, 1.20, m_pri, top_inset=0.18, bevel_w=0.07)
-    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        stripe = [(1.8, sign * 4.25), (7.0, sign * 4.25), (7.4, sign * 3.85), (1.5, sign * 3.85)]
-        if sign < 0:
-            stripe = list(reversed(stripe))
-        add_poly_slab(f"AlbSponStripe{nm}", stripe, 1.12, 1.26, m_cyan, top_inset=0.02, bevel_w=0.02)
-        add_louvers(f"AlbCargoHatch{nm}", 2.2, sign * 3.15, 1.12, 3, 1.9, 1.35, 0.85, m_mid)
-
-    # 5. Twin Heavy Blunt Cargo-Fork Bow Prongs
-    prong_port = [(8.4, 1.55), (12.8, 1.45), (13.3, 2.15), (12.2, 2.95), (9.2, 3.35), (8.2, 2.65)]
-    add_poly_slab("AlbProngPort", prong_port, 0.50, 1.16, m_pri, top_inset=0.15, bevel_w=0.06)
-    add_poly_slab("AlbProngStbd", mirror_pts_y(prong_port), 0.50, 1.16, m_pri, top_inset=0.15, bevel_w=0.06)
-    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        st = [(9.2, sign * 2.05), (12.2, sign * 1.95), (12.0, sign * 2.38), (9.0, sign * 2.48)]
-        if sign < 0:
-            st = list(reversed(st))
-        add_poly_slab(f"AlbProngSt{nm}", st, 1.08, 1.22, m_cyan, top_inset=0.02, bevel_w=0.02)
-
-    # 6. Segmented Armored Central Superstructure Spine (3 heavy interlocking plates!)
-    for idx, (x0, x1) in enumerate(((-9.2, -3.6), (-3.2, 3.0), (3.4, 8.8))):
-        add_poly_slab(
-            f"AlbCentralPlate_{idx}",
-            [(x0, -2.25), (x1, -2.25), (x1, 2.25), (x0, 2.25)],
-            0.70, 1.34, m_pri, top_inset=0.18, bevel_w=0.07,
-        )
-    # Recessed dark deck seams + raised central conduit rail
-    add_poly_slab("AlbSpineRail", [(-8.6, -0.52), (8.0, -0.52), (8.0, 0.52), (-8.6, 0.52)], 1.26, 1.54, m_mid, top_inset=0.08, bevel_w=0.04)
-    add_poly_slab("AlbSpineCyan", [(-7.8, -0.18), (6.4, -0.18), (6.4, 0.18), (-7.8, 0.18)], 1.48, 1.60, m_cyan, top_inset=0.02, bevel_w=0.015)
-
-    # 7. Dorsal Twin Heavy Turrets, Central Cargo Airlock Ring & Wide Armored Bridge!
-    add_dorsal_ring("AlbDockRing", (-0.2, 0.0, 1.52), 1.32, 0.38, mats, accent_dot=True)
-    add_turret_pod("AlbTurretAft", (-6.4, 0.0, 1.48), 0.92, mats)
-    add_turret_pod("AlbTurretPort", (4.6, 3.4, 1.18), 0.68, mats)
-    add_turret_pod("AlbTurretStbd", (4.6, -3.4, 1.18), 0.68, mats)
-    add_framed_canopy("AlbBridge", x_back=8.2, x_front=11.4, y_center=0.0, w_back=1.42, w_front=0.98, z_base=1.18, mats=mats)
-
-    # Aft central twin thrusters
-    add_thruster_assembly("AlbCoreThrPort", (-10.2, 1.15, 0.30), 0.72, mats)
-    add_thruster_assembly("AlbCoreThrStbd", (-10.2, -1.15, 0.30), 0.72, mats)
-    add_cylinder_part("AlbNavPort", (12.4, 2.85, 1.16), 0.15, 0.12, 0.16, (0, 0, 0), mats["nav_red"], 10)
-    add_cylinder_part("AlbNavStbd", (12.4, -2.85, 1.16), 0.15, 0.12, 0.16, (0, 0, 0), mats["nav_green"], 10)
-    return (w + 3.0, h + 2.0)
-
-
-# ==============================================================================
-# SHIP 3: SC DART-9 (22x12) — Swept-Wing Stealth Recon Corvette (Corvette Energy!)
+# SHIP 2: SC DART-9 (`sc_dart_viper`, 22x12) — Sleek Swept-Wing Recon Corvette!
+# Inspired by BC-304 prow + swept recon corvettes + clean panel micro-greebling.
 # ==============================================================================
 def build_dart_viper(mats: dict) -> tuple[float, float]:
     w, h = 22.0, 12.0
-    m_pri, m_mid, m_sec, m_dark, m_cyan = mats["pri"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+    m_pri, m_alt, m_mid, m_sec, m_dark, m_cyan = (
+        mats["pri"], mats["pri_alt"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+    )
 
-    # 1. Razor-Sleek Swept Delta Sub-Chassis (Matches patrol_corvette's aggressive arrowhead silhouette!)
     sub_half = [
-        (-9.6, 2.0), (-8.2, 3.0), (-5.8, 5.4), (-2.0, 5.4),
-        (1.6, 2.9), (6.8, 2.2), (11.2, 1.4), (11.2, 0.0),
+        (-10.0, 2.2), (-8.4, 3.2), (-5.8, 5.5), (-1.8, 5.5),
+        (1.8, 3.0), (7.2, 2.3), (11.4, 1.35), (11.4, 0.0),
     ]
-    add_sym_poly("DartSub", sub_half, -0.32, 0.30, m_dark, top_inset=0.08, bevel_w=0.05)
+    add_sym_poly("DartSub", sub_half, -0.34, 0.32, m_dark, top_inset=0.08, bevel_w=0.05)
 
-    # 2. Faceted Steel-Navy Core Fuselage
     mid_half = [
-        (-9.2, 1.8), (-7.8, 2.8), (-5.4, 5.0), (-2.2, 5.0),
-        (1.4, 2.65), (6.4, 2.0), (10.4, 1.25), (10.4, 0.0),
+        (-9.6, 2.0), (-8.0, 2.95), (-5.4, 5.15), (-2.0, 5.15),
+        (1.6, 2.75), (6.8, 2.10), (10.7, 1.25), (10.7, 0.0),
     ]
-    add_sym_poly("DartMid", mid_half, 0.0, 0.68, m_sec, top_inset=0.18, bevel_w=0.08)
+    add_sym_poly("DartMid", mid_half, 0.0, 0.70, m_sec, top_inset=0.18, bevel_w=0.08)
 
-    # 3. Swept Stealth Wing Armor Plates (Port & Starboard!)
-    wing_port = [
-        (-7.4, 1.65), (-5.2, 4.75), (-2.4, 4.75), (1.0, 2.45),
-        (1.0, 1.45), (-6.8, 1.45),
+    # Swept Delta Wings with multi-panel armor inlays, cooling louvers & forward recon lances
+    wing_port = [(-7.8, 1.70), (-5.2, 4.88), (-2.2, 4.88), (1.2, 2.55), (1.2, 1.50), (-7.2, 1.50)]
+    add_poly_slab("DartWingPort", wing_port, 0.54, 1.02, m_pri, top_inset=0.14, bevel_w=0.06)
+    add_poly_slab("DartWingStbd", mirror_pts_y(wing_port), 0.54, 1.02, m_pri, top_inset=0.14, bevel_w=0.06)
+
+    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
+        # Sub-panel mechanical wing bay + cooling fins
+        wpanel = [(-6.4, sign * 2.0), (-4.8, sign * 3.85), (-2.4, sign * 3.85), (-0.4, sign * 2.1)]
+        add_poly_slab(f"DartWSub{nm}", wpanel, 0.94, 1.08, m_alt, top_inset=0.06, bevel_w=0.03)
+        add_louvers(f"DartVent{nm}", -5.2, sign * 2.75, 1.00, 5, 0.62, 0.28, 0.72, m_dark)
+        add_pipe(f"DartWPipe{nm}", (-6.6, sign * 1.85, 0.96), (-0.2, sign * 1.85, 0.96), 0.075, m_mid)
+        # Sleek restrained wingtip stripe
+        w_st = [(-4.8, sign * 4.35), (-2.4, sign * 4.35), (-1.9, sign * 3.98), (-5.0, sign * 3.98)]
+        add_poly_slab(f"DartWingSt{nm}", w_st, 0.96, 1.08, m_cyan, top_inset=0.015, bevel_w=0.015)
+        # Wingtip forward recon sensor lance
+        add_cylinder_part(f"DartLance{nm}", (0.2, sign * 4.65, 0.60), 0.14, 0.05, 4.2, (0.0, math.radians(90.0), 0.0), m_dark, 10)
+        add_cylinder_part(f"DartLanceTip{nm}", (2.1, sign * 4.65, 0.60), 0.08, 0.04, 0.5, (0.0, math.radians(90.0), 0.0), m_mid, 10)
+        # Swept stabilizer tail winglets
+        fin = [(-9.8, sign * 2.65), (-7.8, sign * 2.85), (-6.6, sign * 1.55), (-9.0, sign * 1.45)]
+        add_poly_slab(f"DartFin{nm}", fin, 0.86, 1.28, m_sec, top_inset=0.08, bevel_w=0.04)
+
+    # Forward stepped armored prow & needle sensor mandibles (Abydos/Daedalus prow inspiration!)
+    prong_port = [(4.2, 1.02), (11.2, 0.72), (11.6, 1.05), (10.2, 1.62), (4.8, 2.15)]
+    add_poly_slab("DartProngPort", prong_port, 0.44, 0.98, m_pri, top_inset=0.10, bevel_w=0.05)
+    add_poly_slab("DartProngStbd", mirror_pts_y(prong_port), 0.44, 0.98, m_pri, top_inset=0.10, bevel_w=0.05)
+    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
+        add_ribbed_armor(f"DartProwRib{nm}", 5.4, 9.4, sign * 1.35 - 0.18, sign * 1.35 + 0.18, 5, 0.92, 1.06, m_mid, vertical=True)
+        ps = [(6.4, sign * 1.08), (9.6, sign * 0.90), (9.5, sign * 1.12), (6.3, sign * 1.32)]
+        add_poly_slab(f"DartProngGlow{nm}", ps, 0.94, 1.04, m_cyan, top_inset=0.015, bevel_w=0.015)
+
+    # Segmented Central Fuselage Spine with interlocking armor plates
+    add_panel_grid("DartSpineAft", -8.4, -1.32, -2.4, 1.32, 3, 2, 0.74, 1.26, [m_pri, m_alt], gap=0.10, bevel_w=0.04)
+    add_panel_grid("DartSpineFwd", -2.1, -1.24, 4.9, 1.24, 4, 2, 0.74, 1.24, [m_alt, m_pri], gap=0.10, bevel_w=0.04)
+    add_box("DartCenterStripe", -7.4, -0.12, 3.8, 0.12, 1.24, 1.34, m_cyan, top_inset=0.015, bevel_w=0.01)
+
+    add_octagonal_docking_ring("DartReconDock", (-5.0, 0.0, 1.26), 1.08, 0.36, mats, accent_dot=True)
+    add_turret_pod("DartDefensePod", (1.2, 0.0, 1.22), 0.68, mats)
+    add_sensor_dish("DartSideDish", (-2.6, -2.5, 1.02), 0.62, mats)
+    add_framed_canopy("DartCockpit", x_back=5.0, x_front=8.9, y_center=0.0, w_back=0.82, w_front=0.46, z_base=0.92, mats=mats)
+
+    add_thruster_assembly("DartThrPort", (-9.8, 1.72, 0.28), 0.64, mats)
+    add_thruster_assembly("DartThrCenter", (-10.2, 0.0, 0.32), 0.78, mats)
+    add_thruster_assembly("DartThrStbd", (-9.8, -1.72, 0.28), 0.64, mats)
+
+    add_nav_beacons("Dart", (-2.6, 4.78), (-2.6, -4.78), 1.02, mats)
+    return (w + 3.2, h + 2.2)
+
+
+# ==============================================================================
+# SHIP 3: MV KESTREL-7 (`mv_kestrel_7`, 24x14) — Iconic ASYMMETRICAL Freighter!
+# Directly inspired by YT-series / YT-2400 deckplans & locked Style D asymmetric
+# ship: cantilevered starboard cockpit wing, heavy port outrigger engine nacelle,
+# staggered forward twin cargo mandibles, and octagonal dorsal turret/docking ring!
+# Note: In Blender top-down (+X=Bow, +Y=Port/Top in image, -Y=Starboard/Bottom?
+# Wait: Blender Ortho Cam looking down -Z has +Y UP on screen = Top/North = Port
+# in Godot where -Y is Up! So Blender +Y == Godot -Y (North/Port), Blender -Y ==
+# Godot +Y (South/Starboard)! Let's keep that exact mapping crisp!)
+# ==============================================================================
+def build_kestrel_7(mats: dict) -> tuple[float, float]:
+    w, h = 24.0, 14.0
+    m_pri, m_alt, m_mid, m_sec, m_dark, m_cyan = (
+        mats["pri"], mats["pri_alt"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+    )
+
+    # 1. Asymmetrical Industrial Freighter Sub-Chassis (Matches interior 1:1!)
+    # +Y = North/Port (heavy outrigger engine boom + main cargo hold + port mandible)
+    # -Y = South/Starboard (cantilevered offset cockpit wing + lounge + airlock)
+    sub_pts = [
+        # Stern -> Port (North, +Y) heavy nacelle & hull belly -> Bow mandibles
+        (-11.2, 1.8), (-10.8, 5.4), (-3.8, 5.4), (-2.2, 6.0), (4.6, 6.0),
+        (7.2, 4.4), (11.6, 3.2), (12.0, 1.5), (7.6, 1.2), (7.6, -0.6),
+        (11.4, -0.8), (11.8, -2.5), (8.4, -3.5),
+        # Starboard (South, -Y) cantilevered offset cockpit wing!
+        (9.2, -5.6), (6.4, -6.2), (2.2, -5.8), (-0.8, -4.9),
+        (-6.2, -4.9), (-9.8, -4.1), (-11.0, -2.2),
     ]
-    add_poly_slab("DartWingPort", wing_port, 0.52, 0.98, m_pri, top_inset=0.14, bevel_w=0.06)
-    add_poly_slab("DartWingStbd", mirror_pts_y(wing_port), 0.52, 0.98, m_pri, top_inset=0.14, bevel_w=0.06)
+    add_poly_slab("KesSub", sub_pts, -0.38, 0.36, m_dark, top_inset=0.08, bevel_w=0.05)
 
-    # Wing accent stripes, recessed radiator gills & forward wingtip sensor lances (ATTACHED cleanly!)
+    # 2. Steel-Navy Structural Armor Hull
+    mid_pts = [
+        (-10.8, 1.6), (-10.4, 5.05), (-3.8, 5.05), (-2.0, 5.65), (4.4, 5.65),
+        (6.8, 4.15), (11.0, 3.0), (11.3, 1.65), (7.2, 1.35), (7.2, -0.55),
+        (10.8, -0.95), (11.1, -2.35), (7.8, -3.25),
+        (8.6, -5.25), (6.2, -5.85), (2.2, -5.45), (-0.6, -4.55),
+        (-6.0, -4.55), (-9.4, -3.8), (-10.6, -2.0),
+    ]
+    add_poly_slab("KesMid", mid_pts, 0.0, 0.76, m_sec, top_inset=0.18, bevel_w=0.09)
+
+    # 3. Heavy Port (+Y) Outrigger Engine Nacelle & Exposed Cooling Conduits (Style D / Nostromo!)
+    port_nacelle = [(-10.4, 2.55), (-10.4, 4.85), (-3.4, 4.85), (-2.6, 3.45), (-2.6, 2.55)]
+    add_poly_slab("KesPortNacelle", port_nacelle, 0.62, 1.30, m_pri, top_inset=0.14, bevel_w=0.06)
+    add_ribbed_armor("KesPortRibs", -9.8, -3.8, 2.95, 4.45, 7, 1.24, 1.38, m_mid, vertical=True)
+    add_pipe("KesPortPipeA", (-9.8, 2.72, 1.20), (-2.8, 2.72, 1.20), 0.11, m_alt)
+    add_pipe("KesPortPipeB", (-9.6, 4.65, 1.12), (-3.6, 4.65, 1.12), 0.09, m_mid)
+    # Port outrigger forward intake scoop
+    add_box("KesPortIntake", -3.2, 2.95, -2.2, 4.35, 0.72, 1.16, m_dark, top_inset=0.04, bevel_w=0.03)
+
+    # 4. Port-Mid Cargo Bay Armored Sponson (Segmented titanium deck plates!)
+    add_panel_grid("KesPortCargo", -2.0, 1.85, 5.2, 5.25, 3, 2, 0.60, 1.16, [m_pri, m_alt], gap=0.10, bevel_w=0.04)
+    add_louvers("KesPortVents", 0.2, 4.78, 1.12, 4, 0.92, 0.45, 0.44, m_dark)
+
+    # 5. Staggered Twin Forward Freighter Mandibles (with Recessed Loading Notch!)
+    # Upper/Port longer cargo mandible
+    mand_p = [(5.0, 1.48), (11.3, 1.65), (11.7, 2.35), (10.9, 3.05), (6.8, 4.05), (4.8, 3.65)]
+    add_poly_slab("KesMandPort", mand_p, 0.46, 1.10, m_pri, top_inset=0.14, bevel_w=0.06)
+    # Lower/Starboard stubbier armored mandible
+    mand_s = [(5.0, -0.68), (10.8, -0.95), (11.2, -1.65), (10.5, -2.35), (6.6, -2.95), (4.8, -2.45)]
+    add_poly_slab("KesMandStbd", mand_s, 0.46, 1.08, m_pri, top_inset=0.14, bevel_w=0.06)
+    # Recessed dark loading bay notch plates between mandibles
+    add_panel_grid("KesNotchBay", 5.2, -0.50, 7.2, 1.32, 2, 2, 0.48, 0.78, [m_mid, m_dark], gap=0.08, bevel_w=0.02)
+    # Restrained squadron stripes on mandibles (recolorable via shader!)
+    add_poly_slab("KesStripeP", [(6.2, 2.05), (9.4, 2.05), (9.2, 2.48), (6.0, 2.55)], 1.04, 1.16, m_cyan, top_inset=0.015, bevel_w=0.015)
+    add_poly_slab("KesStripeS", [(6.2, -1.35), (9.1, -1.45), (8.9, -1.85), (6.0, -1.82)], 1.02, 1.14, m_cyan, top_inset=0.015, bevel_w=0.015)
+
+    # 6. ICONIC OFFSET STARBOARD (-Y) CANTILEVERED COCKPIT WING + DIAGONAL ACCESS CORRIDOR!
+    cockpit_wing = [(1.8, -2.65), (5.8, -3.20), (8.6, -3.65), (9.0, -4.85), (6.2, -5.55), (2.2, -5.15), (0.6, -3.65)]
+    add_poly_slab("KesCockpitPod", cockpit_wing, 0.56, 1.18, m_pri, top_inset=0.14, bevel_w=0.06)
+    # Diagonal armored access neck linking central core to offset cockpit pod!
+    add_poly_slab("KesCockpitNeck", [(-0.4, -1.35), (3.4, -2.75), (2.6, -4.15), (-1.2, -2.75)], 0.76, 1.24, m_alt, top_inset=0.08, bevel_w=0.04)
+    add_framed_canopy("KesOffsetBridge", x_back=5.0, x_front=8.2, y_center=-4.45, w_back=0.88, w_front=0.62, z_base=1.08, mats=mats)
+    # Crisp starboard wing livery stripe
+    add_poly_slab("KesWingStripe", [(2.2, -4.75), (4.6, -5.05), (4.8, -4.60), (2.4, -4.35)], 1.12, 1.23, m_cyan, top_inset=0.015, bevel_w=0.015)
+
+    # 7. Aft-Starboard Lounge & Airlock Hull Sector (segmented armor plates)
+    add_panel_grid("KesStbdHull", -9.0, -4.25, -0.8, -1.65, 3, 2, 0.58, 1.10, [m_alt, m_pri], gap=0.10, bevel_w=0.04)
+    add_louvers("KesStbdVent", -7.8, -3.65, 1.06, 4, 0.85, 0.42, 0.52, m_dark)
+
+    # 8. Sculpted Central Core Spine (with Octagonal Dorsal Docking/Turret Well & Recon Dish!)
+    add_panel_grid("KesCoreAft", -9.2, -1.55, -2.4, 2.25, 3, 2, 0.74, 1.34, [m_pri, m_alt], gap=0.11, bevel_w=0.05)
+    add_panel_grid("KesCoreFwd", -2.1, -1.55, 4.9, 1.65, 3, 2, 0.74, 1.36, [m_alt, m_pri], gap=0.11, bevel_w=0.05)
+    add_box("KesSpineStripe", -8.4, 0.12, -3.2, 0.44, 1.30, 1.42, m_cyan, top_inset=0.015, bevel_w=0.015)
+
+    # Central Octagonal Docking Ring + Quad/Twin Dorsal Defense Turret + Port Sensor Dish!
+    add_octagonal_docking_ring("KesCenterRing", (1.2, 0.15, 1.36), 1.38, 0.40, mats, accent_dot=True)
+    add_turret_pod("KesDorsalTurret", (-5.4, 0.35, 1.34), 0.82, mats)
+    add_sensor_dish("KesRadarDish", (3.8, 3.65, 1.16), 0.82, mats)
+
+    # 9. Asymmetrical Multi-Bank Thrusters (Massive Port Outrigger Booster + 3 Stern Sublights!)
+    add_thruster_assembly("KesOutriggerMain", (-11.0, 3.70, 0.38), 0.96, mats)
+    add_thruster_assembly("KesSubA", (-11.0, 1.05, 0.28), 0.68, mats)
+    add_thruster_assembly("KesSubB", (-11.0, -0.85, 0.28), 0.68, mats)
+    add_thruster_assembly("KesSubC", (-10.4, -2.85, 0.26), 0.60, mats)
+
+    add_nav_beacons("Kes", (11.1, 2.95), (8.6, -5.20), 1.14, mats)
+    return (w + 3.2, h + 2.4)
+
+
+# ==============================================================================
+# SHIP 4: FV ALBATROS-Mk.IV (`fv_albatross_heavy`, 26x16) — Heavy Industrial Tug!
+# Inspired by USCSS Nostromo twin side nacelles + Battlestar Galactica twin pods
+# on structural pylons + BC-304 Daedalus panel-seam grid & armored forward prow!
+# ==============================================================================
+def build_albatross_heavy(mats: dict) -> tuple[float, float]:
+    w, h = 26.0, 16.0
+    m_pri, m_alt, m_mid, m_sec, m_dark, m_cyan = (
+        mats["pri"], mats["pri_alt"], mats["mid"], mats["sec"], mats["dark"], mats["cyan"]
+    )
+
+    # 1. Heavy Industrial Central Hull + Massive Twin Flanking Nacelles linked by Structural Pylons
+    core_half = [
+        (-11.4, 3.2), (-9.6, 3.8), (6.2, 3.8), (9.4, 3.1),
+        (12.8, 2.3), (12.8, 0.0),
+    ]
+    add_sym_poly("AlbCoreSub", core_half, -0.40, 0.42, m_dark, top_inset=0.08, bevel_w=0.05)
+    add_sym_poly("AlbCoreMid", [
+        (-11.0, 2.95), (-9.4, 3.55), (6.0, 3.55), (9.0, 2.85),
+        (12.2, 2.15), (12.2, 0.0),
+    ], 0.0, 0.86, m_sec, top_inset=0.18, bevel_w=0.09)
+
+    # 2. MASSIVE TWIN FLANKING ENGINE / FLIGHT NACELLES (Nostromo x Galactica Pods!)
     for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        w_st = [(-4.8, sign * 4.05), (-2.2, sign * 4.05), (-1.4, sign * 3.55), (-5.1, sign * 3.55)]
-        if sign < 0:
-            w_st = list(reversed(w_st))
-        add_poly_slab(f"DartWingSt{nm}", w_st, 0.92, 1.04, m_cyan, top_inset=0.02, bevel_w=0.015)
-        add_louvers(f"DartVent{nm}", -5.2, sign * 2.55, 0.92, 4, 0.72, 0.34, 0.62, m_dark)
-        # Forward integrated wingtip recon lance (mounted solidly into leading edge!)
-        add_cylinder_part(
-            f"DartLance{nm}", (-0.6, sign * 4.55, 0.58),
-            0.14, 0.06, 3.2, (0.0, math.radians(90.0), 0.0), m_dark, 10,
-        )
+        # Structural cross-truss pylons linking main core to side nacelle
+        for px in (-8.2, -3.2, 2.2, 6.2):
+            add_box(f"AlbPylon_{nm}_{px}", px - 0.85, sign * 3.1, px + 0.85, sign * 4.5, 0.05, 0.84, m_dark, top_inset=0.04, bevel_w=0.03)
+            add_pipe(f"AlbPylonPipe_{nm}_{px}", (px, sign * 3.0, 0.88), (px, sign * 4.6, 0.88), 0.11, m_mid)
 
-    # 4. Forward Twin Needle-Prong Sensor Mandibles
-    prong_port = [(4.4, 1.05), (11.2, 0.72), (11.6, 1.05), (10.4, 1.55), (5.0, 2.05)]
-    add_poly_slab("DartProngPort", prong_port, 0.42, 0.94, m_pri, top_inset=0.10, bevel_w=0.05)
-    add_poly_slab("DartProngStbd", mirror_pts_y(prong_port), 0.42, 0.94, m_pri, top_inset=0.10, bevel_w=0.05)
+        # Heavy chamfered outer nacelle pod
+        nac_pts = [
+            (-12.2, sign * 4.15), (-12.2, sign * 6.85), (-10.6, sign * 7.25),
+            (6.8, sign * 7.25), (8.6, sign * 6.35), (8.6, sign * 4.45),
+            (7.0, sign * 4.05), (-11.2, sign * 4.05),
+        ]
+        add_poly_slab(f"AlbNacelleSub{nm}", nac_pts, -0.34, 0.62, m_sec, top_inset=0.14, bevel_w=0.08)
+
+        # Layered segmented titanium armor plates & Galactica ribs along each nacelle!
+        y_lo = min(sign * 4.35, sign * 6.95)
+        y_hi = max(sign * 4.35, sign * 6.95)
+        add_panel_grid(f"AlbNacAft{nm}", -11.4, y_lo, -5.2, y_hi, 3, 2, 0.56, 1.24, [m_pri, m_alt], gap=0.11, bevel_w=0.04)
+        add_panel_grid(f"AlbNacFwd{nm}", -4.8, y_lo, 6.4, y_hi, 4, 2, 0.56, 1.22, [m_alt, m_pri], gap=0.11, bevel_w=0.04)
+
+        # Heavy industrial radiator ribs on aft nacelle + forward vectoring intake shroud (Nostromo!)
+        add_ribbed_armor(f"AlbNacRibs{nm}", -11.0, -5.6, y_lo + 0.25, y_hi - 0.25, 6, 1.20, 1.38, m_mid, vertical=True)
+        add_box(f"AlbIntakeCowl{nm}", 6.4, y_lo + 0.15, 8.2, y_hi - 0.15, 0.54, 1.26, m_sec, top_inset=0.08, bevel_w=0.04)
+        add_louvers(f"AlbIntakeGrille{nm}", 6.9, sign * 5.65, 1.22, 3, 0.36, 0.18, 1.75, m_dark)
+
+        # Restrained nacelle livery band + dorsal wing defense turret
+        st_y0 = sign * 5.65 - 0.22
+        st_y1 = sign * 5.65 + 0.22
+        add_box(f"AlbNacStripe{nm}", -4.2, st_y0, 5.2, st_y1, 1.18, 1.30, m_cyan, top_inset=0.015, bevel_w=0.015)
+        add_turret_pod(f"AlbNacTurret{nm}", (2.4, sign * 5.65, 1.24), 0.72, mats)
+
+        # Twin massive heavy thruster bells per nacelle!
+        add_thruster_assembly(f"AlbNacThrA{nm}", (-12.8, sign * 6.15, 0.36), 0.84, mats)
+        add_thruster_assembly(f"AlbNacThrB{nm}", (-12.8, sign * 4.80, 0.36), 0.74, mats)
+
+    # 3. Heavy Central Cargo Hall & Segmented Interlocking Deck Plating (Daedalus / Nostromo!)
+    add_panel_grid("AlbMainAft", -10.2, -3.1, -3.6, 3.1, 3, 3, 0.76, 1.40, [m_pri, m_alt], gap=0.12, bevel_w=0.05)
+    add_panel_grid("AlbMainMid", -3.2, -3.1, 4.4, 3.1, 3, 3, 0.76, 1.44, [m_alt, m_pri], gap=0.12, bevel_w=0.05)
+    add_panel_grid("AlbMainFwd", 4.8, -2.55, 9.8, 2.55, 3, 2, 0.76, 1.36, [m_pri, m_alt], gap=0.11, bevel_w=0.05)
+
+    # Exposed armored spine conduits running bow-to-stern
+    for sy in (-1.45, 1.45):
+        add_pipe(f"AlbSpinePipe_{sy}", (-9.8, sy, 1.42), (7.6, sy, 1.42), 0.10, m_mid)
+    add_box("AlbSpineCyan", -9.2, -0.18, 7.2, 0.18, 1.42, 1.54, m_cyan, top_inset=0.015, bevel_w=0.015)
+
+    # 4. Twin Heavy Blunt Industrial Towing-Bumper Bow Prongs
     for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        ps = [(6.2, sign * 1.15), (9.8, sign * 0.92), (9.6, sign * 1.18), (6.0, sign * 1.45)]
-        if sign < 0:
-            ps = list(reversed(ps))
-        add_poly_slab(f"DartProngGlow{nm}", ps, 0.88, 0.99, m_cyan, top_inset=0.02, bevel_w=0.015)
+        prong = [(8.6, sign * 1.15), (13.0, sign * 1.05), (13.4, sign * 1.78), (12.4, sign * 2.48), (9.2, sign * 2.85), (8.4, sign * 2.15)]
+        add_poly_slab(f"AlbProng{nm}", prong, 0.52, 1.18, m_pri, top_inset=0.14, bevel_w=0.06)
+        add_ribbed_armor(f"AlbProngRib{nm}", 9.6, 12.2, min(sign * 1.35, sign * 2.15), max(sign * 1.35, sign * 2.15), 4, 1.12, 1.24, m_mid, vertical=True)
 
-    # 5. Sleek Central Interceptor Spine (3 sculpted faceted plates!)
-    add_poly_slab("DartCoreAft", [(-8.2, -1.28), (-2.6, -1.28), (-2.2, -1.05), (-2.2, 1.05), (-2.6, 1.28), (-8.2, 1.28)], 0.74, 1.24, m_pri, top_inset=0.14, bevel_w=0.06)
-    add_poly_slab("DartCoreFwd", [(-1.9, -1.25), (5.2, -1.02), (5.2, 1.02), (-1.9, 1.25)], 0.74, 1.22, m_pri, top_inset=0.14, bevel_w=0.06)
-    add_poly_slab("DartCenterStripe", [(-7.2, -0.15), (4.0, -0.15), (4.0, 0.15), (-7.2, 0.15)], 1.18, 1.30, m_cyan, top_inset=0.02, bevel_w=0.015)
+    # 5. Hero Centerpiece: Colossal Nostromo Octagonal Dorsal Docking Ring + Aft Heavy Turret + Wide Bridge!
+    add_octagonal_docking_ring("AlbHeroDock", (0.6, 0.0, 1.46), 1.62, 0.44, mats, accent_dot=True)
+    add_turret_pod("AlbTurretAft", (-6.8, 0.0, 1.42), 1.00, mats)
+    add_sensor_dish("AlbDish", (-3.8, 2.2, 1.44), 0.78, mats)
+    add_framed_canopy("AlbBridge", x_back=8.2, x_front=11.6, y_center=0.0, w_back=1.42, w_front=0.96, z_base=1.18, mats=mats)
 
-    # 6. Dorsal Recon Sensor Dish, Aft Fin Flaps & Fighter-Jet Multi-Pane Canopy!
-    add_dorsal_ring("DartReconDish", (-4.8, 0.0, 1.22), 1.05, 0.34, mats, accent_dot=True)
-    add_turret_pod("DartDefensePod", (1.2, 0.0, 1.18), 0.65, mats)
-    add_framed_canopy("DartCockpit", x_back=4.8, x_front=8.6, y_center=0.0, w_back=0.80, w_front=0.44, z_base=0.90, mats=mats)
+    # Core twin stern thrusters (6 huge thrusters total!)
+    add_thruster_assembly("AlbCoreThrP", (-11.6, 1.35, 0.34), 0.78, mats)
+    add_thruster_assembly("AlbCoreThrS", (-11.6, -1.35, 0.34), 0.78, mats)
 
-    # Swept aft stabilizer winglets over engine nacelles
-    for sign, nm in ((1.0, "Port"), (-1.0, "Stbd")):
-        fin = [(-9.5, sign * 2.55), (-7.6, sign * 2.75), (-6.4, sign * 1.45), (-8.8, sign * 1.35)]
-        if sign < 0:
-            fin = list(reversed(fin))
-        add_poly_slab(f"DartFin{nm}", fin, 0.85, 1.25, m_sec, top_inset=0.08, bevel_w=0.04)
-
-    # Triple High-Output Vector Thrusters
-    add_thruster_assembly("DartThrPort", (-9.6, 1.65, 0.28), 0.62, mats)
-    add_thruster_assembly("DartThrCenter", (-10.0, 0.0, 0.32), 0.74, mats)
-    add_thruster_assembly("DartThrStbd", (-9.6, -1.65, 0.28), 0.62, mats)
-
-    add_cylinder_part("DartNavPort", (-2.6, 4.70, 0.98), 0.12, 0.10, 0.14, (0, 0, 0), mats["nav_red"], 10)
-    add_cylinder_part("DartNavStbd", (-2.6, -4.70, 0.98), 0.12, 0.10, 0.14, (0, 0, 0), mats["nav_green"], 10)
-    return (w + 3.0, h + 2.0)
+    add_nav_beacons("Alb", (8.2, 6.45), (8.2, -6.45), 1.26, mats)
+    return (w + 3.4, h + 2.4)
 
 
 def setup_camera_and_lighting(ortho_w: float, ortho_h: float) -> bpy.types.Object:
@@ -538,31 +778,31 @@ def setup_camera_and_lighting(ortho_w: float, ortho_h: float) -> bpy.types.Objec
     cam_data.ortho_scale = max(ortho_w, ortho_h)
     cam_obj = bpy.data.objects.new("TopDownOrthoCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_obj.location = (0.0, 0.0, 24.0)
+    cam_obj.location = (0.0, 0.0, 26.0)
     cam_obj.rotation_euler = (0.0, 0.0, 0.0)
     bpy.context.scene.camera = cam_obj
 
-    # Crisp 3-point cel/studio lighting to sculpt every 45-deg bevel & mechanical recess!
+    # Crisp 3-point cel/studio lighting to sculpt every 45-deg bevel, rib & conduit pipe!
     sun_d = bpy.data.lights.new("KeySun", type="SUN")
-    sun_d.energy = 2.35
-    sun_d.color = (1.0, 0.98, 0.95)
+    sun_d.energy = 2.45
+    sun_d.color = (1.0, 0.98, 0.96)
     sun_obj = bpy.data.objects.new("KeySun", sun_d)
     bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (math.radians(38.0), math.radians(-32.0), math.radians(-24.0))
+    sun_obj.rotation_euler = (math.radians(36.0), math.radians(-30.0), math.radians(-22.0))
 
     rim_d = bpy.data.lights.new("CoolFill", type="SUN")
-    rim_d.energy = 0.80
-    rim_d.color = (0.50, 0.78, 1.0)
+    rim_d.energy = 0.85
+    rim_d.color = (0.52, 0.80, 1.0)
     rim_obj = bpy.data.objects.new("CoolFill", rim_d)
     bpy.context.collection.objects.link(rim_obj)
-    rim_obj.rotation_euler = (math.radians(-44.0), math.radians(34.0), 0.0)
+    rim_obj.rotation_euler = (math.radians(-42.0), math.radians(34.0), 0.0)
 
     world = bpy.data.worlds.new("ShipStudio")
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs["Color"].default_value = (0.22, 0.30, 0.44, 1.0)
-        bg.inputs["Strength"].default_value = 0.46
+        bg.inputs["Color"].default_value = (0.20, 0.28, 0.42, 1.0)
+        bg.inputs["Strength"].default_value = 0.48
     bpy.context.scene.world = world
     return cam_obj
 
@@ -571,7 +811,7 @@ def configure_render(res_x: int, res_y: int, use_freestyle: bool = True) -> None
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 28
+    scene.cycles.samples = 24
     scene.cycles.use_denoising = False
     scene.render.film_transparent = True
     scene.render.resolution_x = res_x
@@ -587,30 +827,28 @@ def configure_render(res_x: int, res_y: int, use_freestyle: bool = True) -> None
         vl = scene.view_layers[0]
         vl.use_freestyle = True
         fs = vl.freestyle_settings
-        fs.crease_angle = math.radians(32.0)
-        if not fs.linesets:
-            ls = fs.linesets.new("NeoAnimeInk")
-        else:
-            ls = fs.linesets[0]
+        fs.crease_angle = math.radians(30.0)
+        ls = fs.linesets[0] if fs.linesets else fs.linesets.new("NeoAnimeInk")
         if ls.linestyle is None:
             ls.linestyle = bpy.data.linestyles.new("NeoAnimeStyle")
         ls.select_silhouette = True
         ls.select_border = True
         ls.select_crease = True
         ls.select_external_contour = True
-        ls.linestyle.color = (0.043, 0.071, 0.125)  # Crisp #0B1220 Clean Neo-Anime ink!
-        ls.linestyle.thickness = 2.6
+        ls.linestyle.color = (0.043, 0.071, 0.125)  # #0B1220 Clean Neo-Anime Ink
+        ls.linestyle.thickness = 2.0
 
 
 def render_ship(ship_id: str, builder_fn) -> None:
     clear_scene()
     mats = {
-        "pri": make_mat("HullTitaniumWhite", (0.58, 0.66, 0.76, 1.0), metallic=0.22, roughness=0.34),
-        "mid": make_mat("HullMidSteel", (0.28, 0.37, 0.48, 1.0), metallic=0.30, roughness=0.38),
-        "sec": make_mat("HullSteelNavy", (0.11, 0.19, 0.34, 1.0), metallic=0.32, roughness=0.40),
-        "dark": make_mat("HullDarkMechanical", (0.045, 0.085, 0.155, 1.0), metallic=0.38, roughness=0.46),
-        "cyan": make_mat("HullCyanAccent", (0.04, 0.80, 1.0, 1.0), metallic=0.10, roughness=0.18, emit_strength=1.15),
-        "glass": make_mat("HullCanopyGlass", (0.06, 0.84, 1.0, 1.0), metallic=0.16, roughness=0.08, emit_strength=1.40),
+        "pri": make_mat("HullTitaniumWhite", (0.64, 0.72, 0.81, 1.0), metallic=0.24, roughness=0.32),
+        "pri_alt": make_mat("HullTitaniumCool", (0.48, 0.57, 0.68, 1.0), metallic=0.28, roughness=0.36),
+        "mid": make_mat("HullMidSteel", (0.27, 0.36, 0.48, 1.0), metallic=0.34, roughness=0.38),
+        "sec": make_mat("HullSteelNavy", (0.11, 0.19, 0.34, 1.0), metallic=0.34, roughness=0.40),
+        "dark": make_mat("HullDarkMechanical", (0.045, 0.082, 0.150, 1.0), metallic=0.40, roughness=0.45),
+        "cyan": make_mat("HullCyanAccent", (0.04, 0.82, 1.0, 1.0), metallic=0.10, roughness=0.18, emit_strength=1.15),
+        "glass": make_mat("HullCanopyGlass", (0.06, 0.84, 1.0, 1.0), metallic=0.16, roughness=0.08, emit_strength=1.35),
         "nav_red": make_mat("NavRed", (0.95, 0.14, 0.25, 1.0), metallic=0.0, roughness=0.2, emit_strength=2.2),
         "nav_green": make_mat("NavGreen", (0.12, 0.95, 0.56, 1.0), metallic=0.0, roughness=0.2, emit_strength=2.2),
     }
@@ -624,12 +862,10 @@ def render_ship(ship_id: str, builder_fn) -> None:
     OUT_SPRITES.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT_SCENES / f"{ship_id}.blend"))
 
-    # Pass 1: Diffuse Cel-Shaded + Crisp Freestyle Ink Outlines
     diff_path = OUT_SPRITES / f"{ship_id}_hull.png"
     bpy.context.scene.render.filepath = str(diff_path)
     bpy.ops.render.render(write_still=True)
 
-    # Pass 2: Real 3D Tangent-Space Normal Map for Godot 4 2D+3D-FX Dynamic Lighting!
     norm_mat = make_normal_override_mat()
     bpy.context.scene.view_layers[0].material_override = norm_mat
     configure_render(res_x, res_y, use_freestyle=False)
@@ -641,10 +877,11 @@ def render_ship(ship_id: str, builder_fn) -> None:
 
 
 def main() -> None:
+    render_ship("sc_wren_1", build_wren_1)
+    render_ship("sc_dart_viper", build_dart_viper)
     render_ship("mv_kestrel_7", build_kestrel_7)
     render_ship("fv_albatross_heavy", build_albatross_heavy)
-    render_ship("sc_dart_viper", build_dart_viper)
-    print("ALL 3 REDESIGNED BLENDER 5.3 SPACECRAFT + NORMAL MAPS RENDERED.")
+    print("ALL 4 REDESIGNED BLENDER 5.3 SPACECRAFT + NORMAL MAPS RENDERED.")
 
 
 if __name__ == "__main__":

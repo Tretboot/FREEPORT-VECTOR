@@ -132,6 +132,8 @@ var _parsed_cache: Dictionary = {} # path -> ModParser
 var _headless: bool = false
 var _lpf_auto_applied: bool = false
 var _lpf_before_auto: bool = true
+var _zoom_fraction: float = 0.0
+var _nebula_depth: float = 0.0
 
 
 func _ready() -> void:
@@ -353,6 +355,13 @@ func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> 
 	sfx.play_sfx(sfx_id, pitch_scale, vol_db)
 
 
+## 2D-Positional-Audio für Sektor-Ereignisse (Laser, Docking, Nebel-Blitze, Events).
+func play_spatial_sfx(sfx_id: String, world_pos: Vector2, pitch_scale: float = 1.0, vol_db: float = 0.0) -> void:
+	if mode == MODE_MUTE or sfx == null:
+		return
+	sfx.play_spatial_sfx(sfx_id, world_pos, pitch_scale, vol_db)
+
+
 ## Pitchbare Instrumente aus dem Soundtrack (guitar_stab / bass_pluck / synth_lead).
 ## semitone = Tonhöhen-Versatz in Halbtönen (0 = Original-Novale des Samples).
 func play_note(instrument_id: String, semitone: int = 0, vol_db: float = -8.0) -> void:
@@ -389,6 +398,19 @@ func set_engine_strafe(strafe_0_1: float) -> void:
 		sfx.set_engine_strafe(strafe_0_1)
 
 
+## Austauschbares Triebwerk aktivieren (MOD-Sample-Loop aus data/engines.json).
+func set_engine_profile(engine_id: String) -> void:
+	if sfx != null:
+		sfx.set_engine_profile(engine_id)
+
+
+## 1.6s Hörprobe eines Triebwerks im Raumdock abspielen!
+func preview_engine_profile(engine_id: String) -> void:
+	if mode == MODE_MUTE or sfx == null:
+		return
+	sfx.preview_engine_profile(engine_id)
+
+
 ## 1.0 = Innenraum (Wummen via Lowpass), 0.0 = Flug (klare Triebwerke).
 func set_engine_inside(fraction_0_1: float) -> void:
 	if sfx != null:
@@ -401,10 +423,22 @@ func set_ambient_level(level_0_1: float) -> void:
 		sfx.set_ambient_level(level_0_1)
 
 
-## 0.0 = reingezoomt (klar), 1.0 = Strategic View (Fern-Hall: LPF + Reverb auf der Musik).
+## 0.0 = reingezoomt (trocken), 1.0 = Strategic View (weiter Raumhall auf Spatial-SFX).
 func set_zoom_atmosphere(fraction_0_1: float) -> void:
+	_zoom_fraction = clampf(fraction_0_1, 0.0, 1.0)
 	if synth != null:
-		synth.set_zoom_atmosphere(fraction_0_1)
+		synth.set_zoom_atmosphere(_zoom_fraction)
+	if sfx != null:
+		sfx.set_zoom_reverb(_zoom_fraction, _nebula_depth)
+
+
+## 0.0 = freier Raum, 1.0 = tief im Nebel -> sanfter Unterwasser-LFO auf dem Soundtrack + Nebel-Hall!
+func set_nebula_depth(depth_0_1: float) -> void:
+	_nebula_depth = clampf(depth_0_1, 0.0, 1.0)
+	if synth != null:
+		synth.set_nebula_depth(_nebula_depth)
+	if sfx != null:
+		sfx.set_zoom_reverb(_zoom_fraction, _nebula_depth)
 
 
 func get_channel_levels() -> PackedFloat32Array:
@@ -430,6 +464,7 @@ func get_audio_diagnostics() -> Dictionary:
 	if synth != null:
 		d["synth"] = synth.get_diagnostics()
 	d["instruments"] = get_instrument_report()
+	d["engine_profiles"] = sfx.get_engine_profile_report() if sfx != null else {}
 	return d
 
 
@@ -588,6 +623,12 @@ func _connect_event_bus() -> void:
 	_bind(bus, &"external_pod_jettisoned", _on_pod_jettisoned_audio)
 	_bind(bus, &"drift_pod_retrieved", _on_pod_retrieved_audio)
 	_bind(bus, &"surrender_offer", _on_surrender_offer_audio)
+	_bind(bus, &"engine_changed", _on_engine_changed_audio)
+
+
+func _on_engine_changed_audio(engine_id: String) -> void:
+	set_engine_profile(engine_id)
+	play_sfx("dock_clamp", 1.15, -7.0)
 
 
 func _bind(bus: Node, sig: StringName, cb: Callable) -> void:

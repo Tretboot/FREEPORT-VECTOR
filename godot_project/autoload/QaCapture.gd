@@ -32,6 +32,12 @@ var cli_combat_demo: bool = false
 var cli_audio_probe: bool = false
 var cli_gfx: String = ""
 var cli_open_gfx: bool = false
+var cli_open_drawer: bool = false
+var cli_open_rescue: bool = false
+var cli_open_map: String = ""
+var cli_open_planet: bool = false
+var cli_open_boarding: bool = false
+var cli_nebula_demo: bool = false
 var _audio_probed: bool = false
 
 var _frames: int = 0
@@ -82,6 +88,18 @@ func _ready() -> void:
 			cli_gfx = arg.substr("--qa-gfx=".length()).strip_edges()
 		elif arg == "--qa-open-gfx":
 			cli_open_gfx = true
+		elif arg == "--qa-open-drawer":
+			cli_open_drawer = true
+		elif arg == "--qa-open-rescue":
+			cli_open_rescue = true
+		elif arg.begins_with("--qa-open-map="):
+			cli_open_map = arg.substr("--qa-open-map=".length()).strip_edges()
+		elif arg == "--qa-open-planet":
+			cli_open_planet = true
+		elif arg == "--qa-open-boarding":
+			cli_open_boarding = true
+		elif arg == "--qa-nebula-demo":
+			cli_nebula_demo = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 
@@ -112,7 +130,11 @@ func _process(_delta: float) -> void:
 			get_tree().quit(0)
 		return
 
-	if cli_screenshot.is_empty() or _captured:
+	if cli_screenshot.is_empty():
+		if cli_quit and not cli_audio_probe and _frames >= cli_wait_frames:
+			get_tree().quit(0)
+		return
+	if _captured:
 		return
 
 	if _frames >= cli_wait_frames:

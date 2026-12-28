@@ -70,29 +70,54 @@ static func build_global_theme() -> Theme:
 
 
 static func make_panel_style(
-	bg_hex: String = "#0C1526",
+	bg_hex: String = "#0B1426",
 	border_hex: String = "#224066",
 	border_w: int = 1,
-	corner: int = 5,
-	alpha: float = 0.88,
+	corner: int = 6,
+	alpha: float = 0.90,
 	glow_hex: String = ""
 ) -> StyleBoxFlat:
+	## Signature FREEPORT VECTOR Avionics Panel: asymmetric chamfered corners (cut top-left &
+	## bottom-right), tactile left neon accent rail, and crisp recessed shadow.
 	var sb := StyleBoxFlat.new()
 	var c := Color(bg_hex)
 	c.a = alpha
 	sb.bg_color = c
 	sb.border_color = Color(border_hex)
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(corner)
+	sb.border_width_left = maxi(border_w + 2, 3)
+	sb.border_width_top = border_w
+	sb.border_width_right = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_radius_top_left = maxi(1, corner / 3)
+	sb.corner_radius_top_right = corner + 2
+	sb.corner_radius_bottom_right = maxi(1, corner / 3)
+	sb.corner_radius_bottom_left = corner + 2
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
+	sb.content_margin_top = 9
+	sb.content_margin_bottom = 9
 	if not glow_hex.is_empty():
 		var gc := Color(glow_hex)
 		gc.a = 0.24
 		sb.shadow_color = gc
-		sb.shadow_size = 8
+		sb.shadow_size = 9
+	else:
+		sb.shadow_color = Color(0.01, 0.03, 0.07, 0.45)
+		sb.shadow_size = 5
+	return sb
+
+
+static func make_badge_style(accent_hex: String = "#22E3FF") -> StyleBoxFlat:
+	var ac := Color(accent_hex)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(ac.r * 0.16, ac.g * 0.20, ac.b * 0.26, 0.92)
+	sb.border_color = Color(ac.r, ac.g, ac.b, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
 	return sb
 
 
@@ -153,3 +178,15 @@ static func style_mono_label(lbl: Label, size_px: int = 12, color_hex: String = 
 	lbl.add_theme_font_override("font", get_mono_font())
 	lbl.add_theme_font_size_override("font_size", size_px)
 	lbl.add_theme_color_override("font_color", Color(color_hex))
+
+
+static func make_label(text: String, size_px: int = 12, color_hex: String = "#EAF2FA", is_header: bool = false) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	if is_header:
+		style_header_label(lbl, size_px, color_hex)
+	else:
+		lbl.add_theme_font_override("font", get_ui_font())
+		lbl.add_theme_font_size_override("font_size", size_px)
+		lbl.add_theme_color_override("font_color", Color(color_hex))
+	return lbl

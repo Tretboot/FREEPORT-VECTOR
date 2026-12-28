@@ -19,10 +19,12 @@ const CATALOG_FILES := [
 	"bot_mishaps",
 	"ships",
 	"ship_modules",
+	"engines",
 	"passengers",
 	"interactables",
 	"locations",
 	"factions",
+	"star_systems",
 ]
 
 var _catalogs: Dictionary = {}

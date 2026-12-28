@@ -131,6 +131,37 @@
       "sensor_profile_reduction_m": 180.0,
       "icon_path": "res://assets/sprites/modules/chaff_spoofer_pod.png",
       "desc": "Reduziert dein eigenes Sensor-Profil um -180 m für besseres Cold Running!"
+    },
+    {
+      "id": "ext_docking_collar",
+      "name": "Außen-Dockingport",
+      "slot_type": "EXTERNAL_HARDPOINT",
+      "target_tile_type": "HARDPOINT",
+      "cost_credits": 980,
+      "mass_t": 5.0,
+      "void_reduction": 0.0,
+      "sensor_bonus_m": 0.0,
+      "thrust_bonus_kn": 0.0,
+      "docking_port_bonus": 1,
+      "stealth_boarding_bonus": 0.15,
+      "icon_path": "res://assets/sprites/modules/docking_port_ext.png",
+      "desc": "Zusätzlicher externer Andock-Kragen für Schiff-zu-Schiff-Andocken & schnelles Übersteigen."
+    },
+    {
+      "id": "ext_stealth_dock_clamp",
+      "name": "Tarn-Dock-Port (Versteckt)",
+      "slot_type": "EXTERNAL_HARDPOINT",
+      "target_tile_type": "HARDPOINT",
+      "cost_credits": 1650,
+      "mass_t": 3.5,
+      "void_reduction": 0.0,
+      "sensor_bonus_m": 0.0,
+      "thrust_bonus_kn": 0.0,
+      "sensor_profile_reduction_m": 90.0,
+      "docking_port_bonus": 1,
+      "stealth_boarding_bonus": 0.42,
+      "icon_path": "res://assets/sprites/modules/stealth_dock_clamp.png",
+      "desc": "Als Wartungsluke getarnte Schleich-Schleuse! Ermöglicht lautloses Andocken an fremde Schiffe (sogar während fremder Zoll-Inspektionen) mit -42% Entdeckungsrisiko!"
     }
   ]
 }

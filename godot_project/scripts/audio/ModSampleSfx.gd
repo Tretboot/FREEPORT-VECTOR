@@ -9,9 +9,11 @@ extends Node
 ## 8-bit Paula procedural synthesis.
 
 const SFX_BUS_NAME: StringName = &"ModSfx"
+const SPATIAL_BUS_NAME: StringName = &"ModSfxSpatial"
 const ENGINE_BUS_NAME: StringName = &"ModEngine"
 const DEFAULT_RATE: int = 16574
 const POOL_SIZE: int = 12
+const SPATIAL_POOL_SIZE: int = 6
 
 const SFX_SLOTS: Array[String] = [
 	"engine_hum",
@@ -83,6 +85,9 @@ var _streams: Dictionary = {} # sfx_id -> AudioStreamWAV
 var _harvest_report: Dictionary = {} # sfx_id -> Dictionary(source, mod_file, sample_name, score)
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
+var _spatial_pool: Array[AudioStreamPlayer2D] = []
+var _spatial_cursor: int = 0
+var _spatial_bus_idx: int = -1
 var _rcs_cooldown: float = 0.0
 var _rcs_active: bool = false
 # --- Triebwerk-System (v0.0.1.2 Playtest: Bass/Gitarren-Timbre, Pitching,
@@ -99,6 +104,13 @@ var _engine_sub: AudioStreamPlayer = null
 var _ambient: AudioStreamPlayer = null
 var _ambient_level: float = 0.0     # 0..1 Raum-Ambience (rausgezoomt = 1)
 var _engine_bus_idx: int = -1       # ModEngine-Bus (Innenraum-Lowpass)
+# --- Austauschbare Triebwerke (jeweils eigenes MOD-Sample-Loop-Profil!) ---
+var _active_engine_id: String = "eng_stock_ion"
+var _engine_profile_streams: Dictionary = {}   # engine_id -> AudioStreamWAV
+var _engine_profile_params: Dictionary = {}    # engine_id -> {pitch_base, pitch_max, lpf_hz, sub_mix}
+var _engine_harvest_report: Dictionary = {}    # engine_id -> {source, mod_file, sample_name}
+var _engine_preview_timer: float = 0.0
+var _engine_preview_id: String = ""
 # --- Pitchbare Instrumenten-Bank (aus dem Soundtrack geerntet) ---
 var _instrument_streams: Dictionary = {} # instrument_id -> AudioStreamWAV
 var _instrument_report: Dictionary = {}  # instrument_id -> Dictionary(source, mod_file, sample_name, score, bytes)
@@ -111,12 +123,22 @@ func _ready() -> void:
 	_build_procedural_defaults()
 	if _enabled:
 		_ensure_sfx_bus()
+		_ensure_spatial_bus()
 		for i in POOL_SIZE:
 			var p := AudioStreamPlayer.new()
 			p.name = "SfxVoice_%d" % i
 			p.bus = SFX_BUS_NAME
 			add_child(p)
 			_pool.append(p)
+		for j in SPATIAL_POOL_SIZE:
+			var sp := AudioStreamPlayer2D.new()
+			sp.name = "SpatialVoice_%d" % j
+			sp.bus = SPATIAL_BUS_NAME
+			sp.max_distance = 3800.0
+			sp.attenuation = 1.45
+			sp.panning_strength = 1.65
+			add_child(sp)
+			_spatial_pool.append(sp)
 		_setup_engine_audio()
 
 
@@ -143,9 +165,65 @@ func _ensure_sfx_bus() -> int:
 	return idx
 
 
+func _ensure_spatial_bus() -> int:
+	if _spatial_bus_idx >= 0 and _spatial_bus_idx < AudioServer.bus_count:
+		return _spatial_bus_idx
+	var idx := AudioServer.get_bus_index(SPATIAL_BUS_NAME)
+	if idx < 0:
+		AudioServer.add_bus()
+		idx = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, SPATIAL_BUS_NAME)
+		AudioServer.set_bus_send(idx, &"Master")
+		var rev := AudioEffectReverb.new()
+		rev.room_size = 0.35
+		rev.damping = 0.65
+		rev.spread = 0.78
+		rev.dry = 1.0
+		rev.wet = 0.08
+		AudioServer.add_bus_effect(idx, rev, 0)
+		AudioServer.set_bus_effect_enabled(idx, 0, true)
+	_spatial_bus_idx = idx
+	return idx
+
+
+## Zoom- & Nebel-abhängiger Raum-Hall auf dem Positions-SFX-Bus (trocken im Innenraum,
+## weiter Raumhall im Sektor-Zoom & tiefer Unterwasser-Hall im Nebel; Musik bleibt glasklar!).
+func set_zoom_reverb(zoom_fraction_0_1: float, nebula_depth_0_1: float = 0.0) -> void:
+	if not _enabled:
+		return
+	var idx := _ensure_spatial_bus()
+	if idx < 0 or AudioServer.get_bus_effect_count(idx) < 1:
+		return
+	var rev := AudioServer.get_bus_effect(idx, 0) as AudioEffectReverb
+	if rev == null:
+		return
+	var z := clampf(zoom_fraction_0_1, 0.0, 1.0)
+	var n := clampf(nebula_depth_0_1, 0.0, 1.0)
+	rev.room_size = clampf(lerpf(0.20, 0.72, z) + n * 0.16, 0.15, 0.92)
+	rev.wet = clampf(lerpf(0.03, 0.24, z) + n * 0.12, 0.02, 0.38)
+	rev.damping = lerpf(0.72, 0.50, z) + n * 0.18
+
+
+## Echtes 2D-Positional-Audio (Stereo-Panning + Distanz-Dämpfung relativ zur Kamera!).
+func play_spatial_sfx(sfx_id: String, world_pos: Vector2, pitch_scale: float = 1.0, vol_db: float = 0.0) -> void:
+	if not _enabled or _spatial_pool.is_empty():
+		return
+	var stream: AudioStreamWAV = _streams.get(sfx_id, null) as AudioStreamWAV
+	if stream == null:
+		return
+	var sp := _spatial_pool[_spatial_cursor]
+	_spatial_cursor = (_spatial_cursor + 1) % _spatial_pool.size()
+	sp.global_position = world_pos
+	sp.stream = stream
+	sp.pitch_scale = clampf(pitch_scale, 0.35, 3.0)
+	sp.volume_db = vol_db
+	sp.play()
+
+
 func set_sfx_volume_db(db: float) -> void:
 	if _enabled:
 		AudioServer.set_bus_volume_db(_ensure_sfx_bus(), db)
+		AudioServer.set_bus_volume_db(_ensure_spatial_bus(), db)
 
 
 func get_harvest_report() -> Dictionary:
@@ -156,6 +234,41 @@ func get_harvest_report() -> Dictionary:
 ## (source=mod => echtes Soundtrack-Sample, sonst leer = nicht gefunden).
 func get_instrument_report() -> Dictionary:
 	return _instrument_report.duplicate(true)
+
+
+## QA/Diagnose: welche Triebwerks-Profile aus welchem MOD geerntet wurden.
+func get_engine_profile_report() -> Dictionary:
+	return _engine_harvest_report.duplicate(true)
+
+
+## Wechselt das aktive Triebwerk (tauscht den 16-bit MOD-Sample-Loop + Pitch/Filter-Charakter).
+func set_engine_profile(engine_id: String) -> void:
+	if engine_id.is_empty():
+		return
+	_active_engine_id = engine_id
+	_apply_engine_stream_for(engine_id)
+
+
+## Spielt eine 1.6s-Hörprobe (Spool-Up & Auslauf) des gewählten Triebwerks direkt im Raumdock ab!
+func preview_engine_profile(engine_id: String) -> void:
+	if not _enabled or _engine_l == null:
+		return
+	_engine_preview_id = engine_id
+	_engine_preview_timer = 1.65
+	_apply_engine_stream_for(engine_id)
+
+
+func _apply_engine_stream_for(engine_id: String) -> void:
+	if _engine_l == null or _engine_r == null:
+		return
+	var st: AudioStreamWAV = _engine_profile_streams.get(engine_id, _streams.get("engine_hum", null)) as AudioStreamWAV
+	if st != null:
+		var was_playing := _engine_l.playing
+		_engine_l.stream = st
+		_engine_r.stream = st
+		if was_playing:
+			_engine_l.play()
+			_engine_r.play()
 
 
 func get_stream(sfx_id: String) -> AudioStreamWAV:
@@ -295,30 +408,45 @@ func _update_engine_audio(delta: float) -> void:
 	if not _enabled or _engine_l == null:
 		return
 	# Streams lazily sichern (MOD-Harvest kann erst nach _ready nachladen).
-	# L/R = Bass-Drone (ggf. MOD-Sample), Sub = 32-Hz-Grundwelle, Atmo = Raum-Hall.
-	if _engine_l.stream == null:
-		_engine_l.stream = _streams.get("engine_hum", null)
-		_engine_r.stream = _streams.get("engine_hum", null)
+	var desired_eng_id := _engine_preview_id if _engine_preview_timer > 0.0 else _active_engine_id
+	var desired_stream: AudioStreamWAV = _engine_profile_streams.get(desired_eng_id, _streams.get("engine_hum", null)) as AudioStreamWAV
+	if _engine_l.stream != desired_stream and desired_stream != null:
+		_engine_l.stream = desired_stream
+		_engine_r.stream = desired_stream
 	if _engine_sub.stream == null:
 		_engine_sub.stream = _streams.get("engine_sub", null)
 	if _ambient.stream == null:
 		_ambient.stream = _streams.get("space_hum", null)
+
+	var preview_thrust := 0.0
+	var previewing := _engine_preview_timer > 0.0
+	if previewing:
+		_engine_preview_timer = maxf(0.0, _engine_preview_timer - delta)
+		var u := 1.0 - (_engine_preview_timer / 1.65)
+		# Smooth spool-up -> roar peak -> wind-down preview envelope!
+		preview_thrust = sin(PI * clampf(u, 0.0, 1.0)) * 0.92
+		if _engine_preview_timer <= 0.0:
+			_engine_preview_id = ""
+			_apply_engine_stream_for(_active_engine_id)
+
+	var eff_thrust := maxf(_engine_thrust, preview_thrust)
 	# Sustain: je länger das Gas gehalten wird, desto tiefer/breiter/höher wird's.
-	if _engine_thrust > 0.03:
+	if eff_thrust > 0.03:
 		_engine_sustain = clampf(_engine_sustain + delta * 0.35, 0.0, 1.0)
 	else:
 		_engine_sustain = maxf(0.0, _engine_sustain - delta * 0.9)
 
-	# Innenraum-Wummen: Lowpass AUF DEM ENGINE-BUS (per-Player-Effekte gibt's in
-	# Godot 4.7 nicht), offen im Flug (Playtest: "drinnen nur wummern").
-	var cut := lerpf(3400.0, 210.0, _engine_inside)
+	var ep: Dictionary = _engine_profile_params.get(desired_eng_id, {"pitch_base": 0.72, "pitch_max": 1.15, "lpf_hz": 1800.0, "sub_mix": 0.35})
+	var eff_inside := 0.0 if previewing else _engine_inside
+
+	# Innenraum-Wummen: Lowpass AUF DEM ENGINE-BUS, skaliert am Triebwerk-Filter!
+	var open_cut := clampf(float(ep.get("lpf_hz", 2000.0)) * 1.45, 700.0, 4200.0)
+	var cut := lerpf(open_cut, 240.0, eff_inside)
 	var eidx := _ensure_engine_bus()
 	if eidx >= 0:
 		var lf := AudioServer.get_bus_effect(eidx, 0) as AudioEffectLowPassFilter
 		if lf != null:
 			lf.cutoff_hz = cut
-	# Atmo/Hall-Bett: rausgezoomt => stärker, innen => fast aus. v0.0.1.4: Fernpegel
-	# von -16 auf -22 dB (der 11-41-Hz-Bass-Teppich dröhnte sonst auf Kopfhörern).
 	if _ambient.stream != null:
 		_ambient.volume_db = lerpf(-48.0, -22.0, _ambient_level * (1.0 - _engine_inside * 0.6))
 		_ambient.pitch_scale = 0.8
@@ -327,41 +455,32 @@ func _update_engine_audio(delta: float) -> void:
 		elif _ambient_level <= 0.02 and _ambient.playing:
 			_ambient.stop()
 
-	var thrust := _engine_thrust
+	var thrust := eff_thrust
 	var active := thrust > 0.03
-	# Pitching: Grundpitch steigt mit Gas UND mit Sustain (Build-up-Effekt).
-	# v0.0.1.4: Sustain-Anstieg 1.45x -> 1.25x (auf dem weichen Drone klingt
-	# 1.45x schon nach Chipmunk-Pitching).
-	var pitch := lerpf(0.60, 1.0, thrust) * lerpf(1.0, 1.25, _engine_sustain)
-	# Breite: mehr Triebwerke + Sustain => stärkerer Detune-Spread & Stereo-Breite.
+	var p_base := float(ep.get("pitch_base", 0.70))
+	var p_max := float(ep.get("pitch_max", 1.15))
+	var pitch := lerpf(p_base, p_max, thrust) * lerpf(1.0, 1.18, _engine_sustain)
 	var base_pan := _engine_balance * 0.45
 	var spread := clampf(0.15 + 0.25 * _engine_count / 8.0 + 0.35 * _engine_sustain, 0.0, 0.8)
 	var strafe_pan := _engine_strafe * 0.4
-	# Amplituden-Pan (L/R-Lautstärke-Balance): AudioStreamPlayer können in
-	# Godot 4.7 nicht pannen — konstante Leistung über cos/sin, zentriert = 0 dB.
 	var pan_pos := clampf(base_pan + strafe_pan, -1.0, 1.0)
 	var theta := (pan_pos + 1.0) * 0.25 * PI
 	var gain_l := sqrt(2.0) * cos(theta)
 	var gain_r := sqrt(2.0) * sin(theta)
-	# v0.0.1.4: gentle Detune (Breite) statt beating-Detune — auf dem weichen
-	# Drone erzeugt 1-5% Detune sonst langsures Wobbeln/Schweben.
-	var det := 0.003 + 0.009 * spread
-	_engine_l.pitch_scale = pitch * (1.0 - det)
-	_engine_r.pitch_scale = pitch * (1.0 + det)
-	# Lautstärke: Grundpegel aus Schub & Sustain-Build-up.
-	# v0.0.1.4-Fix ("überdröhnter Sound"): L/R/Sub stapelten sich vorher auf
-	# Vollpegel (je bis -4 dB, Sub bis -2 dB, Plus der korrelierten L/R-Summe)
-	# und die Innenraum-Dämpfung fehlte ganz. Jetzt: -4.5 dB Dupel-Kompensation
-	# pro Seite, Innenraum-Lowpass-Dämpfung restauriert, Sub zurückgenommen.
-	var vol := lerpf(-26.0, -6.0, thrust) + lerpf(0.0, -6.0, _engine_sustain * thrust)
-	var inside_cut := lerpf(0.0, -24.0, _engine_inside)
+	var det := 0.003 + 0.008 * spread
+	_engine_l.pitch_scale = clampf(pitch * (1.0 - det), 0.25, 2.8)
+	_engine_r.pitch_scale = clampf(pitch * (1.0 + det), 0.25, 2.8)
+	var vol := lerpf(-26.0, -6.5, thrust) + lerpf(0.0, -5.0, _engine_sustain * thrust)
+	var inside_cut := lerpf(0.0, -22.0, eff_inside)
 	var lvol := vol - 4.5 + inside_cut + linear_to_db(maxf(gain_l, 0.001))
 	var rvol := vol - 4.5 + inside_cut + linear_to_db(maxf(gain_r, 0.001))
+	var sub_mix := float(ep.get("sub_mix", 0.35))
+	var sub_bias_db := lerpf(-10.0, 2.0, clampf(sub_mix, 0.0, 1.0))
 	if active:
 		_engine_l.volume_db = lvol
 		_engine_r.volume_db = rvol
-		_engine_sub.volume_db = lerpf(-40.0, -18.0, thrust) + inside_cut
-		_engine_sub.pitch_scale = lerpf(0.4, 0.9, thrust)
+		_engine_sub.volume_db = lerpf(-40.0, -18.0, thrust) + sub_bias_db + inside_cut
+		_engine_sub.pitch_scale = lerpf(0.42, 0.92, thrust)
 		if not _engine_l.playing:
 			_engine_l.play()
 			_engine_r.play()
@@ -442,7 +561,188 @@ func harvest_from_paths(paths: Array) -> Dictionary:
 							"bytes": iwav.data.size(),
 						}
 
+	_harvest_engine_profiles(paths)
 	return get_harvest_report()
+
+
+## Erntet für jedes installierbare Triebwerk aus `data/engines.json` ein echtes
+## MOD-Sample und baut daraus einen klickfreien, DC-bereinigten 16-bit-Loop
+## (50% Overlap-Add Hann-Crossfade + Lowpass-Formung + Sub-Fundament)!
+func _harvest_engine_profiles(paths: Array) -> void:
+	_engine_profile_streams.clear()
+	_engine_profile_params.clear()
+	_engine_harvest_report.clear()
+
+	var engine_defs: Array = []
+	var dr := get_node_or_null("/root/DataRegistry")
+	if dr != null and dr.has_method("get_list"):
+		engine_defs = dr.call("get_list", "engines")
+	if engine_defs.is_empty():
+		return
+
+	# Parse target MOD files once
+	var mod_by_name: Dictionary = {}
+	for raw_path in paths:
+		var path := String(raw_path)
+		if path.is_empty():
+			continue
+		var fname := path.get_file().to_lower()
+		var needed := false
+		for ed in engine_defs:
+			if String(ed.get("mod_source", "")).to_lower() == fname:
+				needed = true
+				break
+		if not needed:
+			continue
+		var parsed := ModParser.load_file(path, false)
+		if parsed.ok:
+			mod_by_name[fname] = parsed
+
+	for ed in engine_defs:
+		var eid := String(ed.get("id", ""))
+		if eid.is_empty():
+			continue
+		_engine_profile_params[eid] = {
+			"pitch_base": float(ed.get("pitch_base", 0.72)),
+			"pitch_max": float(ed.get("pitch_max", 1.18)),
+			"lpf_hz": float(ed.get("lpf_hz", 1600.0)),
+			"sub_mix": float(ed.get("sub_mix", 0.35)),
+		}
+		var target_file := String(ed.get("mod_source", "")).to_lower()
+		var hints: Array = ed.get("sample_hints", [])
+		var mod: ModParser = mod_by_name.get(target_file, null) as ModParser
+		var best_sample: Dictionary = {}
+		var best_score := -1.0
+		if mod != null:
+			for i in range(1, mod.samples.size()):
+				var s: Dictionary = mod.samples[i]
+				var pcm: PackedByteArray = s.get("pcm", PackedByteArray())
+				if pcm.size() < 768:
+					continue
+				var traits := _analyze_sample(s)
+				if float(traits["rms"]) < 0.05:
+					continue
+				var sname := String(s.get("name", "")).to_lower()
+				if _has_any(sname, ["kick", "snare", "bd", "drum", "clap", "vocal", "voice", "what"]):
+					continue
+				var sc := 1.0
+				for h in hints:
+					if sname.contains(String(h).to_lower()):
+						sc += 3.0
+						break
+				if float(traits["zcr"]) < 0.24:
+					sc += 1.2
+				if pcm.size() >= 2048:
+					sc += 0.8
+				if sc > best_score:
+					best_score = sc
+					best_sample = s
+
+		if not best_sample.is_empty():
+			var wav := _build_seamless_mod_engine_loop(best_sample["pcm"], ed)
+			if wav != null:
+				_engine_profile_streams[eid] = wav
+				_engine_harvest_report[eid] = {
+					"source": "mod",
+					"mod_file": mod.file_name,
+					"sample_name": String(best_sample.get("name", "")),
+				}
+				continue
+
+		# Deterministic procedural fallback if MOD file wasn't present
+		_engine_profile_streams[eid] = _streams.get("engine_hum", _synth_paula_wav("engine_hum"))
+		_engine_harvest_report[eid] = {
+			"source": "paula_synth",
+			"mod_file": "",
+			"sample_name": "paula_" + eid,
+		}
+
+
+## Extrahiert den harmonischen Kern eines echten MOD-Samples und erzeugt daraus
+## einen 100% nahtlosen, klickfreien 16-bit-Signed-Triebwerksloop (Overlap-Add
+## Hann-Crossfade + 1-Pol-Tiefpass + harmonisches Sub-Fundament + Soft-Clip).
+static func _build_seamless_mod_engine_loop(pcm: PackedByteArray, ed: Dictionary) -> AudioStreamWAV:
+	var rate := 16574
+	var out_n := 4096
+	var src_len := pcm.size()
+	if src_len < 512:
+		return null
+
+	# Skip attack transient (first 15%), take steady harmonic body!
+	var win_len := mini(2048, maxi(512, src_len / 2))
+	var start_idx := mini(maxi(0, src_len - win_len), int(float(src_len) * 0.18))
+
+	# Decode signed 8-bit MOD PCM -> float & strip DC offset
+	var body := PackedFloat32Array()
+	body.resize(win_len)
+	var mean := 0.0
+	for i in win_len:
+		var b := int(pcm[start_idx + i])
+		var v := float((b - 256) if b > 127 else b) / 128.0
+		body[i] = v
+		mean += v
+	mean /= float(win_len)
+	for i in win_len:
+		body[i] -= mean
+
+	# Equal-power 50% overlap-add circular grain loop -> mathematically seamless!
+	var buf := PackedFloat32Array()
+	buf.resize(out_n)
+	buf.fill(0.0)
+	var hop := win_len / 2
+	var pos := 0
+	while pos < out_n:
+		for j in win_len:
+			var w := 0.5 - 0.5 * cos(TAU * float(j) / float(win_len))
+			var dst := (pos + j) % out_n
+			buf[dst] += body[j] * w
+		pos += hop
+
+	# 1-pole lowpass shaping + subtle sub-harmonic turbine foundation + soft grit
+	var lpf_hz := clampf(float(ed.get("lpf_hz", 1400.0)), 320.0, 5000.0)
+	var rc := 1.0 / (TAU * lpf_hz)
+	var dt := 1.0 / float(rate)
+	var alpha := clampf(dt / (rc + dt), 0.02, 0.95)
+	var sub_mix := clampf(float(ed.get("sub_mix", 0.30)), 0.0, 0.75)
+	var grit := clampf(float(ed.get("grit", 0.15)), 0.0, 0.85)
+	var drive := 1.0 + grit * 2.8
+
+	# Two-pass circular LPF warm-up so loop boundary has zero filter discontinuity!
+	var y := 0.0
+	for pass_i in 2:
+		for i in out_n:
+			y = y + alpha * (buf[i] - y)
+			if pass_i == 1:
+				buf[i] = y
+
+	# Blend seamless integer-cycle turbine sub-harmonic + soft saturation & peak normalize
+	var peak := 0.001
+	for i in out_n:
+		var u := float(i) / float(out_n)
+		# Integer cycles (10 & 20 cycles over ~0.247s => ~40 Hz & ~81 Hz) -> 100% seamless!
+		var sub := 0.65 * sin(TAU * 10.0 * u) + 0.35 * sin(TAU * 20.0 * u)
+		var mixed := buf[i] * (1.0 - sub_mix * 0.45) + sub * sub_mix * 0.55
+		mixed = tanh(mixed * drive)
+		buf[i] = mixed
+		peak = maxf(peak, absf(mixed))
+
+	var gain := 0.44 / peak
+	var data16 := PackedByteArray()
+	data16.resize(out_n * 2)
+	for i in out_n:
+		var q := clampi(int(round(buf[i] * gain * 32767.0)), -32768, 32767)
+		data16[i * 2] = q & 0xFF
+		data16[i * 2 + 1] = (q >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data16
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = out_n
+	return wav
 
 
 ## Scoret ein Sample als pitchbares Instrument: Präferenz-Quelle (+3.0),

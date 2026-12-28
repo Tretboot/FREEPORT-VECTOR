@@ -40,8 +40,13 @@ qa/screenshots/*.png
 qa/screenshots/*.jpg
 qa/screenshots/*.jpeg
 qa/screenshots/*.webp
+qa/screenshots/*/
+qa/asset_sheets/*.png
 qa/logs/
 *.log
+
+# --- Lokale Referenz-Recherche-Bilder (Copyright-Schutz — lokal behalten, nicht pushen!) ---
+Research/
 
 # --- OS / Editor / Temp ---
 .DS_Store
