@@ -31,6 +31,26 @@ const MOOD_KEYWORDS: Dictionary = {
 	MOOD_SECTOR: ["stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan", "oldfield", "wall", "sector", "drift", "lane", "wander", "nebula", "hum"],
 }
 
+## Die mitgelieferte FREEPORT-FM-Originalseammlung (deterministisch generiert —
+## identisch zu tools/generate_fallback_mods.py & tests/test_audio_mod.py).
+## Im Export sind .mod-Dateien via include_filter im PCK, aber DirAccess
+## enumeriert PCK-Verzeichnisse nicht zuverlässig — daher feste Liste +
+## FileAccess.file_exists (bewiesener Pfad im PCK, wie bei den JSON-Katalogen).
+const BUNDLED_MOD_DIR := "res://assets/audio/mod"
+const BUNDLED_TRACK_FILES := [
+	"freeport_sector_original.mod",
+	"freeport_sector_drift.mod",
+	"freeport_lane_wander.mod",
+	"freeport_nebula_hum.mod",
+	"freeport_patrol.mod",
+	"freeport_customs_sweep.mod",
+	"freeport_alert_original.mod",
+	"freeport_red_alert_one.mod",
+	"freeport_kobal_hunt.mod",
+	"freeport_dock_lounge.mod",
+	"freeport_fm_nights.mod",
+]
+
 var mode: String = MODE_AUTO
 var current_mood: String = MOOD_SECTOR
 var master_volume: float = 0.80
@@ -134,6 +154,15 @@ func _get_search_roots() -> Array[Dictionary]:
 
 func _scan_mod_dir(dir_path: String) -> Array[String]:
 	var results: Array[String] = []
+	if dir_path == BUNDLED_MOD_DIR:
+		# Gebündelte Sammlung: feste Liste + FileAccess (PCK-sicher, siehe Kommentar).
+		for fname in BUNDLED_TRACK_FILES:
+			var full := dir_path.path_join(String(fname))
+			if FileAccess.file_exists(full):
+				results.append(full)
+		results.sort()
+		return results
+	# Externe Wurzeln (nur per --audio-external-mods): echte Dateisystem-Pfade.
 	var da := DirAccess.open(dir_path)
 	if da == null:
 		return results
