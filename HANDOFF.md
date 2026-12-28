@@ -1,8 +1,8 @@
 # HANDOFF.md – FREEPORT VECTOR (Kontext-Übergabe für künftige Chats & Agenten)
 
 **Letzter Stand:** 2026-12-28  
-**Aktuelle Phase:** **Meilenstein 3 – Sector-Docking-Kern, Zero-Docking-Jettison, Patrouillen-Verfolgung & MOD-Audio (v0.0.1) abgeschlossen & lokal verifiziert** (nächster Schritt: **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei**)  
-**Git-Regel:** **STRIKT LOKAL arbeiten – NIEMALS online pushen!** (Kein Remote konfiguriert; sauberer lokaler Commit-Workflow auf `main`; lokales Tag `v0.0.1` gesetzt.)
+**Aktuelle Phase:** **v0.0.1 RELEASED (github.com/Tretboot/FREEPORT-VECTOR) — M3 Sector-Docking-Kern + M3.5 Combat-Light-Pass + bundled-only FREEPORT-FM-Soundtrack + Debug-Menü-Rauswurf; Win-.exe (114 MB) & Linux-Build (80 MB, Docker-Smoke-Test bestanden)** (nächster Schritt: **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei**)  
+**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tag `v0.0.1` gesetzt.
 
 ---
 
@@ -69,6 +69,13 @@
 - **Neue QA-Flags:** `--qa-docking-demo` (Andock-Manöver-HUD auf Anflugachse) & `--qa-jettison-demo` (Zwei-Pods-Jettison im Flug); Screenshots `qa/screenshots/m3_*.png`.
 - **Wichtig:** Die lokale `.mod`-Sammlung in `mod/` ist urheberrechtlich geschützt und wird per `.gitignore` **nie** committiert (laut `mod/README.md`); das Godot-4.8-Doppelprojekt `freeport-vector-(4.7)/` likewise.
 
+### M3.5 (v0.0.1-Release-Pass): Combat-Light, Bundled-Audio & Debug-Rauswurf
+- **Combat-Light-Pass:** `SectorLaser.gd` (fraktionsfarbige Bolzen — Cyan Gilde / Rot Zoll / Amber Kobal / Magenta Rex — mit Beam-Trail + angebundenem `PointLight2D`, der die normal-mapped Hülle von allen Seiten beleuchtet), `PatrolCombat.gd` (Zoll-Abfang → **4 Warnschüsse knapp vorbei** → dann Inspektion; Piraten-**Unterdrückungsfeuer** mit schlagenden Salven + `surrender_offer`-Signal als M4-Brücke; **Point-Defense-Turret** engageet automatisch via `weapon_fired`), `SparkBurst.gd` (Zero-G-Funkenregen + Blitzlicht), `ShipEntity.pulse_graze()` (**Grazing-Glow:** Pulslicht in Laserfarbe an der gestreiften Seite + abklingender Phosphor-Sheen), Motor-Glow wird bei Vollschub warm-amber, Wrack-amber-Beacon + Planet-Blauhalo.
+- **Bundled-only Audio:** Der Generator komponiert jetzt **11 eigene FREEPORT-FM-Originaltracks** (je ≥2 pro Stimmung SECTOR/POLICE/TENSE/DOCKED, <7 KB, deterministisch). Externe `.mod`-Sammlungen liest das Spiel nur noch per verstecktem `--audio-external-mods`-Flag; das Radio-Widget hat In-Fiction-Tooltips (keine Dateinamen) + Gefahr-Reaktivität (Rahmen rot/amber, A500-LPF automatisch in POLICE/TENSE).
+- **Debug raus:** Szenario-Buttons (Inspektion/Pirat/Rot-Alarm/Explosion/Mishap) + `[G]` entfernt — **Regression-Guard in `pytest`**; Drawer = „SCHIFFSVERWALTUNG (NUR IM DOCK)"; CharGen-Return dezent im F1-Modal. Alle Playstates spielerisch erreichbar (Abfang→Inspektion, Piraten→Rot-Alarm).
+- **Engine-Fallbacks (Godot 4.7.2):** `light_mode`/`LIGHT_MODE_ADD` existiert in diesem Build **nicht** (2D-Lichter sind per default additiv — nur `PointLight2D` nutzen); `PackedVector2Array` hat kein `push_front` (→ `Array[Vector2]` mit `insert`/`remove_at`).
+- **Release v0.0.1:** Öffentliches Repo `Tretboot/FREEPORT-VECTOR`; Export-Presets (lokal, gitignoret) für Windows Desktop + Linux x86_64 (embedded PCK); Smoke-Tests bestanden (exe-eigener Screenshot + Linux-Headless-Lauf im Docker-Container); `release/` gitignoret — EXE/TARZ/Screenshots laufen nur als GitHub-Release-Assets.
+
 ---
 
 ## 3. Toolchain & Verifikations-Kommandos (Alle verifiziert!)
@@ -89,7 +96,7 @@ python -m pytest -v tests\test_data_schemas.py
 
 ## 4. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 4)
 
-**Meilenstein 3 (Sector-Docking-Kern + MOD-Audio) ist abgeschlossen & verifiziert** (29/29 `pytest`, Godot-4.7-Headless-Exit 0, M2-QA-Suite grün, M3-Screenshots ohne Skript-Fehler). Im nächsten Chat direkt mit **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei** starten:
+**Meilenstein 3 + M3.5 sind abgeschlossen & released** (v0.0.1 auf GitHub; 31/31 `pytest`, Godot-4.7-Headless-Exit 0, M2-QA-Suite grün, Combat-Demo 500 Frames fehlerfrei, Win/Linux-Smoke-Tests bestanden). Im nächsten Chat direkt mit **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei** starten:
 1. **WC2-Funk-Overlay** mit transparenter Skillcheck-Aufschlüsselung (`CHARISMA`, `SUBTERFUGE`, Spezies/Arm-Auffälligkeit!) — Anknüpfen an den bestehenden Abfang→Inspektion-Übergang des `DockingController` (Patrouillen rufen bei Abfang bereits `start_customs_inspection()`).
 2. **GTA-Fahndungssterne 1–4** (inkl. Cold Running) — `GameState.wanted_stars` existiert bereits; Sterne-Stufen an `patrol_pursuit_changed` & Inspektionsergebnisse koppeln.
 3. **Enterkampf durch die Luftschleuse**, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.

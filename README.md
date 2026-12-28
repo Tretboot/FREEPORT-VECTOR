@@ -52,6 +52,17 @@ FREEPORT VECTOR/
 
 ---
 
+## Release v0.0.1 (spielbar)
+
+Fertige Builds: **[GitHub Release v0.0.1](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1)**
+
+- **Windows:** `FREEPORT_VECTOR_v0.0.1_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+
+Alle 11 FREEPORT-FM-Musiktracks sind **mitgelieferte Originalkompositionen** — das Spiel ist autark, keine externen Mods oder Zusatzdateien nötig.
+
+---
+
 ## Schnellstart & Smoke-Checks (Lokal)
 
 ```powershell

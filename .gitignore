@@ -62,3 +62,6 @@ mod/*.MOD
 
 # --- Godot-4.8-Doppelprojekt (lokales Experiment, nicht Teil des Repos) ---
 freeport-vector-(4.7)/
+
+# --- Release-Artefakte (EXE/TARZ/Screenshots werden nur per GitHub-Release ausgeliefert) ---
+release/
