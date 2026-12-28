@@ -2,7 +2,8 @@
 
 **Letzter Stand:** 2026-12-28  
 **Aktuelle Phase:** **v0.0.1 RELEASED (github.com/Tretboot/FREEPORT-VECTOR) — M3 Sector-Docking-Kern + M3.5 Combat-Light-Pass + bundled-only FREEPORT-FM-Soundtrack + Debug-Menü-Rauswurf; Win-.exe (114 MB) & Linux-Build (80 MB, Docker-Smoke-Test bestanden)** (nächster Schritt: **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei**)  
-**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tag `v0.0.1` gesetzt.
+**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tags: `v0.0.1`, `v0.0.2` (nur Code-Tag, öffentliches Release nie gepusht — der v0.0.2-Lokalaufbau war defekt), `v0.0.1.2` (aktuell).
+**Pflicht-Lektüre für jeden Agenten:** **[AGENTS.md](AGENTS.md)** — Verhaltensregeln, Release-Checkliste & Lessons-Learned (v0.0.2-Incident).
 
 ---
 
@@ -103,3 +104,25 @@ python -m pytest -v tests\test_data_schemas.py
 3. **Enterkampf durch die Luftschleuse**, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.
 4. *(Offene M3-Feinschliff-Punkte, wenn gewünscht):* Strategic-Zoom-Fog-of-War ausbauen (Sensor-Blase existiert schon), Kurier-Übergaben im Vorbeiflug (Pod-Handoff an NPC-Kurierschiffe), `weapon_fired`-Signal an ein erstes Außen-Modul (Point-Defense-Turret) binden.
 5. *(Optional, sobald Nano-Banana-Quota wieder frei ist)*: Zusätzliche Paperdoll-Körperbasen (Typ A/B/Veylan) oder noch detailliertere Innenraum-Tiles direkt über `tools/process_assets.py` drop-in ergänzen.
+
+---
+
+## 5. v0.0.1.2 — Reparatur-Release & Intro/Credits (2026-12-28)
+
+**Was war schiefgelaufen (v0.0.2-Lokalaufbau startete nicht):**
+1. `run/main_scene` zeigte auf `scenes/ui/intro_sequence.tscn` — eine **leere (0-Byte)-Datei** (Write war abgebrochen). Godot bricht beim Laden der Main Scene ab.
+2. `AudioManager.gd` (Working-Tree, nie committed) enthielt `for track_file, data in TRACK_BINDINGS:` — **Tuple-Unpacking in For-Loops ist in GDScript 4.x ein Parse-Error** → der Audio-Autoload konnte nicht instantiiert werden.
+3. Vier Raw-JPGs (`assets/{portraits,sprites,tilesets}/raw/*_raw.jpg`) waren aus dem Working-Tree **gelöscht** (Release-Schlankheits-Versuch); das `backup_raw/`-Verzeichnis war leer. → **Nichts verloren: alles via `git restore` zurückgeholt** (war im letzten Commit enthalten).
+4. Der erste v0.0.1.2-Export produzierte zusätzlich eine **korrupte EXE** (`Couldn't load project.binary, error 16`), weil die maschinenweite `TMP`/`TEMP`-Env auf ein **nicht existierendes Profil** (`C:\Users\Tret\...`) zeigt → Godot konnte das Temp-`project.binary` nicht schreiben. Fix: `TMP`/`TEMP` auf `C:\Users\tretboot\AppData\Local\Temp` setzen vor jedem Export.
+→ Vollständiger Incident-Report + Verhaltensregeln: **[AGENTS.md](AGENTS.md)**.
+
+**Was v0.0.1.2 enthält:**
+- **Tretboot-Intro** (`intro_sequence.tscn/gd`, Main Scene): „TRETBOOT PRÄSENTIERT“ (Fade) → „FREEPORT VECTOR“ (Retro-Fly-in-Zoom, mittiger Pivot) → **Musik-Credits** (37 Tracks, 2-spaltig, aus `data/mod_credits.json`) → CharGen. **Skip per beliebiger Taste/Klick/Gamepad/Touch.**
+- **`data/mod_credits.json`** + `tools/generate_mod_credits.py`: Credits aus den **ProTracker-Headern** (Modultitel/Pattern-Names) + Original-Dateinamen der lokalen `mod/`-Sammlung (Byte-Größen-Match) extrahiert; 11 Originals → TRETBOOT. Guarded-Test in `tests/test_mod_credits.py` (35/35 pytest).
+- **Boot-Splash ersetzt:** `[display] splash/*` in `project.godot` + `assets/ui/splash.png` (via `tools/make_splash.py`) — eigene FREEPORT-VECTOR-Card (1,2 s) statt Godot-Logo; **Godot-Credit in Card & Intro-Credits** (MIT).
+- **Audio-Logik (Fair-Rotation-Fixes):** Same-Mood-Guard in `_play_mood()` (DOCKED-Events wiederholen den Track nicht), `play_menu_music()`-No-Restart-Guard (C64-Opener läuft Intro→CharGen durch), `play_bound_track()` Parse-Fix. **TRACK_BINDINGS bleiben M4-Brücke** (Pirat→Machine-Head etc., noch nicht verdrahtet).
+- **Kleinere Exporte:** Raw-JPGs bleiben im Repo (Editor/Tools brauchen sie) aber **außerhalb des PCK** (`exclude_filter` im Export-Preset) — Linux-Build 80 MB (v0.0.2: 83 MB), Windows 114 MB **mit 37 Tracks** (v0.0.1: 114 MB mit 11 Tracks).
+- **Verifiziert:** 35/35 pytest, Godot-4.7-Headless (Import + Boot + Intro-Durchlauf) fehlerfrei, `--qa-audio-probe` aus der Release-EXE (playback_ready, 37 Tracks, MENU) & im Docker-Container (Debian), 14 Screenshots (deterministisch via `--max-fps 60` + QaCapture-CLI, inkl. 3 Intro-Shots).
+
+**Neue QA-Flags in `QaCapture`:** keine — aber bewährt: `--max-fps 60` vor `--` für frame-exakte Captures, **absolute Pfade** bei `--qa-screenshot=` (relativ = relativ zu `godot_project/`!).
+

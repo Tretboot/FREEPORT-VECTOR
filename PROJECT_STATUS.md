@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
 **Stand:** 2026-12-28  
-**Aktuelle Phase:** **Meilenstein 3 – Sector-Docking-Kern, Zero-Docking-Jettison, Patrouillen & MOD-Audio (v0.0.1) abgeschlossen & lokal verifiziert** — bereit für Review & Start von **Meilenstein 4** (siehe auch [HANDOFF.md](HANDOFF.md))
+**Aktuelle Phase:** **v0.0.1.2 RELEASED (Repair-Release: Tretboot-Intro + Musik-Credits + Boot-Splash + Audio-Fixes; 37 FREEPORT-FM-Tracks; Win/Linux verifiziert)** — Meilenstein 3 & M3.5 abgeschlossen; bereit für **Meilenstein 4** (siehe auch [HANDOFF.md](HANDOFF.md) & [AGENTS.md](AGENTS.md))
 
 ---
 
@@ -54,6 +54,7 @@
   - **Zero-Docking-Jettison** (`DriftCargoPod.gd`, `[J]`): Drift-Pods mit eigenem Impuls, Scan-Schatten, Köder-Mechanik & Bergung; **Patrouillen-Abfang** bei Transponder AUS im Kegel → fließender Inspektions-Übergang.
   - **MOD-Audio (v0.0.1):** ProTracker-Engine + FREEPORT-FM-Radio-Widget verdrahtet (AudioManager-Autoload, 12 EventBus-M3-Signale, `mod/`-Sammlung gitignore-konform lokal).
 - [x] **v0.0.1-Release (2026-12-28, öffentlich auf GitHub):** `Tretboot/FREEPORT-VECTOR` + Release-Assets: **Windows-.exe (114 MB, embedded PCK)** & **Linux-x86_64 (80 MB / tar.gz 37 MB — Docker-Headless-Smoke-Test bestanden)**, 13 Screenshots, `README_RELEASE.md` (inkl. NixOS-Hinweisen: Vulkan-Treiber + `nix-ld`). Enthält zusätzlich den **M3.5-Combat-Light-Pass** (Warnschüsse/Grazing-Glow/Funken/Turrets), den **bundled-only FREEPORT-FM-Soundtrack (11 Originaltracks)** und den **Debug-Menü-Rauswurf** (Playstates spielerisch erreichbar).
+- [x] **v0.0.1.2-Release (2026-12-28, öffentlich auf GitHub — Repair-Release):** Defekter lokaler v0.0.2-Aufbau (leere Intro-.tscn als Main Scene + GDScript-Parse-Fehler im Audio-Autoload + gelöschte Raw-Assets) vollständig repariert — **kein Datenverlust** (alles via Git zurückgewonnen). Neu: **Tretboot-Intro** (Präsentation → Title-Fly-in → **Musik-Credits** der 37 Tracks, skipbar), **eigenes Boot-Splash** (`tools/make_splash.py`, Godot-Credit enthalten), `data/mod_credits.json` + `tools/generate_mod_credits.py` (Credits aus MOD-Headern), Fair-Rotation-Audio-Fixes, `exclude_filter` für schlankere PCKs (Raw-JPGs bleiben im Repo), `AGENTS.md` (Verhaltensregeln + Incident-Report), 35/35 pytest + 14 frische Screenshots + Win/EXE- & Linux/Docker-Smoke-Tests.
 - [ ] **Meilenstein 4 – Wing-Commander-Comms, GTA-Sterne & Kaperei:**
   - WC2-Funk-Overlay mit transparenter Skillcheck-Aufschlüsselung (`CHARISMA`, `SUBTERFUGE`, Spezies/Arm-Auffälligkeit!), GTA-Fahndungsstufen 1–4 (inkl. Cold Running), Enterkampf durch die Luftschleuse, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.
 - [ ] **Meilenstein 5 – Hubs, Ripperdoc-/Cyberware-Upgrades, Multi-Stage-Mission & Modding-Guide:**

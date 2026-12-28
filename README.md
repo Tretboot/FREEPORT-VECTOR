@@ -52,38 +52,44 @@ FREEPORT VECTOR/
 
 ---
 
-## Release v0.0.1 (spielbar)
+## Release v0.0.1.2 (spielbar)
 
-Fertige Builds: **[GitHub Release v0.0.1](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1)**
+Fertige Builds: **[GitHub Release v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)** · älter: [v0.0.1](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1)
 
-- **Windows:** `FREEPORT_VECTOR_v0.0.1_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
-- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+- **Windows:** `FREEPORT_VECTOR_v0.0.1.2_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.2_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
 
-Alle **37 FREEPORT-FM-Musiktracks** sind mitgeliefert (11 eigene Originalkompositionen + 26 autorisierte, intern umbenannte Amiga-/Demoszene-Titel) — das Spiel ist autark, keine externen Mods oder Zusatzdateien nötig. Der Oldfield-style C64-Opener läuft als Start-/Menümusik; Einiges sind Platzhalter, die Stimmung & Stil vorgeben (Danksagung an die Demoszene — Details im Release-README).
+v0.0.1.2 ist das **Reparatur-Release** nach dem defekten lokalen v0.0.2-Aufbau (Details in [AGENTS.md](AGENTS.md)): es bringt das **Tretboot-Intro** („TRETBOOT PRÄSENTIERT“ → Title-Fly-in → **Musik-Credits** der 37 FREEPORT-FM-Tracks, per Taste/Klick skipbar), ein **eigenes Boot-Splash** (Godot-Engine-Credit darin & in den Credits) und Audio-Fixes. Alle **37 FREEPORT-FM-Musiktracks** sind mitgeliefert (11 eigene Originalkompositionen + 26 autorisierte, intern umbenannte Amiga-/Demoszene-Titel) — das Spiel ist autark, keine externen Mods oder Zusatzdateien nötig. Der Oldfield-style C64-Opener läuft als Start-/Menümusik; Einiges sind Platzhalter, die Stimmung & Stil vorgeben (Danksagung an die Demoszene — Details im Release-README).
 
 ---
 
 ## Screenshots
 
+**Intro-Sequence** — „TRETBOOT PRÄSENTIERT“ & der FREEPORT-VECTOR-Title (v0.0.1.2):
+![Intro](docs/screenshots/02_intro_title.png)
+
+**Musik-Credits** — alle 37 FREEPORT-FM-Tracks, aus den MOD-Headern extrahiert:
+![Credits](docs/screenshots/03_intro_credits.png)
+
 **Charakter-Generator** — Spezies, Morphologie, Skills & Cyberware:
-![CharGen](docs/screenshots/01_chargen.png)
+![CharGen](docs/screenshots/04_chargen.png)
 
 **Innenraum angedockt** — Wusel-Crew, Konsolen & Schiffsverwaltung:
-![Innenraum](docs/screenshots/02_interior_hub.png)
+![Innenraum](docs/screenshots/05_interior_hub.png)
 
 **Sektor-Flug** — Patrouillen, Sensoren & FREEPORT-FM-Radio:
-![Sektorflug](docs/screenshots/05_sector_flight.png)
+![Sektorflug](docs/screenshots/08_sector_flight.png)
 
 **Manuelles Andocken** — BRG/VCRS/VREL-Telemetrie & Fangkorridor:
-![Andocken](docs/screenshots/06_docking_hud.png)
+![Andocken](docs/screenshots/09_docking_hud.png)
 
 **Warnschüsse** — Laser illuminiert die normal-mapped Hülle:
-![Kampf](docs/screenshots/09_warning_shots.png)
+![Kampf](docs/screenshots/12_warning_shots.png)
 
 **Zoll-Inspektion** — Sichtkegel, Verdacht & Taktik-Panels:
-![Inspektion](docs/screenshots/10_inspection.png)
+![Inspektion](docs/screenshots/13_inspection.png)
 
-Der komplette Satz (10 Aufnahmen) liegt in [`docs/screenshots/`](docs/screenshots/) und als Asset-Sammlung im [Release](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1).
+Der komplette Satz (14 Aufnahmen) liegt in [`docs/screenshots/`](docs/screenshots/) und als Asset-Sammlung im [Release](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2).
 
 ---
 
