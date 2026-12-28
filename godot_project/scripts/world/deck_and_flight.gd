@@ -139,9 +139,9 @@ func _ready() -> void:
 	EventBus.inspection_emergency_window.connect(func(rsn, sec, cost, ch): _tactile_overlay.open_emergency_window(rsn, sec, cost, ch))
 	EventBus.inspection_finished.connect(_on_inspection_finished)
 
-	if QaCapture.cli_undocked or QaCapture.cli_docking_demo or QaCapture.cli_jettison_demo:
+	if QaCapture.cli_undocked or QaCapture.cli_docking_demo or QaCapture.cli_jettison_demo or QaCapture.cli_combat_demo:
 		_set_docked(false, "")
-		if QaCapture.cli_undocked and not QaCapture.cli_docking_demo and not QaCapture.cli_jettison_demo:
+		if QaCapture.cli_undocked and not QaCapture.cli_docking_demo and not QaCapture.cli_jettison_demo and not QaCapture.cli_combat_demo:
 			ship.global_position = Vector2(-240, 220)
 	else:
 		_set_docked(true, "STATION: KESTREL-HUB")
@@ -169,6 +169,8 @@ func _ready() -> void:
 		docking.setup_demo_approach("kestrel_hub")
 	if QaCapture.cli_jettison_demo and docking != null:
 		docking.setup_jettison_demo()
+	if QaCapture.cli_combat_demo and docking != null:
+		docking.setup_combat_demo()
 	if not QaCapture.cli_open_panel.is_empty():
 		var idef := DataRegistry.get_by_id("interactables", QaCapture.cli_open_panel)
 		if not idef.is_empty():
@@ -206,6 +208,7 @@ func _setup_world_lighting_and_bloom() -> void:
 	add_child(space_sun)
 
 	# 4. Compact Atmospheric Space Station Beacons (glows around station dock without tinting nearby ship paint!)
+	# M3.5: + Wrack-amber-Beacon & Planet-Blauhalo (Atmosphäre & Orientierung im Sektor).
 	var radial := ShipEntity._build_radial_light_texture(128)
 	for ct in _sector_contacts:
 		var ctype := str(ct["type"])
@@ -220,6 +223,28 @@ func _setup_world_lighting_and_bloom() -> void:
 			slt.range_z_min = -55
 			slt.range_z_max = 32
 			add_child(slt)
+		elif ctype == "wreck":
+			var wlt := PointLight2D.new()
+			wlt.texture = radial
+			wlt.position = ct["pos"]
+			wlt.color = Color("#F2B134")
+			wlt.energy = 0.30
+			wlt.texture_scale = 2.4
+			wlt.height = 70.0
+			wlt.range_z_min = -55
+			wlt.range_z_max = 32
+			add_child(wlt)
+		elif ctype == "planet":
+			var plt := PointLight2D.new()
+			plt.texture = radial
+			plt.position = ct["pos"]
+			plt.color = Color("#7CC4FF")
+			plt.energy = 0.22
+			plt.texture_scale = 5.5
+			plt.height = 120.0
+			plt.range_z_min = -60
+			plt.range_z_max = 30
+			add_child(plt)
 
 
 func _build_sector_contacts() -> void:

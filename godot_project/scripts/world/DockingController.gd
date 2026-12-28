@@ -62,6 +62,7 @@ var _current_zone_id: String = ""
 var _tug_phase: int = 1
 var _tug_pos: Vector2 = Vector2.ZERO
 var _pursuit_active: bool = false
+var combat: PatrolCombat = null
 
 
 func setup(p_ship: ShipEntity, p_contacts: Array) -> void:
@@ -75,6 +76,10 @@ func setup(p_ship: ShipEntity, p_contacts: Array) -> void:
 	_hud.name = "DockingHud"
 	add_child(_hud)
 	_hud.bind(self)
+	combat = PatrolCombat.new()
+	combat.name = "PatrolCombat"
+	add_child(combat)
+	combat.setup(self)
 	EventBus.external_pod_jettisoned.connect(_on_external_pod_jettisoned)
 	EventBus.inspection_finished.connect(_on_inspection_finished_for_patrols)
 
@@ -147,6 +152,8 @@ func _step_patrols(delta: float) -> void:
 			var desired := to_ship.angle() if dist_ship > 4.0 else heading
 			heading = lerp_angle(heading, desired, clampf(delta * 2.4, 0.0, 1.0))
 			var chase_speed := float(p["route"].get("speed_ms", 50.0)) * 1.55
+			if dist_ship < 180.0:
+				chase_speed *= 0.15 # Loitern neben dem Ziel während der Warnschuss-Sequenz (nicht rammen!)
 			pos += Vector2.RIGHT.rotated(heading) * chase_speed * delta
 			if ship_docked:
 				_end_pursuit(p, "Ziel angedockt — Patrouille kehrt zur Route zurück.")
@@ -158,8 +165,12 @@ func _step_patrols(delta: float) -> void:
 				p["pursuit_escape_timer"] = 0.0
 			if dist_ship <= INTERCEPT_RANGE and float(p["inspect_cooldown"]) <= 0.0 and not ship_docked:
 				p["inspect_cooldown"] = INTERCEPT_COOLDOWN
-				EventBus.log_message.emit("ZOLL", "%s: \"Unidentifizierter Kurs! Stoppen Sie sofort — Enter-Kontrolle wird eingeleitet!\"" % str(p["name"]))
-				ship.start_customs_inspection()
+				if combat != null:
+					# M3.5: Warnschuss-/Unterdrückungs-Sequenz (Lichtshow) vor der Inspektion.
+					combat.begin_intercept(p)
+				else:
+					EventBus.log_message.emit("ZOLL", "%s: \"Unidentifizierter Kurs! Stoppen Sie sofort — Enter-Kontrolle wird eingeleitet!\"" % str(p["name"]))
+					ship.start_customs_inspection()
 		else:
 			# Routen-Flug (Loop) mit Decoy-Verzögerung, wenn ein driftender Köder im Kegel lag.
 			var wps: Array = p["route"].get("waypoints", [])
@@ -338,6 +349,8 @@ func step(delta: float) -> void:
 	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
 	_step_location_kinematics(delta)
 	_step_patrols(delta)
+	if combat != null:
+		combat.step(delta)
 	_step_pod_retrieval()
 	_step_docking_state(delta)
 	_compute_telemetry()
@@ -664,6 +677,26 @@ func setup_jettison_demo() -> void:
 	ship.rotation = -0.4
 	jettison_pod()
 	jettison_pod()
+
+
+func setup_combat_demo() -> void:
+	## QA/Debug: Abfang-Sequenz starten — Schiff VORAUS im Sichtkegel der ersten
+	## Patrouille (sonst kein Scan!), Transponder AUS, Scan fast voll ->
+	## Verfolgung -> Warnschüsse/Unterdrückungsfeuer.
+	if ship == null or _patrols.is_empty():
+		return
+	var p: Dictionary = _patrols[0]
+	GameState.set_transponder(false)
+	var heading: float = float(p.get("angle", 0.0))
+	var ahead := Vector2.RIGHT.rotated(heading) * 300.0
+	ship.global_position = (p["pos"] as Vector2) + ahead + Vector2(0, 30)
+	ship.velocity = Vector2.ZERO
+	ship.rotation = 0.0
+	p["scan_progress"] = 0.995
+
+
+func patrols() -> Array:
+	return _patrols
 
 
 # ---------------------------------------------------------------------------

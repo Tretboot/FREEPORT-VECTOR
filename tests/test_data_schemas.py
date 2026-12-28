@@ -292,6 +292,25 @@ def test_m3_wiring_guards() -> None:
         assert (godot_dir / rel).exists(), f"Missing M3 script {rel}"
 
 
+def test_no_debug_scenario_ui_in_world() -> None:
+    """M3.5: Debug-/Szenario-Trigger duerfen nicht zurueckkehren — Playstates spielerisch erreichbar."""
+    godot_dir = DATA_DIR.parent
+    deck = (godot_dir / "scripts" / "world" / "deck_and_flight.gd").read_text(encoding="utf-8")
+    for forbidden in ["ZOLL-INSPEKTION STARTEN", "UNDERCOVER-PIRAT ENTTARNEN", "TEST: EXPLOSION", "BOT-FEHLBESETZUNG", "KEY_G"]:
+        assert forbidden not in deck, f"Debug trigger '{forbidden}' found in deck_and_flight.gd"
+    assert "SCHIFFSVERWALTUNG" in deck, "Drawer muss als SCHIFFSVERWALTUNG laufen (kein Debug-Menue)"
+    # Combat-Light-Pass (M3.5) vorhanden & verdrahtet?
+    world = godot_dir / "scripts" / "world"
+    for rel in ["SectorLaser.gd", "SparkBurst.gd", "PatrolCombat.gd"]:
+        assert (world / rel).exists(), f"Missing M3.5 combat script {rel}"
+    ctrl = (world / "DockingController.gd").read_text(encoding="utf-8")
+    assert "PatrolCombat" in ctrl and "begin_intercept" in ctrl, "DockingController must run intercept combat sequences"
+    ship = (godot_dir / "scripts" / "ship" / "ShipEntity.gd").read_text(encoding="utf-8")
+    assert "pulse_graze" in ship, "ShipEntity must expose the grazing-glow pulse"
+    eb = (godot_dir / "autoload" / "EventBus.gd").read_text(encoding="utf-8")
+    assert "surrender_offer" in eb, "EventBus must carry the surrender_offer hook (M4 bridge)"
+
+
 def test_no_external_ip_names_in_game_data_or_ui() -> None:
     """Guardrail: never leak external franchise/reference names into game data or UI strings."""
     forbidden = [

@@ -83,6 +83,12 @@ var physics_locked: bool = false
 var _last_thruster_thrust: float = -1.0
 var _last_thruster_rcs: bool = false
 
+# M3.5: Grazing-Glow — abklingender Phosphor-Schimmer der Hülle bei Near-Miss-Lasern
+var _graze_color: Color = Color.WHITE
+var _graze_alpha: float = 0.0
+var _graze_layer: Node2D = null
+var _graze_light: PointLight2D = null
+
 # Visual / Roof transition / Lighting / Hover state
 var roof_alpha: float = 0.0
 var roof_peek_enabled: bool = false
@@ -160,6 +166,25 @@ func _ready() -> void:
 		_skirt_mat.shader = sh
 		exterior_skirt_layer.material = _skirt_mat
 	add_child(roof_layer)
+
+	# M3.5: Glow-Lage über der Hülle (Phosphor-Sheen) + Pulslicht in Laserfarbe
+	# (leuchtet die normal-mapped Hülle an der gestreiften Seite aus — 2D-Lichter
+	# sind in dieser Engine von Haus aus additiv, kein light_mode nötig).
+	_graze_layer = Node2D.new()
+	_graze_layer.name = "GrazeGlowLayer"
+	_graze_layer.z_index = -2
+	_graze_layer.visible = false
+	_graze_layer.draw.connect(_draw_graze_glow)
+	add_child(_graze_layer)
+	_graze_light = PointLight2D.new()
+	_graze_light.name = "GrazePulseLight"
+	_graze_light.texture = _light_radial_tex
+	_graze_light.energy = 0.0
+	_graze_light.texture_scale = 2.3
+	_graze_light.range_z_min = -55.0
+	_graze_light.range_z_max = 10.0
+	_graze_light.enabled = false
+	add_child(_graze_light)
 
 	EventBus.livery_changed.connect(_on_livery_changed)
 	EventBus.cargo_moved.connect(func(_u, _f, _t): _recompute_metrics())
@@ -416,6 +441,30 @@ func _update_dynamic_lighting() -> void:
 			var heat := clampf(thrust_active, 0.0, 1.0)
 			tlt.color = canopy.lerp(Color("#FFB347"), heat * 0.45)
 			tlt.energy = 0.55 + thrust_active * 1.15 + 0.10 * sin(_spark_anim * 22.0)
+
+
+func pulse_graze(color: Color, strength: float = 1.0, from_pos: Vector2 = Vector2.ZERO) -> void:
+	## M3.5: Grazing-Glow auslösen — die Hülle leuchtet in Laserfarbe auf (Pulslicht
+	## an der gestreiften Seite + abklingender Phosphor-Sheen) und klingt schnell ab.
+	_graze_color = color
+	_graze_alpha = clampf(maxf(_graze_alpha, 0.6 * strength), 0.0, 0.92)
+	if _graze_layer != null:
+		_graze_layer.visible = true
+		_graze_layer.queue_redraw()
+	if _graze_light != null and from_pos != Vector2.ZERO:
+		var rim := (from_pos - global_position).normalized() * 210.0
+		_graze_light.global_position = global_position + rim
+		_graze_light.color = color
+		_graze_light.energy = 1.7 * strength
+		_graze_light.enabled = true
+	queue_redraw()
+
+
+func _draw_graze_glow() -> void:
+	if _graze_alpha <= 0.01 or _sculpted_hull_tex == null or _graze_layer == null:
+		return
+	_graze_layer.modulate = Color(_graze_color.r, _graze_color.g, _graze_color.b, _graze_alpha)
+	_graze_layer.draw_texture_rect(_sculpted_hull_tex, _get_sculpted_hull_rect(), false, Color.WHITE)
 
 
 func _spawn_initial_crew_and_bots() -> void:
@@ -828,6 +877,17 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 		set_alert_mode("RED_ALERT")
 
 	_update_dynamic_lighting()
+
+	# M3.5: Grazing-Glow klingt ab (läuft auch bei Physik-Lock/Pause).
+	if _graze_alpha > 0.0:
+		_graze_alpha = maxf(0.0, _graze_alpha - 0.85 * delta)
+		if _graze_layer != null:
+			_graze_layer.visible = _graze_alpha > 0.01
+			_graze_layer.queue_redraw()
+	if _graze_light != null and _graze_light.enabled:
+		_graze_light.energy = maxf(0.0, _graze_light.energy - 3.4 * delta)
+		if _graze_light.energy <= 0.02:
+			_graze_light.enabled = false
 
 	if GameState.game_paused:
 		return
