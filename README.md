@@ -52,7 +52,34 @@ FREEPORT VECTOR/
 
 ---
 
-## Release v0.1.0 (aktuell — Großes Schiffs-, Scale-, Interior-, Sternenkarten-, Boarding- & Audio-Overhaul)
+## Release v0.1.2 (aktuell — Physisches Entern & Beamen, Crew-Posten, Sektor-Stile, NPC-Funk, Story-Codex & Echtes Vollbild)
+
+Fertige Builds: **[GitHub Release v0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.2)** · älter: [v0.1.0](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.0) · [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
+
+- **Windows (x86_64):** `FREEPORT_VECTOR_v0.1.2_windows_x86_64.zip` (kompakt gezippt + `.sha256` & `SHA256SUMS.txt` — entpacken und starten, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.1.2_linux_x86_64.tar.gz` (+ `.sha256` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren).
+
+**Highlights in v0.1.2:**
+- **Echtes Exklusives Vollbild (`F11` / `Alt+Enter`):** Blendet die Windows-Taskleiste komplett aus; auch im `[F1]`-Menü und CharGen umschaltbar.
+- **Abgestufter System-Zoom + Rechtsklick-Autopilot:** Sanfte Zoom-Stufen vom Deck → weitem Sektorflug (`0.13×`) → **Sonnensystem-Karte** (stufenlos zoombar, **Rechtsklick irgendwo setzt direkt Autopilot!**) → **Galaxie-Karte**; alle 4 Sternensysteme erweitert & mit fahrendem NPC-Verkehr belebt.
+- **Physisch begehbare Schleusenbrücke & Taktisches Beamen:** Kopple fremde Schiffe & Wracks direkt per beleuchteter Schleusenbrücke an dein offenes Deck, schick Crew physisch rüber, schweiße eingestürzte Schotts mit Funkenflug auf, übertrage Notstrom-Kabel, sabotiere Schildgeneratoren & beame deine Crew bei `0%` Schilden punktgenau in jeden Raum (`⚡ BEAMEN`).
+- **Einzigartige Raumstationen, neue Schiffe, Sektor-Licht & Bump-Mapping:** 3 neue Blender-5.3-Stationen (`ARGUS-9` Erzschmelze, `NACHTWACHE` Obsidian-Neon-Spire, `AEGIS-STERN` Elfenbein-Gold-Zitadelle) mit eigenem System-Licht, 2 neue spielbare Schiffe (**SV Korsar-Mk.II**, **MV Mastodon-8**), 3 neue NPC-Schiffe, 3D-Normal-Maps für alle NPC-Schiffe & Bump-Mapped Schadens-Decals.
+- **FTL-Crew-Posten, Autonomes Crew-Chaos & 3 skurrile Alien-Spezies:** Klickbare Stations-Posten (`BRÜCKE`, `REAKTOR`, `SENSOR`, `SCHLEUSE`) mit Live-Boni, autonomes Eigenleben/kleine Pannen an Bord & 3 neue Nano-Banana-Spezies mit eigenen Deck-Größen (**Vrix-Mini-Tüftler** `0.68×`, **Koloss-Schwerlaster** `1.34×`, **Solari-Holo-Navigator**).
+- **Interaktiver NPC-Funk, 5-Kapitel-Story & Lore-Codex (`[L]`):** Klicke NPC-Schiffe im Flug an (*„Hallo“*, *„Handeln“*, *„DAS IST EIN ÜBERFALL!“*, *„Hilfe“* oder physisch entern), verfolge *„Das Kestrel-Vektor-Protokoll“*, sammle Fraktions-Ruf & Lore-Einträge.
+- **Reparierte Mimik/Lip-Sync & ruhiger Musik-Director:** Pixelgenaue Gesichts-Anker + 5-Visem-Lip-Sync ohne harte Kanten; 26-Sekunden-Musik-Hysterese verhindert hektische Track-Wechsel im Nebel.
+
+### Galerie v0.1.2
+
+![Physische Schleusenbrücke & Beamen](docs/screenshots/v012_01_boarding_bridge.png)
+![Interaktiver NPC-Schiffs-Funk](docs/screenshots/v012_02_npc_hail.png)
+![Story-Kampagne & Lore-Codex](docs/screenshots/v012_03_story_codex.png)
+![Valkyr-Gürtel & ARGUS-9 Erzschmelze](docs/screenshots/v012_04_valkyr_foundry.png)
+![Nyx-Nebel & NACHTWACHE Spire](docs/screenshots/v012_05_nyx_spire.png)
+![Belebte Sonnensystem-Karte mit RMB-Autopilot](docs/screenshots/v012_06_starmap_lively.png)
+
+---
+
+## Release v0.1.0 (Großes Schiffs-, Scale-, Interior-, Sternenkarten-, Boarding- & Audio-Overhaul)
 
 Fertige Builds: **[GitHub Release v0.1.0](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.0)** · älter: [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
 
