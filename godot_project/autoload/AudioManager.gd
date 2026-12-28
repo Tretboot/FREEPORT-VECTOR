@@ -25,10 +25,10 @@ const MOOD_DOCKED: String = "DOCKED"
 const MOOD_SECTOR: String = "SECTOR"
 
 const MOOD_KEYWORDS: Dictionary = {
-	MOOD_POLICE: ["polizei", "police", "zoll", "customs", "siren"],
-	MOOD_TENSE: ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat"],
-	MOOD_DOCKED: ["wonderful", "smalltown", "breathe", "oh yeah", "whisk", "basehead", "bass madness", "break free", "take on me", "ooops", "power"],
-	MOOD_SECTOR: ["stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan", "oldfield", "wall", "sector"],
+	MOOD_POLICE: ["polizei", "police", "zoll", "customs", "siren", "patrol"],
+	MOOD_TENSE: ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat", "hunt"],
+	MOOD_DOCKED: ["wonderful", "smalltown", "breathe", "oh yeah", "whisk", "basehead", "bass madness", "break free", "take on me", "ooops", "power", "dock", "lounge", "night", "harbor"],
+	MOOD_SECTOR: ["stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan", "oldfield", "wall", "sector", "drift", "lane", "wander", "nebula", "hum"],
 }
 
 var mode: String = MODE_AUTO
@@ -50,6 +50,8 @@ var _current_index: int = -1
 var _current_track: Dictionary = {}
 var _parsed_cache: Dictionary = {} # path -> ModParser
 var _headless: bool = false
+var _lpf_auto_applied: bool = false
+var _lpf_before_auto: bool = true
 
 
 func _ready() -> void:
@@ -116,15 +118,18 @@ func discover_mods() -> Array[Dictionary]:
 
 
 func _get_search_roots() -> Array[Dictionary]:
-	var res_abs := ProjectSettings.globalize_path("res://").trim_suffix("/").trim_suffix("\\")
-	var repo_mod := res_abs.get_base_dir().path_join("mod")
-	var user_mod := ProjectSettings.globalize_path("user://mod")
-	var bundled_mod := "res://assets/audio/mod"
-	return [
-		{"tag": "repo", "path": repo_mod},
-		{"tag": "user", "path": user_mod},
-		{"tag": "bundled", "path": bundled_mod},
-	]
+	# Standard: NUR die mitgelieferte FREEPORT-FM-Originalseammlung (res://assets/audio/mod).
+	# Externe .mod-Sammlungen (Repo-`mod/` & user://mod) bleiben opt-in hinter dem
+	# versteckten CLI-Flag --audio-external-mods (Debug/Demo — keine Player-Erfahrung).
+	var roots: Array[Dictionary] = []
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--audio-external-mods":
+			var res_abs := ProjectSettings.globalize_path("res://").trim_suffix("/").trim_suffix("\\")
+			roots.append({"tag": "repo", "path": res_abs.get_base_dir().path_join("mod")})
+			roots.append({"tag": "user", "path": ProjectSettings.globalize_path("user://mod")})
+			break
+	roots.append({"tag": "bundled", "path": "res://assets/audio/mod"})
+	return roots
 
 
 func _scan_mod_dir(dir_path: String) -> Array[String]:
@@ -224,6 +229,19 @@ func set_paula_filter(enabled: bool) -> void:
 		synth.set_paula_filter(enabled)
 
 
+func _apply_mood_audio_policy(mood: String) -> void:
+	# M3.5: POLICE/TENSE schalten den dunklen A500-LPF automatisch dazu (druckvoller
+	# Alarm-Sound); zurueck in ruhige Stimmungen stellt sich der manuelle Zustand ein.
+	if mood == MOOD_POLICE or mood == MOOD_TENSE:
+		if not _lpf_auto_applied:
+			_lpf_before_auto = paula_filter_enabled
+			_lpf_auto_applied = true
+		set_paula_filter(true)
+	elif _lpf_auto_applied:
+		_lpf_auto_applied = false
+		set_paula_filter(_lpf_before_auto)
+
+
 func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> void:
 	if mode == MODE_MUTE or sfx == null:
 		return
@@ -272,6 +290,7 @@ func get_current_track_info() -> Dictionary:
 
 func _play_mood(mood: String, force_restart: bool) -> void:
 	current_mood = mood
+	_apply_mood_audio_policy(mood)
 	if mode != MODE_AUTO or _playlist.is_empty():
 		_emit_track_changed()
 		return

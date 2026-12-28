@@ -165,6 +165,25 @@ func _on_track_changed(info: Dictionary) -> void:
 	_title_label.text = title_str
 	_btn_mode.text = mode_str
 
+	# M3.5 Gefahr-Reaktivitaet: Rahmen glueht rot bei POLICE / amber bei TENSE.
+	var border_hex := "#224066"
+	var glow_hex := "#22E3FF"
+	if mode_str == "AUTO":
+		match mood_str:
+			"POLICE":
+				border_hex = "#E63956"
+				glow_hex = "#E63956"
+			"TENSE":
+				border_hex = "#F2B134"
+				glow_hex = "#F2B134"
+	var st := UiThemeFactory.make_panel_style("#0C1526", border_hex, 1, 6, 0.90, glow_hex)
+	st.content_margin_left = 8
+	st.content_margin_right = 8
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
+	add_theme_stylebox_override("panel", st)
+	_refresh_tooltip()
+
 	var badge := "FREEPORT FM"
 	var badge_col := COL_CYAN
 	if mode_str == "MUTE":
@@ -199,12 +218,21 @@ func _refresh_tooltip() -> void:
 	if _audio == null or not _audio.has_method("get_harvest_report"):
 		return
 	var report: Dictionary = _audio.call("get_harvest_report")
-	var lines: PackedStringArray = ["FREEPORT FM — Harvested MOD SFX:"]
+	var archived := 0
+	var total := 0
 	for slot in report.keys():
+		total += 1
 		var entry: Dictionary = report[slot]
-		var src := String(entry.get("source", "paula_synth"))
-		if src == "mod":
-			lines.append("  %s <- %s [%s]" % [slot, String(entry.get("mod_file", "")), String(entry.get("sample_name", ""))])
-		else:
-			lines.append("  %s <- Paula 8-bit Synth" % slot)
-	tooltip_text = "\n".join(lines)
+		if String(entry.get("source", "")) == "mod":
+			archived += 1
+	var info: Dictionary = {}
+	if _audio.has_method("get_current_track_info"):
+		info = _audio.call("get_current_track_info")
+	# In-Fiction-Tooltip: keine Dateinamen/Mod-Details — nur Sender-Flavor & Stimmung.
+	tooltip_text = "FREEPORT FM ARCHIV\\nSendung: %s\\nStimmung: %s  |  Paula-Filter: %s\\nSFX-Matching: %d von %d Slots aus dem Archiv — Rest: 8-Bit-Synth" % [
+		String(info.get("title", "NO SIGNAL")),
+		String(info.get("mood", "SECTOR")),
+		"AN" if bool(info.get("paula_filter", true)) else "AUS",
+		archived,
+		total,
+	]

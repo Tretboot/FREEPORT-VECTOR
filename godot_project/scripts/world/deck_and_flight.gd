@@ -23,7 +23,6 @@ var docked_station_name: String = "STATION: KESTREL-HUB"
 var _dock_status_btn: Button
 var _dock_drawer_banner: Label
 var _repair_btn: Button
-var _red_alert_btn: Button
 
 # Camera & Zoom
 var target_zoom: float = 1.90
@@ -459,10 +458,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_B:
 			_toggle_build_bar()
 			return
-		if event.keycode == KEY_G:
-			ship.toggle_red_alert()
-			_update_dynamic_hud()
-			return
 		if event.keycode == KEY_E:
 			_toggle_dock_action()
 			return
@@ -897,7 +892,7 @@ func _build_hud() -> void:
 	thbox.add_child(_build_toggle_btn)
 
 	_drawer_toggle_btn = Button.new()
-	_drawer_toggle_btn.text = "☰ MENÜ / VERWALTUNG"
+	_drawer_toggle_btn.text = "☰ SCHIFFSVERWALTUNG"
 	UiThemeFactory.style_button(_drawer_toggle_btn, false, "#22E3FF")
 	_drawer_toggle_btn.pressed.connect(func():
 		_drawer_panel.visible = not _drawer_panel.visible
@@ -1029,55 +1024,14 @@ func _build_hud() -> void:
 	dscroll.add_child(dvbox)
 
 	var dt_lbl := Label.new()
-	dt_lbl.text = "VERWALTUNG & M2-SZENARIEN"
+	dt_lbl.text = "SCHIFFSVERWALTUNG (NUR IM DOCK)"
 	UiThemeFactory.style_header_label(dt_lbl, 13, "#22E3FF")
 	dvbox.add_child(dt_lbl)
 
-	# M2 Live Gameplay Triggers
-	var insp_btn := Button.new()
-	insp_btn.text = "▶ ZOLL-INSPEKTION STARTEN (M2)"
-	UiThemeFactory.style_button(insp_btn, true, "#F2B134")
-	insp_btn.pressed.connect(func():
-		ship.start_customs_inspection()
-		_drawer_panel.visible = false
-	)
-	dvbox.add_child(insp_btn)
-
-	var pir_btn := Button.new()
-	pir_btn.text = "▶ UNDERCOVER-PIRAT ENTTARNEN"
-	UiThemeFactory.style_button(pir_btn, false, "#E63956")
-	pir_btn.pressed.connect(func():
-		ship.trigger_undercover_pirate_demo()
-		_drawer_panel.visible = false
-	)
-	dvbox.add_child(pir_btn)
-
-	_red_alert_btn = Button.new()
-	_red_alert_btn.text = "🚨 ROT-ALARM / ENTER-ALARM [G]"
-	UiThemeFactory.style_button(_red_alert_btn, false, "#FF3E56")
-	_red_alert_btn.pressed.connect(func():
-		ship.toggle_red_alert()
-		_update_dynamic_hud()
-	)
-	dvbox.add_child(_red_alert_btn)
-
-	var dmg_btn := Button.new()
-	dmg_btn.text = "▶ TEST: EXPLOSION / SCHADEN"
-	UiThemeFactory.style_button(dmg_btn, false, "#E63956")
-	dmg_btn.pressed.connect(func(): ship.trigger_test_explosion_and_damage())
-	dvbox.add_child(dmg_btn)
-
-	var mishap_btn := Button.new()
-	mishap_btn.text = "▶ TEST: BOT-FEHLBESETZUNG"
-	UiThemeFactory.style_button(mishap_btn, false, "#FF3E8A")
-	mishap_btn.pressed.connect(func(): ship.trigger_test_mishap_emergency())
-	dvbox.add_child(mishap_btn)
-
-	var cg_btn := Button.new()
-	cg_btn.text = "ZURÜCK ZUM CHARAKTER-GENERATOR"
-	UiThemeFactory.style_button(cg_btn, false, "#8AA1BC")
-	cg_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/char_gen.tscn"))
-	dvbox.add_child(cg_btn)
+	# M3.5: Debug-/Szenario-Trigger (Inspektion, Pirat, Rot-Alarm, Explosion, Mishap)
+	# wurden entfernt — alle Playstates werden spielerisch erreicht:
+	# Patrouillen-Abfang -> Inspektion, feindliche Piraten -> Rot-Alarm, Jettison -> [J].
+	# Im Drawer bleibt nur die diagnostische Schiffsverwaltung (Hangar/Reparatur/Lackierung).
 
 	# Bot Program-Slot Quick Editor (moved into drawer!)
 	_bot_slot_box = VBoxContainer.new()
@@ -1227,7 +1181,7 @@ func _build_hud() -> void:
 	bvbox.add_theme_constant_override("separation", 3)
 	bottom.add_child(bvbox)
 	var keys_lbl := Label.new()
-	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen / Fracht / Box-Select   |   RMB: Squad / Pilot-Bot   |   B: Ausbau (Dock)   |   E: Andocken/Abbrechen   |   R: Drift-Bremse   |   T: Schlepper   |   X: Schnelldock   |   J: Pod abwerfen   |   G: Rot-Alarm"
+	keys_lbl.text = "MAUSRAD: Zoom & Holo-Dach   |   LMB: Konsolen / Fracht / Box-Select   |   RMB: Squad / Pilot-Bot   |   B: Ausbau (Dock)   |   E: Andocken/Abbrechen   |   R: Drift-Bremse   |   T: Schlepper   |   X: Schnelldock   |   J: Pod abwerfen"
 	UiThemeFactory.style_mono_label(keys_lbl, 11, "#22E3FF")
 	bvbox.add_child(keys_lbl)
 
@@ -1318,6 +1272,14 @@ MAUS & TASTATUR (M2 INTERAKTION):
 • LMB auf wandernden Passagier: Zurück zum Platz schicken
 • LMB-Ziehen auf Fracht: Umladen in Doppelboden, Geheimraum oder Mag-Clamp"""
 	vb.add_child(gp_info)
+
+	# M3.5: CharGen-Return dezent hier unterm Debug-Fluch (kein Drawer-/Szenario-Button mehr).
+	var cg_small := Button.new()
+	cg_small.text = "ZURÜCK ZUM CHARAKTER-GENERATOR (EXPERIMENTELL)"
+	UiThemeFactory.style_button(cg_small, false, "#5A6E85")
+	cg_small.add_theme_font_size_override("font_size", 11)
+	cg_small.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/char_gen.tscn"))
+	vb.add_child(cg_small)
 
 	var close_b := Button.new()
 	close_b.text = "SCHLIESSEN"
@@ -1615,8 +1577,6 @@ func _update_dynamic_hud() -> void:
 	_zoom_mode_lbl.add_theme_color_override("font_color", Color("#FF3E56") if ship.alert_mode == "RED_ALERT" else Color("#F2B134"))
 	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
 	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
-	if _red_alert_btn != null:
-		UiThemeFactory.style_button(_red_alert_btn, ship.alert_mode == "RED_ALERT", "#FF3E56")
 	_on_metrics_updated(ship.metrics)
 
 	# M3: Nähe & Andock-Status kommen jetzt vom DockingController (locations.json).

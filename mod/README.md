@@ -1,30 +1,42 @@
-# FREEPORT VECTOR — Custom ProTracker `.mod` Folder
+# FREEPORT VECTOR — Audio & die `.mod`-Sammlung
 
-Drop any Amiga ProTracker (`.mod`, 4/6/8-channel `M.K.`, `M!K!`, `FLT4`, `4CHN`, `6CHN`, `8CHN`, `OCTA`, `xxCH`) or 15-sample Soundtracker `.mod` files into this folder to power **FREEPORT FM** and the **Dynamic Context Music Director**!
+## Standard: nur die mitgelieferte FREEPORT-FM-Originalseammlung
 
-> **Note:** Third-party `.mod` files placed here are loaded locally by the game and are not redistributed in the repository. Two small, 100% original fallback `.mod` tracks are bundled in `godot_project/assets/audio/mod/` so audio works out of the box even when `mod/` is empty.
+Das Spiel spielt **standardmäßig ausschließlich die mitgelieferten, 100 % eigenen
+ProTracker-Tracks** aus `godot_project/assets/audio/mod/` (je < 7 KB, deterministisch
+generiert mit `tools/generate_fallback_mods.py`). Der AUTO-Direktor wählt pro Situation
+passend:
 
-## Discovery Priority
-
-`AudioManager` scans three locations (deduplicated by filename, first match wins):
-
-1. `<repo_root>/mod/` (this folder)
-2. `user://mod/` (Godot user data directory)
-3. `res://assets/audio/mod/` (bundled original fallback tracks)
-
-## Mood Auto-Classification (`AUTO` Mode)
-
-In `AUTO` mode, **FREEPORT FM** classifies each discovered `.mod` file by its filename and embedded 20-byte module title:
-
-| Mood | Triggered During | Filename / Title Keywords |
+| Stimmung | Läuft bei | Bundled-Tracks |
 | --- | --- | --- |
-| `POLICE` | CPC Patrol Pursuit, Customs Inspection | `polizei`, `police`, `zoll`, `customs`, `siren` |
-| `TENSE` | Red Alert, Emergency Window, High-Danger Zones | `terminator`, `sine-ister`, `bad voices`, `davidian`, `hyper`, `black magic`, `alert`, `combat` |
-| `DOCKED` | Docked at Kestrel-Hub / Vespera-IV / Fortuna Rex | `wonderful`, `smalltown`, `breathe`, `oh yeah`, `whisk`, `basehead`, `bass madness`, `break free`, `take on me`, `ooops`, `power` |
-| `SECTOR` | Space Cruising & Sector Flight (default) | `stardust`, `light of day`, `magnetic`, `dr who`, `chimera`, `tenochtitlan`, `oldfield`, `wall`, `sector` |
+| `SECTOR` | Weltraumflug | FREEPORT SECTOR, SECTOR DRIFT, LANE WANDERER, NEBULA HUM |
+| `POLICE` | Zoll-Verfolgung, Inspektion | FREEPORT PATROL, CUSTOMS SWEEP |
+| `TENSE` | Rot-Alarm, Notfallfenster, Gefahrenzone | FREEPORT ALERT, RED ALERT ONE, KOBAL HUNT |
+| `DOCKED` | Andockt an Hub/Station/Casino | DOCK LOUNGE, FM NIGHTS |
 
-Switch the HUD **FREEPORT FM** widget to `RADIO` mode to browse all discovered tracks manually with `◀` / `▶`, or toggle `A500-LPF` for the 5.2 kHz Amiga Paula LED low-pass filter.
+Externe `.mod`-Dateien sind **keine Teil der Spielerfahrung** und werden im Standard
+nicht gelesen. Die FREEPORT-FM-UI zeigt ausschließlich In-Fiction-Senderinfos —
+keine Dateinamen, keine Mod-Details.
 
-## Automatic MOD-Sample SFX Harvesting
+## Eigene Tracks (opt-in, nur für Debug/Demos)
 
-On startup, `ModSampleSfx` scans the raw 8-bit signed PCM samples of all discovered `.mod` files (without playing them), analyzes length, loop points, zero-crossing rate, attack sharpness, and sample names, and automatically maps the best matches to in-game SFX (`engine_hum`, `rcs_puff`, `weapon_laser`, `dock_clamp`, `airlock_hiss`, `hull_scrape`, `explosion`, `alarm_klaxon`, `radar_ping`, `ui_click`, `radio_static`). Any slot without a strong MOD match falls back to deterministic 8-bit Paula procedural synthesis. Hover over the **FREEPORT FM** HUD widget in-game to see which `.mod` sample powers each SFX!
+Für Debug- oder Demo-Zwecke kann die Suche nach externen Sammlungen (Repo-`mod/` &
+`user://mod/`) per verstecktem Start-Flag aktiviert werden:
+
+```
+godot --path godot_project -- --audio-external-mods
+```
+
+Dann werden `.mod`-Dateien (4/6/8-Kanal `M.K.`, `M!K!`, `FLT4`, `4CHN`, `6CHN`,
+`8CHN`, `OCTA`, `xxCH` oder 15-Sample-Soundtracker) aus `user://mod/` bzw. dem
+Repo-Ordner `mod/` mitgeladen (Erst-Treffer pro Dateiname wins). **Wichtig:**
+Persönliche `.mod`-Sammlungen sind urheberrechtlich geschützt und werden per
+`.gitignore` niemals in das Repository committet.
+
+## Mood-Erkennung
+
+Im AUTO-Modus wird jeder Titel per Datei-/Modultitel-Keyword klassifiziert:
+`patrol`/`customs`/`siren` → POLICE · `alert`/`combat`/`hunt` → TENSE ·
+`dock`/`lounge`/`night`/`harbor` → DOCKED · `sector`/`drift`/`nebula` → SECTOR.
+Bei POLICE/TENSE schaltet der Director zusätzlich den dunklen A500-LPF automatisch
+dazu und das FM-Widget rahmt sich rot/amber ein.

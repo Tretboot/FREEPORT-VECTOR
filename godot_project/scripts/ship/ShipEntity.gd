@@ -412,7 +412,9 @@ func _update_dynamic_lighting() -> void:
 	var canopy := Color(str(_livery.get("canopy_tint", "#22E3FF")))
 	for tlt in _thruster_lights:
 		if is_instance_valid(tlt):
-			tlt.color = canopy
+			# M3.5: Bei volligem Schub wird der Motor-Glow warm-amber (Hitze!) statt rein cyan.
+			var heat := clampf(thrust_active, 0.0, 1.0)
+			tlt.color = canopy.lerp(Color("#FFB347"), heat * 0.45)
 			tlt.energy = 0.55 + thrust_active * 1.15 + 0.10 * sin(_spark_anim * 22.0)
 
 

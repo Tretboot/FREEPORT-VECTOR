@@ -17,13 +17,46 @@ import generate_fallback_mods  # noqa: E402
 
 
 MOOD_KEYWORDS = {
-    "POLICE": ["polizei", "police", "zoll", "customs", "siren"],
-    "TENSE": ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat"],
+    "POLICE": ["polizei", "police", "zoll", "customs", "siren", "patrol"],
+    "TENSE": ["terminator", "sine-ister", "bad voices", "davidian", "hyper", "black magic", "alert", "combat", "hunt"],
     "DOCKED": [
         "wonderful", "smalltown", "breathe", "oh yeah", "whisk", "basehead",
         "bass madness", "break free", "take on me", "ooops", "power",
+        "dock", "lounge", "night", "harbor",
     ],
-    "SECTOR": ["stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan", "oldfield", "wall", "sector"],
+    "SECTOR": [
+        "stardust", "light of day", "magnetic", "dr who", "chimera", "tenochtitlan",
+        "oldfield", "wall", "sector", "drift", "lane", "wander", "nebula", "hum",
+    ],
+}
+
+# Die komplette mitgelieferte FREEPORT-FM-Originalseammlung (Standard-Hoerbarerlebnis).
+BUNDLED_TRACKS = [
+    "freeport_sector_original.mod",
+    "freeport_sector_drift.mod",
+    "freeport_lane_wander.mod",
+    "freeport_nebula_hum.mod",
+    "freeport_patrol.mod",
+    "freeport_customs_sweep.mod",
+    "freeport_alert_original.mod",
+    "freeport_red_alert_one.mod",
+    "freeport_kobal_hunt.mod",
+    "freeport_dock_lounge.mod",
+    "freeport_fm_nights.mod",
+]
+
+BUNDLED_MOODS = {
+    "freeport_sector_original.mod": "SECTOR",
+    "freeport_sector_drift.mod": "SECTOR",
+    "freeport_lane_wander.mod": "SECTOR",
+    "freeport_nebula_hum.mod": "SECTOR",
+    "freeport_patrol.mod": "POLICE",
+    "freeport_customs_sweep.mod": "POLICE",
+    "freeport_alert_original.mod": "TENSE",
+    "freeport_red_alert_one.mod": "TENSE",
+    "freeport_kobal_hunt.mod": "TENSE",
+    "freeport_dock_lounge.mod": "DOCKED",
+    "freeport_fm_nights.mod": "DOCKED",
 }
 
 
@@ -93,12 +126,9 @@ def classify_mood(file_name: str, title: str = "") -> str:
 
 
 def test_fallback_mods_exist_and_are_valid() -> None:
-    expected = [
-        BUNDLED_MOD_DIR / "freeport_sector_original.mod",
-        BUNDLED_MOD_DIR / "freeport_alert_original.mod",
-    ]
-    for path in expected:
-        assert path.exists(), f"Missing bundled fallback MOD: {path}"
+    for name in BUNDLED_TRACKS:
+        path = BUNDLED_MOD_DIR / name
+        assert path.exists(), f"Missing bundled FREEPORT FM track: {path}"
         data = path.read_bytes()
         assert len(data) < 24 * 1024, f"{path.name} exceeds 24 KB ({len(data)} bytes)"
         info = parse_mod_header(data)
@@ -108,9 +138,23 @@ def test_fallback_mods_exist_and_are_valid() -> None:
         assert info["num_patterns"] >= 1
 
 
+def test_bundled_soundtrack_mood_coverage() -> None:
+    """Bundled-only-Standard: Jeder FREEPORT-FM-Originaltitel muss in seine Ziel-Stimmung fallen."""
+    buckets: dict[str, list[str]] = {"POLICE": [], "TENSE": [], "DOCKED": [], "SECTOR": []}
+    for fname, expected in BUNDLED_MOODS.items():
+        path = BUNDLED_MOD_DIR / fname
+        assert path.exists(), f"Missing bundled track {fname}"
+        info = parse_mod_header(path.read_bytes())
+        mood = classify_mood(fname, info["title"])
+        assert mood == expected, f"{fname} classified as {mood}, expected {expected}"
+        buckets[mood].append(fname)
+    for mood, items in buckets.items():
+        assert len(items) >= 2, f"Mood {mood} needs at least 2 bundled tracks (has {len(items)})"
+
+
 def test_generator_is_deterministic(tmp_path: pathlib.Path) -> None:
     written = generate_fallback_mods.generate_all(tmp_path)
-    assert len(written) == 2
+    assert len(written) == len(BUNDLED_TRACKS)
     for p in written:
         assert p.read_bytes() == (BUNDLED_MOD_DIR / p.name).read_bytes()
 
