@@ -42,7 +42,7 @@ sind keine Stilpräferenz, sondern Schutz vor genau diesem Schadensbild.
 ```powershell
 # 0) Godot-Editor VÖLLIG schließen (Editor lockt .godot/ -> "Corrupted Header"-Exporte)
 # 1) Tests & Headless
-python -m pytest -q tests/                          # aktuell: 35/35
+python -m pytest -q tests/                          # aktuell: 42/42
 $env:TMP = "C:\Users\tretboot\AppData\Local\Temp"; $env:TEMP = $env:TMP   # WICHTIG, s.u.
 godot --headless --path godot_project --import
 godot --headless --path godot_project --quit
@@ -83,6 +83,9 @@ docker run --rm -v 'C:/Users/tretboot/fsv_docker:/work' debian:stable-slim timeo
 | `LIGHT_MODE_ADD` | Existiert in 4.7 nicht | 2D-Lichter sind default additiv |
 | `.tscn` mit `visible=false` + Modulate-Fade | Fade wird nie sichtbar | Sichtbarkeit per `modulate:a` steuern |
 | Leere/abgebrochene `.tscn` als Main Scene | Build startet nicht | Vor commit: Datei nicht leer, Headless-Boot testen |
+| `AudioStreamPlayer.pan` / `.set_effect()` / `.get_effect()` | **Existiert in 4.7 nicht** — Runtime-Fehler im Fensterlauf (headless maskiert das!) | Pan über L/R-Lautstärke-Balance (Amplituden-Pan); Effekte nur auf **Bussen** |
+| `AudioEffectReverb.dampening` / `wet_level_db` / `dry_level_db` | Runtime-Fehler "Invalid assignment" | In 4.7: `damping`, `wet`, `dry` (beide dB), `room_size`, `spread` |
+| `return` in `fragment()` eines `.gdshader` | Shader-Compile-Fehler | Out-of-Bounds-Maske (float `oob`) am Ende statt Early-Return |
 
 ## 4. Incident-Report v0.0.2 (2026-12-28) — was genau passiert ist
 

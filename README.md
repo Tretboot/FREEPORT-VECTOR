@@ -63,7 +63,24 @@ v0.0.1.2 ist das **Reparatur-Release** nach dem defekten lokalen v0.0.2-Aufbau (
 
 ---
 
+## Release v0.0.1.3 (aktuell)
+
+Fertige Builds: **[GitHub Release v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3)** · älter: [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
+
+- **Windows:** `FREEPORT_VECTOR_v0.0.1.3_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.3_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+
+v0.0.1.3 ist die **Playtest-Welle**: das Spiel **erntet pitchbare Instrument-Samples aus seinem eigenen Soundtrack** (Gitarre aus dem Machine-Head-Track, Bass aus „bass madness“, Synth-Lead) und spielt damit dynamische Event-Stings; der Sound-Engine wurde dynamisiert (Triebwerk-Stack mit Spool-up & Stereo-Scheren-Pan, Innenraum-Wummen, Strategic-View-Fern-Hall, Radio-Ident-Jingles). Neu sind außerdem **Grafik-Einstellungen mit 80er/90er-Retro-FX** (F1 → „GRAFİK & RETRO-FX“: Downscale, Scanlines, Dithering, CRT-Krümmung — 4 Presets) und **kein Boot-Splash mehr** (direkter Start ins Intro). Details: [Release-Notes](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3).
+
+---
+
 ## Screenshots
+
+**Retro-FX (v0.0.1.3)** — der gleiche Spiel-Moment in vier Looks: CLEAN (unten im v0.0.1.2-Satz), CRT, PIXEL 90S & das Einstell-Modal:
+![CRT-Welt](docs/screenshots/v0013_04_world_crt.png)
+![Pixel-90s-Welt](docs/screenshots/v0013_05_world_pixel90s.png)
+![Amiga-Intro](docs/screenshots/v0013_01_intro_amiga.png)
+![GFX-Modal](docs/screenshots/v0013_06_gfx_modal.png)
 
 **Intro-Sequence** — „TRETBOOT PRÄSENTIERT“ & der FREEPORT-VECTOR-Title (v0.0.1.2):
 ![Intro](docs/screenshots/02_intro_title.png)
