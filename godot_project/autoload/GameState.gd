@@ -32,6 +32,21 @@ var unlocked_lore: Array[String] = ["kestrel_rand", "cpc_customs", "freight_guil
 var faction_rep: Dictionary = {"cpc_customs": 0, "freight_guild": 10, "kobal_cartel": 0}
 var teleporter_unlocked: bool = false
 
+# Procedural Universe Seed, Unlocked Secret Sectors, Emergent Crew Hooks & Freeform Paint (v0.1.2)
+var galaxy_seed: String = "KESTREL-CLASSIC"
+var generated_galaxy: Array[Dictionary] = []
+var unlocked_secret_systems: Array[String] = []
+var crew_story_hooks: Array[Dictionary] = []
+var custom_paint: Dictionary = {
+	"enabled": false,
+	"primary": "#DCE6F0",
+	"secondary": "#2A3E59",
+	"accent": "#22E3FF",
+}
+var pending_load_snapshot: Dictionary = {}
+const SAVE_DIR := "user://saves"
+const SAVE_SCHEMA_VERSION := 1
+
 # Controls & Accessibility Settings (Keyboard/Mouse + Gamepad Controller)
 var controls_config: Dictionary = {
 	"flight_steering": "cursor_steer", # "cursor_steer" | "direct_rcs"
@@ -114,9 +129,229 @@ const SETTINGS_VERSION := 2
 
 func _ready() -> void:
 	_init_starter_crew()
+	ensure_galaxy_generated()
 	load_settings()
 	if not DisplayServer.get_name().to_lower().contains("headless"):
 		apply_display_mode(display_mode, false)
+
+
+func ensure_galaxy_generated(force: bool = false) -> void:
+	if force or generated_galaxy.is_empty():
+		generated_galaxy = GalaxyGenerator.generate_galaxy(galaxy_seed)
+
+
+func get_galaxy_systems() -> Array[Dictionary]:
+	ensure_galaxy_generated()
+	return generated_galaxy
+
+
+func get_visible_galaxy_systems() -> Array[Dictionary]:
+	ensure_galaxy_generated()
+	var out: Array[Dictionary] = []
+	for s in generated_galaxy:
+		if not bool(s.get("hidden", false)) or (str(s.get("id", "")) in unlocked_secret_systems):
+			out.append(s)
+	return out
+
+
+func get_system_by_id(sys_id: String) -> Dictionary:
+	ensure_galaxy_generated()
+	for s in generated_galaxy:
+		if str(s.get("id", "")) == sys_id:
+			return s
+	return DataRegistry.get_by_id("star_systems", sys_id)
+
+
+func unlock_secret_sector_from_rumor() -> Dictionary:
+	ensure_galaxy_generated()
+	var sec := DynamicQuestEngine.unlock_next_secret_sector(generated_galaxy, unlocked_secret_systems)
+	if not sec.is_empty():
+		EventBus.secret_sector_unlocked.emit(str(sec["id"]), str(sec["name"]))
+	return sec
+
+
+func register_rescued_crew_story(crew_def: Dictionary) -> Dictionary:
+	ensure_galaxy_generated()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var hook := DynamicQuestEngine.create_crew_story_hook(crew_def, current_system_id, generated_galaxy, rng)
+	crew_story_hooks.append(hook)
+	return hook
+
+
+func set_custom_paint(enabled: bool, primary_hex: String, secondary_hex: String, accent_hex: String) -> void:
+	custom_paint = {
+		"enabled": enabled,
+		"primary": primary_hex,
+		"secondary": secondary_hex,
+		"accent": accent_hex,
+	}
+	EventBus.custom_paint_changed.emit(custom_paint)
+	EventBus.livery_changed.emit(active_livery_id)
+
+
+func get_effective_livery() -> Dictionary:
+	var liv := DataRegistry.get_livery(active_livery_id).duplicate(true)
+	if bool(custom_paint.get("enabled", false)):
+		liv["hull_primary"] = str(custom_paint.get("primary", "#DCE6F0"))
+		liv["hull_secondary"] = str(custom_paint.get("secondary", "#2A3E59"))
+		liv["hull_stripe"] = str(custom_paint.get("accent", "#22E3FF"))
+		liv["name"] = "Eigene Lackierung"
+	return liv
+
+
+## Full Save-File Persistence (`user://saves/<slot_id>.json`) for Save & Load!
+func save_game(slot_id: String, world_snapshot: Dictionary = {}) -> Dictionary:
+	var abs_dir := ProjectSettings.globalize_path(SAVE_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var clean_slot := slot_id.strip_edges().to_lower()
+	if clean_slot.is_empty():
+		clean_slot = "quicksave"
+	var path := "%s/%s.json" % [SAVE_DIR, clean_slot]
+	var ts := Time.get_datetime_string_from_system(false, true)
+	var sys := get_system_by_id(current_system_id)
+	var payload := {
+		"schema_version": SAVE_SCHEMA_VERSION,
+		"slot_id": clean_slot,
+		"saved_at": ts,
+		"summary": "%s — %s | %d Cr | %s" % [
+			str(captain.get("name", "Captain")),
+			str(sys.get("name", current_system_id)),
+			credits,
+			active_ship_id,
+		],
+		"galaxy_seed": galaxy_seed,
+		"unlocked_secret_systems": unlocked_secret_systems,
+		"crew_story_hooks": crew_story_hooks,
+		"captain": captain,
+		"credits": credits,
+		"wanted_stars": wanted_stars,
+		"transponder_active": transponder_active,
+		"active_ship_id": active_ship_id,
+		"active_livery_id": active_livery_id,
+		"custom_paint": custom_paint,
+		"active_engine_id": active_engine_id,
+		"owned_ships": owned_ships,
+		"owned_engines": owned_engines,
+		"hired_crew": hired_crew,
+		"rescued_crew_count": rescued_crew_count,
+		"salvaged_locations": salvaged_locations,
+		"completed_contracts": completed_contracts,
+		"current_system_id": current_system_id,
+		"visited_systems": visited_systems,
+		"active_quests": active_quests,
+		"completed_quest_ids": completed_quest_ids,
+		"tutorial_dismissed": tutorial_dismissed,
+		"story_stage": story_stage,
+		"story_choices": story_choices,
+		"unlocked_lore": unlocked_lore,
+		"faction_rep": faction_rep,
+		"teleporter_unlocked": teleporter_unlocked,
+		"world_snapshot": world_snapshot,
+	}
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "reason": "Konnte Speicherdatei nicht öffnen: " + path}
+	f.store_string(JSON.stringify(payload, "  "))
+	f.close()
+	EventBus.game_saved.emit(clean_slot, path)
+	return {"ok": true, "path": path, "summary": str(payload["summary"]), "saved_at": ts}
+
+
+func load_game(slot_id: String) -> Dictionary:
+	var clean_slot := slot_id.strip_edges().to_lower()
+	var path := "%s/%s.json" % [SAVE_DIR, clean_slot]
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "reason": "Kein Spielstand in Slot '%s' vorhanden." % clean_slot}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return {"ok": false, "reason": "Spielstand-Datei beschädigt."}
+	var d: Dictionary = parsed
+	galaxy_seed = str(d.get("galaxy_seed", "KESTREL-CLASSIC"))
+	ensure_galaxy_generated(true)
+	unlocked_secret_systems.clear()
+	for s_id in d.get("unlocked_secret_systems", []):
+		unlocked_secret_systems.append(str(s_id))
+	crew_story_hooks.clear()
+	for hk in d.get("crew_story_hooks", []):
+		if hk is Dictionary:
+			crew_story_hooks.append((hk as Dictionary).duplicate(true))
+	if d.get("captain") is Dictionary:
+		captain = (d["captain"] as Dictionary).duplicate(true)
+	credits = int(d.get("credits", 1200))
+	wanted_stars = int(d.get("wanted_stars", 0))
+	transponder_active = bool(d.get("transponder_active", false))
+	active_ship_id = str(d.get("active_ship_id", "sc_wren_1"))
+	active_livery_id = str(d.get("active_livery_id", "kestrel_polar"))
+	if d.get("custom_paint") is Dictionary:
+		custom_paint = (d["custom_paint"] as Dictionary).duplicate(true)
+	active_engine_id = str(d.get("active_engine_id", "eng_stock_ion"))
+	owned_ships.clear()
+	for os_id in d.get("owned_ships", ["sc_wren_1"]):
+		owned_ships.append(str(os_id))
+	owned_engines.clear()
+	for oe_id in d.get("owned_engines", ["eng_stock_ion"]):
+		owned_engines.append(str(oe_id))
+	hired_crew.clear()
+	for hc in d.get("hired_crew", []):
+		if hc is Dictionary:
+			hired_crew.append((hc as Dictionary).duplicate(true))
+	rescued_crew_count = int(d.get("rescued_crew_count", 0))
+	salvaged_locations.clear()
+	for sl in d.get("salvaged_locations", []):
+		salvaged_locations.append(str(sl))
+	completed_contracts = int(d.get("completed_contracts", 0))
+	current_system_id = str(d.get("current_system_id", "kestrel_rand"))
+	visited_systems.clear()
+	for vs in d.get("visited_systems", ["kestrel_rand"]):
+		visited_systems.append(str(vs))
+	active_quests.clear()
+	for aq in d.get("active_quests", []):
+		if aq is Dictionary:
+			active_quests.append((aq as Dictionary).duplicate(true))
+	completed_quest_ids.clear()
+	for cq in d.get("completed_quest_ids", []):
+		completed_quest_ids.append(str(cq))
+	tutorial_dismissed = bool(d.get("tutorial_dismissed", false))
+	story_stage = int(d.get("story_stage", 0))
+	if d.get("story_choices") is Dictionary:
+		story_choices = (d["story_choices"] as Dictionary).duplicate(true)
+	unlocked_lore.clear()
+	for ul in d.get("unlocked_lore", []):
+		unlocked_lore.append(str(ul))
+	if d.get("faction_rep") is Dictionary:
+		faction_rep = (d["faction_rep"] as Dictionary).duplicate(true)
+	teleporter_unlocked = bool(d.get("teleporter_unlocked", false))
+	pending_load_snapshot = (d.get("world_snapshot", {}) as Dictionary).duplicate(true) if d.get("world_snapshot") is Dictionary else {}
+	EventBus.game_loaded.emit(clean_slot)
+	return {"ok": true, "slot_id": clean_slot, "summary": str(d.get("summary", clean_slot))}
+
+
+func list_save_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for sid in ["quicksave", "slot_1", "slot_2", "slot_3"]:
+		var path := "%s/%s.json" % [SAVE_DIR, sid]
+		if FileAccess.file_exists(path):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if parsed is Dictionary:
+				var d: Dictionary = parsed
+				out.append({
+					"slot_id": sid,
+					"exists": true,
+					"saved_at": str(d.get("saved_at", "")),
+					"summary": str(d.get("summary", sid)),
+					"seed": str(d.get("galaxy_seed", "")),
+				})
+				continue
+		out.append({"slot_id": sid, "exists": false, "saved_at": "", "summary": "(Leer)", "seed": ""})
+	return out
+
+
+func has_any_save() -> bool:
+	for s in list_save_slots():
+		if bool(s.get("exists", false)):
+			return true
+	return false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -242,6 +477,11 @@ func start_new_career() -> void:
 	unlocked_lore = ["kestrel_rand", "cpc_customs", "freight_guild", "kobal_cartel", "kestrel_protocol"]
 	faction_rep = {"cpc_customs": 0, "freight_guild": 10, "kobal_cartel": 0}
 	teleporter_unlocked = false
+	unlocked_secret_systems.clear()
+	crew_story_hooks.clear()
+	custom_paint = {"enabled": false, "primary": "#DCE6F0", "secondary": "#2A3E59", "accent": "#22E3FF"}
+	pending_load_snapshot = {}
+	ensure_galaxy_generated(true)
 	hired_crew.clear()
 	_init_starter_crew()
 	EventBus.engine_changed.emit(active_engine_id)

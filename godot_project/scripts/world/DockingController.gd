@@ -64,6 +64,8 @@ var _current_zone_id: String = ""
 var _tug_phase: int = 1
 var _tug_pos: Vector2 = Vector2.ZERO
 var _pursuit_active: bool = false
+var current_nebula_depth: float = 0.0
+var nebula_evade_progress: float = 0.0
 var combat: PatrolCombat = null
 
 # Dynamic Ambient Docking Light Rig (Collar Beacon + 6 Sequenced Runway Strobe Lights + Tug Glow!)
@@ -84,6 +86,8 @@ func setup(p_ship: ShipEntity, p_contacts: Array, p_locations: Array = [], inclu
 	_setup_docking_ambient_lights()
 	if include_patrols:
 		_build_patrol_contacts()
+	else:
+		_build_frontier_patrols()
 	_hud = DockingHudOverlay.new()
 	_hud.name = "DockingHud"
 	add_child(_hud)
@@ -112,6 +116,8 @@ func load_system(p_contacts: Array, p_locations: Array, include_patrols: bool = 
 	_set_state(STATE_FREE_FLIGHT)
 	if include_patrols:
 		_build_patrol_contacts()
+	else:
+		_build_frontier_patrols()
 	queue_redraw()
 
 
@@ -270,6 +276,9 @@ func _build_patrol_contacts() -> void:
 			"scan_progress": 0.0,
 			"id_log_cooldown": 0.0,
 			"pursuit": false,
+			"searching": false,
+			"hunting_pirate": false,
+			"last_known_pos": Vector2.ZERO,
 			"pursuit_escape_timer": 0.0,
 			"inspect_cooldown": 0.0,
 			"decoy_slow_timer": 0.0,
@@ -278,73 +287,221 @@ func _build_patrol_contacts() -> void:
 		contacts.append(entry)
 
 
+## Spawns living Security-vs-Pirate patrol pairs in outer/procedural star systems (no Kestrel names!).
+func _build_frontier_patrols() -> void:
+	var sec_entry := {
+		"name": "SEKTOR-SICHERHEIT: 'WÄCHTER-1'",
+		"pos": Vector2(-1200, -1100),
+		"type": "patrol",
+		"tex_key": "npc_customs_cutter",
+		"size": 450.0,
+		"color": "#22E3FF",
+		"profile_m": 820.0,
+		"angle": 0.4,
+		"route": {"speed_ms": 115.0, "waypoints": [[-1600, -1200], [1800, -1400], [2100, 1200], [-1900, 1100]]},
+		"faction_id": "cpc_customs",
+		"disposition": "lawful",
+		"wp_idx": 1,
+		"cone_range": 680.0,
+		"cone_half": deg_to_rad(24.0),
+		"scan_strength": 0.65,
+		"scan_progress": 0.0,
+		"id_log_cooldown": 0.0,
+		"pursuit": false,
+		"searching": false,
+		"hunting_pirate": false,
+		"last_known_pos": Vector2.ZERO,
+		"pursuit_escape_timer": 0.0,
+		"inspect_cooldown": 0.0,
+		"decoy_slow_timer": 0.0,
+		"hp": 54,
+	}
+	var pir_entry := {
+		"name": "KOBAL-PLÜNDERER: 'BLITZJÄGER'",
+		"pos": Vector2(-400, -1350),
+		"type": "patrol",
+		"tex_key": "npc_kobal_raider",
+		"size": 520.0,
+		"color": "#FF3E8A",
+		"profile_m": 760.0,
+		"angle": -0.2,
+		"route": {"speed_ms": 122.0, "waypoints": [[-600, -1500], [2400, -900], [1600, 1800], [-2200, 1400]]},
+		"faction_id": "kobal_cartel",
+		"disposition": "hostile",
+		"wp_idx": 1,
+		"cone_range": 640.0,
+		"cone_half": deg_to_rad(28.0),
+		"scan_strength": 0.72,
+		"scan_progress": 0.0,
+		"id_log_cooldown": 0.0,
+		"pursuit": false,
+		"searching": false,
+		"hunting_pirate": false,
+		"last_known_pos": Vector2.ZERO,
+		"pursuit_escape_timer": 0.0,
+		"inspect_cooldown": 0.0,
+		"decoy_slow_timer": 0.0,
+		"hp": 44,
+	}
+	for pe in [sec_entry, pir_entry]:
+		_patrols.append(pe)
+		contacts.append(pe)
+
+
+## Spawns a named hostile rival (e.g. from a Rescued-Crew Betrayal Story Hook!) directly for a Space Duel!
+func spawn_hostile_duel_target(ship_label: String, spawn_pos: Vector2) -> Dictionary:
+	var rival := {
+		"name": "VERRÄTER: " + ship_label,
+		"pos": spawn_pos,
+		"type": "patrol",
+		"tex_key": "npc_kobal_raider",
+		"size": 560.0,
+		"color": "#FF3E56",
+		"profile_m": 900.0,
+		"angle": (ship.global_position - spawn_pos).angle() if ship != null else 0.0,
+		"route": {"speed_ms": 128.0, "waypoints": [[spawn_pos.x, spawn_pos.y], [spawn_pos.x + 900, spawn_pos.y - 600]]},
+		"faction_id": "kobal_cartel",
+		"disposition": "hostile",
+		"wp_idx": 1,
+		"cone_range": 980.0,
+		"cone_half": deg_to_rad(40.0),
+		"scan_strength": 1.4,
+		"scan_progress": 1.2,
+		"id_log_cooldown": 0.0,
+		"pursuit": true,
+		"searching": false,
+		"hunting_pirate": false,
+		"last_known_pos": ship.global_position if ship != null else Vector2.ZERO,
+		"pursuit_escape_timer": 0.0,
+		"inspect_cooldown": 0.0,
+		"decoy_slow_timer": 0.0,
+		"hp": 64,
+	}
+	_patrols.append(rival)
+	contacts.append(rival)
+	_pursuit_active = true
+	EventBus.patrol_pursuit_changed.emit(true, 1.0)
+	return rival
+
+
+func is_player_hidden_in_nebula() -> bool:
+	return current_nebula_depth >= 0.30 and not GameState.transponder_active
+
+
 func _step_patrols(delta: float) -> void:
 	if ship == null:
 		return
 	var ship_pos := ship.global_position
 	var ship_docked := (state == STATE_DOCKED or state == STATE_UNDOCKING)
+	var hidden_neb := is_player_hidden_in_nebula()
+	var any_pursuing := false
+	var best_evade := 0.0
+
 	for p in _patrols:
+		if bool(p.get("dead", false)):
+			continue
 		p["id_log_cooldown"] = maxf(0.0, float(p["id_log_cooldown"]) - delta)
 		p["inspect_cooldown"] = maxf(0.0, float(p["inspect_cooldown"]) - delta)
 		p["decoy_slow_timer"] = maxf(0.0, float(p["decoy_slow_timer"]) - delta)
+		p["hunting_pirate"] = false
 		var pos: Vector2 = p["pos"]
 		var heading: float = p["angle"]
 
 		if bool(p["pursuit"]):
-			# Abfang-Flug: direkt auf das Spielerschiff zu, schneller als die Route.
-			var to_ship := ship_pos - pos
-			var dist_ship := to_ship.length()
-			var desired := to_ship.angle() if dist_ship > 4.0 else heading
-			heading = lerp_angle(heading, desired, clampf(delta * 2.4, 0.0, 1.0))
-			var chase_speed := float(p["route"].get("speed_ms", 110.0)) * 1.55
-			if dist_ship < 480.0:
-				chase_speed *= 0.15 # Loitern neben dem Ziel während der Warnschuss-Sequenz (nicht rammen!)
-			pos += Vector2.RIGHT.rotated(heading) * chase_speed * delta
-			if ship_docked:
-				_end_pursuit(p, "Ziel angedockt — Patrouille kehrt zur Route zurück.")
-			elif dist_ship > float(p["cone_range"]) * 1.7:
-				p["pursuit_escape_timer"] = float(p["pursuit_escape_timer"]) + delta
-				if float(p["pursuit_escape_timer"]) > 8.0:
-					_end_pursuit(p, "Kontakt entsorgt — Verfolgung eingestellt.")
+			any_pursuing = true
+			var dist_ship := pos.distance_to(ship_pos)
+			# GTA-Style Nebula Stealth Hiding: dive into a Nebula with Transponder OFF -> pursuers lose visual & sweep last known spot!
+			if hidden_neb and dist_ship > 260.0:
+				p["searching"] = true
+				p["pursuit_escape_timer"] = float(p["pursuit_escape_timer"]) + delta * 1.45
+				best_evade = maxf(best_evade, clampf(float(p["pursuit_escape_timer"]) / 7.0, 0.0, 1.0))
+				var lkp: Vector2 = p.get("last_known_pos", pos)
+				var sweep_pt := lkp + Vector2(cos(float(Time.get_ticks_msec()) * 0.0012), sin(float(Time.get_ticks_msec()) * 0.0012)) * 280.0
+				heading = lerp_angle(heading, (sweep_pt - pos).angle(), clampf(delta * 1.8, 0.0, 1.0))
+				pos += Vector2.RIGHT.rotated(heading) * float(p["route"].get("speed_ms", 110.0)) * 0.85 * delta
+				if float(p["pursuit_escape_timer"]) >= 7.0:
+					p["searching"] = false
+					if GameState.wanted_stars > 0:
+						GameState.wanted_stars -= 1
+					_end_pursuit(p, "☁ IM NEBEL VERSTECKT! %s verliert deine Spur & bricht Verfolgung ab! (-1 Fahndungsstern)" % str(p["name"]))
+					p["pos"] = pos
+					p["angle"] = heading
+					continue
 			else:
-				p["pursuit_escape_timer"] = 0.0
-			if dist_ship <= INTERCEPT_RANGE and float(p["inspect_cooldown"]) <= 0.0 and not ship_docked:
-				p["inspect_cooldown"] = INTERCEPT_COOLDOWN
-				if combat != null:
-					# M3.5: Warnschuss-/Unterdrückungs-Sequenz (Lichtshow) vor der Inspektion.
-					combat.begin_intercept(p)
+				p["searching"] = false
+				p["last_known_pos"] = ship_pos
+				var to_ship := ship_pos - pos
+				var desired := to_ship.angle() if dist_ship > 4.0 else heading
+				heading = lerp_angle(heading, desired, clampf(delta * 2.4, 0.0, 1.0))
+				var chase_speed := float(p["route"].get("speed_ms", 110.0)) * 1.50
+				if dist_ship < 460.0:
+					chase_speed *= 0.18
+				pos += Vector2.RIGHT.rotated(heading) * chase_speed * delta
+				if ship_docked:
+					_end_pursuit(p, "Ziel angedockt — Patrouille kehrt zur Route zurück.")
+				elif dist_ship > maxf(float(p["cone_range"]) * 1.65, 1950.0):
+					p["pursuit_escape_timer"] = float(p["pursuit_escape_timer"]) + delta
+					best_evade = maxf(best_evade, clampf(float(p["pursuit_escape_timer"]) / 7.5, 0.0, 1.0))
+					if float(p["pursuit_escape_timer"]) >= 7.5:
+						_end_pursuit(p, "💨 ABGEHÄNGT! Du bist %s entkommen — Verfolgung abgebrochen!" % str(p["name"]))
 				else:
-					EventBus.log_message.emit("ZOLL", "%s: \"Unidentifizierter Kurs! Stoppen Sie sofort — Enter-Kontrolle wird eingeleitet!\"" % str(p["name"]))
-					ship.start_customs_inspection()
+					p["pursuit_escape_timer"] = maxf(0.0, float(p["pursuit_escape_timer"]) - delta * 0.6)
+				if dist_ship <= INTERCEPT_RANGE and float(p["inspect_cooldown"]) <= 0.0 and not ship_docked:
+					p["inspect_cooldown"] = INTERCEPT_COOLDOWN
+					if combat != null:
+						combat.begin_intercept(p)
+					else:
+						EventBus.log_message.emit("ZOLL", "%s: \"Unidentifizierter Kurs! Stoppen Sie sofort — Enter-Kontrolle wird eingeleitet!\"" % str(p["name"]))
+						ship.start_customs_inspection()
 		else:
-			# Routen-Flug (Loop) mit Decoy-Verzögerung, wenn ein driftender Köder im Kegel lag.
-			var wps: Array = p["route"].get("waypoints", [])
-			var idx: int = int(p["wp_idx"])
-			var wp_arr: Array = wps[idx % wps.size()]
-			var target := Vector2(float(wp_arr[0]), float(wp_arr[1]))
-			var to_wp := target - pos
-			if to_wp.length() < 26.0:
-				p["wp_idx"] = (idx + 1) % wps.size()
-				var wp_next: Array = wps[int(p["wp_idx"]) % wps.size()]
-				target = Vector2(float(wp_next[0]), float(wp_next[1]))
-				to_wp = target - pos
-			var route_speed := float(p["route"].get("speed_ms", 50.0))
-			if float(p["decoy_slow_timer"]) > 0.0:
-				route_speed *= 0.4
-			heading = lerp_angle(heading, to_wp.angle(), clampf(delta * 1.8, 0.0, 1.0))
-			pos += Vector2.RIGHT.rotated(heading) * route_speed * delta
+			# Living Ecosystem: Lawful Patrols spot & actively chase Hostile Pirates across the sector (drawing them away on radar)!
+			var chase_pirate: Dictionary = {}
+			if str(p.get("disposition", "")) == "lawful":
+				var best_pd := 1850.0
+				for other in _patrols:
+					if other == p or bool(other.get("dead", false)) or str(other.get("disposition", "")) != "hostile":
+						continue
+					var pd := pos.distance_to(other["pos"])
+					if pd < best_pd:
+						best_pd = pd
+						chase_pirate = other
+
+			if not chase_pirate.is_empty():
+				p["hunting_pirate"] = true
+				var to_pir: Vector2 = (chase_pirate["pos"] as Vector2) - pos
+				heading = lerp_angle(heading, to_pir.angle(), clampf(delta * 2.2, 0.0, 1.0))
+				var hunt_spd := float(p["route"].get("speed_ms", 110.0)) * 1.32
+				if to_pir.length() < 340.0:
+					hunt_spd *= 0.45
+				pos += Vector2.RIGHT.rotated(heading) * hunt_spd * delta
+			else:
+				var wps: Array = p["route"].get("waypoints", [])
+				var idx: int = int(p["wp_idx"])
+				var wp_arr: Array = wps[idx % wps.size()]
+				var target := Vector2(float(wp_arr[0]), float(wp_arr[1]))
+				var to_wp := target - pos
+				if to_wp.length() < 26.0:
+					p["wp_idx"] = (idx + 1) % wps.size()
+					var wp_next: Array = wps[int(p["wp_idx"]) % wps.size()]
+					target = Vector2(float(wp_next[0]), float(wp_next[1]))
+					to_wp = target - pos
+				var route_speed := float(p["route"].get("speed_ms", 50.0))
+				if float(p["decoy_slow_timer"]) > 0.0:
+					route_speed *= 0.4
+				heading = lerp_angle(heading, to_wp.angle(), clampf(delta * 1.8, 0.0, 1.0))
+				pos += Vector2.RIGHT.rotated(heading) * route_speed * delta
 
 		p["pos"] = pos
 		p["angle"] = heading
 
-		if ship_docked:
-			p["scan_progress"] = maxf(0.0, float(p["scan_progress"]) - delta * 0.5)
+		if ship_docked or hidden_neb:
+			p["scan_progress"] = maxf(0.0, float(p["scan_progress"]) - delta * 0.75)
 			continue
 
-		# Sichtkegel-Scan: Transponder, Cold-Coast, Sensor-Profil & Pod-Scan-Schatten.
 		var to_scan := ship_pos - pos
 		var scan_dist := to_scan.length()
-		if scan_dist > float(p["cone_range"]):
+		var eff_cone := float(p["cone_range"]) * (1.0 - current_nebula_depth * 0.62)
+		if scan_dist > eff_cone:
 			p["scan_progress"] = maxf(0.0, float(p["scan_progress"]) - delta * 0.35)
 			continue
 		var ang_err := absf(wrapf(to_scan.angle() - heading, -PI, PI))
@@ -354,7 +511,7 @@ func _step_patrols(delta: float) -> void:
 
 		var gain := float(p["scan_strength"])
 		if _pods_block_los(pos, ship_pos):
-			gain *= 0.22 # Drift-Pod wirft Scan-Schatten auf den Rumpf!
+			gain *= 0.22
 		if GameState.transponder_active:
 			gain *= 1.0
 		else:
@@ -371,8 +528,8 @@ func _step_patrols(delta: float) -> void:
 				EventBus.log_message.emit("ZOLL", "%s hat deine Transponder-ID — legale Fahrt freigegeben." % str(p["name"]))
 		elif str(p["disposition"]) != "friendly":
 			if float(p["scan_progress"]) >= 1.0 and not bool(p["pursuit"]):
+				p["last_known_pos"] = ship_pos
 				_start_pursuit(p)
-			# Driftender Köder mit illegaler Ware im Kegel? Patrouille bleibt kurz hängen.
 			if float(p["decoy_slow_timer"]) <= 0.0:
 				for pod in _pods:
 					if pod.retrieved or pod.investigated or not pod.illegal:
@@ -382,6 +539,7 @@ func _step_patrols(delta: float) -> void:
 						p["decoy_slow_timer"] = 5.0
 						EventBus.log_message.emit("KART", "%s untersucht den driftenden Container — dein echter Kurs liegt im Schatten!" % str(p["name"]))
 						break
+	nebula_evade_progress = best_evade if any_pursuing else 0.0
 
 
 func _start_pursuit(p: Dictionary) -> void:
@@ -488,9 +646,10 @@ func effective_sensor_profile_m() -> float:
 # Haupt-Schleife
 # ---------------------------------------------------------------------------
 
-func step(delta: float) -> void:
+func step(delta: float, nebula_depth: float = 0.0) -> void:
 	if ship == null:
 		return
+	current_nebula_depth = nebula_depth
 	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
 	_step_location_kinematics(delta)
 	_step_patrols(delta)

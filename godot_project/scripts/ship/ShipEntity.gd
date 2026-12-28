@@ -13,6 +13,7 @@ extends Node2D
 ##     and sweeping crimson `RED_ALERT` boarding emergency strobes!).
 
 const ROOF_SHADER_PATH := "res://assets/shaders/roof_holo_sweep.gdshader"
+const SHIELD_SHADER_PATH := "res://assets/shaders/energy_shield.gdshader"
 
 const INTERIOR_TILE_PATHS := {
 	"floor_standard": "res://assets/tilesets/interior/floor_standard.png",
@@ -112,6 +113,16 @@ var _corridor_lights: Array = []   # [{node: PointLight2D, phase: float, gp: Vec
 var _reactor_lights: Array[PointLight2D] = []
 var _thruster_lights: Array[PointLight2D] = []
 var _accent_lights: Array[PointLight2D] = []
+var _disco_lights: Array[PointLight2D] = []
+var _nav_port_light: PointLight2D = null
+var _nav_stbd_light: PointLight2D = null
+var _nav_tail_light: PointLight2D = null
+var _nav_strobe_layer: Node2D = null
+var _shield_rect: ColorRect = null
+var _shield_mat: ShaderMaterial = null
+var _shield_ratio: float = 1.0
+var _shield_flash: float = 0.0
+var _shield_hit_angle: float = 0.0
 
 var _int_tex: Dictionary = {}
 var _hull_tex: Dictionary = {}
@@ -188,6 +199,25 @@ func _ready() -> void:
 	_graze_light.range_z_max = 10.0
 	_graze_light.enabled = false
 	add_child(_graze_light)
+
+	# v0.1.2: Transponder-linked Port-Red / Starboard-Green / Tail-White Navigation Strobes (cast light on hull!)
+	_nav_strobe_layer = Node2D.new()
+	_nav_strobe_layer.name = "NavStrobeLayer"
+	_nav_strobe_layer.z_index = 27
+	_nav_strobe_layer.draw.connect(_draw_nav_strobes)
+	add_child(_nav_strobe_layer)
+
+	# v0.1.2: Dynamic Energy Shield Ripple Dome (`energy_shield.gdshader`)
+	_shield_rect = ColorRect.new()
+	_shield_rect.name = "EnergyShieldDome"
+	_shield_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_rect.z_index = 28
+	_shield_rect.visible = false
+	if ResourceLoader.exists(SHIELD_SHADER_PATH):
+		_shield_mat = ShaderMaterial.new()
+		_shield_mat.shader = load(SHIELD_SHADER_PATH)
+		_shield_rect.material = _shield_mat
+	add_child(_shield_rect)
 
 	EventBus.livery_changed.connect(_on_livery_changed)
 	EventBus.engine_changed.connect(func(_eid: String): _recompute_metrics(); queue_redraw())
@@ -271,6 +301,8 @@ func _load_sculpted_hull_canvas_tex() -> void:
 		var norm := PortraitRenderer.load_tex(grid.hull_normal_path)
 		if norm != null:
 			ct.normal_texture = norm
+	ct.specular_shininess = 0.62
+	ct.specular_color = Color(0.80, 0.92, 1.0, 1.0)
 	_sculpted_hull_tex = ct
 
 
@@ -278,10 +310,11 @@ func load_ship(ship_id: String) -> void:
 	if not grid.load_from_catalog(ship_id):
 		return
 	GameState.active_ship_id = ship_id
-	_livery = DataRegistry.get_livery(GameState.active_livery_id)
+	_livery = GameState.get_effective_livery()
 	alert_mode = "NORMAL"
 	_load_sculpted_hull_canvas_tex()
 	_sync_roof_shader_params()
+	_sync_shield_bounds()
 	if inspector != null:
 		inspector.visible = false
 		inspector.state = InspectorUnit.State.IDLE
@@ -345,6 +378,10 @@ func _rebuild_interior_lights() -> void:
 	_reactor_lights.clear()
 	_thruster_lights.clear()
 	_accent_lights.clear()
+	_disco_lights.clear()
+	_nav_port_light = null
+	_nav_stbd_light = null
+	_nav_tail_light = null
 
 	# 1. Corridor Ceiling Lamps (spaced cleanly every ~3 corridor tiles so corridors glow smoothly!)
 	var placed_corridor: Array[Vector2i] = []
@@ -395,6 +432,85 @@ func _rebuild_interior_lights() -> void:
 		tlt.range_z_max = 30
 		lights_root.add_child(tlt)
 		_thruster_lights.append(tlt)
+
+	# 7. Interior Console Monitor Display Glow & Vibrant Leisure Module Lights (Arcade, Hydro-Tub, Lounge, Disco!)
+	for cgp in grid.find_all_tiles_of_type("CONSOLE"):
+		_accent_lights.append(_make_interior_light(grid.tile_to_local_center(cgp), Color("#38D9FF"), 0.24, 1.35))
+	for mgp in grid.installed_modules.keys():
+		var mid := str(grid.installed_modules[mgp])
+		var mp := grid.tile_to_local_center(mgp)
+		if mid == "mod_arcade_cabinet":
+			_accent_lights.append(_make_interior_light(mp, Color("#FF4D9E"), 0.42, 1.85))
+		elif mid == "mod_hydro_tub":
+			_accent_lights.append(_make_interior_light(mp, Color("#24F2E0"), 0.40, 1.95))
+		elif mid == "mod_chill_lounge":
+			_accent_lights.append(_make_interior_light(mp, Color("#FFB84A"), 0.34, 1.85))
+		elif mid == "mod_disco_floor":
+			var dlt := _make_interior_light(mp, Color("#FF3E8A"), 0.58, 2.50)
+			_disco_lights.append(dlt)
+
+	# 8. Transponder-Linked Port-Red (-Y) / Starboard-Green (+Y) / Tail-White Navigation Strobes (cast colored light on hull!)
+	var hr := _get_sculpted_hull_rect()
+	var port_p := Vector2(hr.size.x * 0.05, hr.position.y + 22.0)
+	var stbd_p := Vector2(hr.size.x * 0.05, hr.end.y - 22.0)
+	var tail_p := Vector2(hr.position.x + 26.0, 0.0)
+	_nav_port_light = _make_exterior_strobe_light(port_p, Color("#FF2A3C"), 2.4)
+	_nav_stbd_light = _make_exterior_strobe_light(stbd_p, Color("#26FF78"), 2.4)
+	_nav_tail_light = _make_exterior_strobe_light(tail_p, Color("#EEF8FF"), 2.1)
+
+
+func _make_exterior_strobe_light(local_pos: Vector2, col: Color, scale_val: float) -> PointLight2D:
+	var lt := PointLight2D.new()
+	lt.texture = _light_radial_tex
+	lt.position = local_pos
+	lt.color = col
+	lt.energy = 0.0
+	lt.texture_scale = scale_val
+	lt.height = 42.0
+	lt.range_z_min = -12
+	lt.range_z_max = 35
+	lights_root.add_child(lt)
+	return lt
+
+
+func _sync_shield_bounds() -> void:
+	if _shield_rect == null:
+		return
+	var hr := _get_sculpted_hull_rect().grow(38.0)
+	_shield_rect.position = hr.position
+	_shield_rect.size = hr.size
+
+
+func update_shield_visual(ratio: float, hit_flash: float, hit_angle: float) -> void:
+	_shield_ratio = clampf(ratio, 0.0, 1.0)
+	if hit_flash > 0.0:
+		_shield_flash = maxf(_shield_flash, hit_flash)
+		_shield_hit_angle = hit_angle
+	_sync_shield_bounds()
+	if _shield_rect != null and _shield_mat != null:
+		_shield_rect.visible = (_shield_flash > 0.02) or (roof_alpha > 0.5 and _shield_ratio < 0.98 and _shield_ratio > 0.01)
+		var scol := Color("#22E3FF") if _shield_ratio > 0.5 else (Color("#F2B134") if _shield_ratio > 0.25 else Color("#FF3E56"))
+		_shield_mat.set_shader_parameter("shield_color", scol)
+		_shield_mat.set_shader_parameter("shield_ratio", _shield_ratio)
+		_shield_mat.set_shader_parameter("hit_flash", _shield_flash)
+		_shield_mat.set_shader_parameter("hit_angle", _shield_hit_angle)
+
+
+func _draw_nav_strobes() -> void:
+	if not GameState.transponder_active:
+		return
+	var hr := _get_sculpted_hull_rect()
+	var port_p := Vector2(hr.size.x * 0.05, hr.position.y + 22.0)
+	var stbd_p := Vector2(hr.size.x * 0.05, hr.end.y - 22.0)
+	var tail_p := Vector2(hr.position.x + 26.0, 0.0)
+	var blink := 1.0 if fmod(_spark_anim, 1.35) < 0.22 else 0.22
+	var tail_b := 1.0 if (fmod(_spark_anim + 0.55, 1.35) < 0.14) else 0.08
+	_nav_strobe_layer.draw_circle(port_p, 8.5 * blink + 3.0, Color(1.0, 0.16, 0.24, 0.45 * blink))
+	_nav_strobe_layer.draw_circle(port_p, 3.8, Color(1.0, 0.35, 0.40, 0.95))
+	_nav_strobe_layer.draw_circle(stbd_p, 8.5 * blink + 3.0, Color(0.15, 1.0, 0.46, 0.45 * blink))
+	_nav_strobe_layer.draw_circle(stbd_p, 3.8, Color(0.35, 1.0, 0.62, 0.95))
+	_nav_strobe_layer.draw_circle(tail_p, 7.5 * tail_b + 2.0, Color(0.92, 0.98, 1.0, 0.65 * tail_b))
+	_nav_strobe_layer.draw_circle(tail_p, 3.0, Color(1.0, 1.0, 1.0, 0.85 * tail_b + 0.15))
 
 
 func _make_interior_light(local_pos: Vector2, col: Color, energy_val: float, scale_val: float) -> PointLight2D:
@@ -458,6 +574,33 @@ func _update_dynamic_lighting() -> void:
 			var heat := clampf(thrust_active, 0.0, 1.0)
 			tlt.color = exhaust_col.lerp(Color("#FFE8B0"), heat * 0.28)
 			tlt.energy = (0.22 if interior_vis > 0.5 else 0.56) + thrust_active * 1.15 + 0.08 * sin(_spark_anim * 22.0)
+
+	# Vibrant RGB Rainbow Party Lighting on Mini-Disco Floors!
+	for d_idx in range(_disco_lights.size()):
+		var dlt := _disco_lights[d_idx]
+		if is_instance_valid(dlt):
+			dlt.enabled = interior_vis > 0.02
+			var hue := fmod(_spark_anim * 0.42 + float(d_idx) * 0.33, 1.0)
+			dlt.color = Color.from_hsv(hue, 0.82, 1.0)
+			dlt.energy = (0.48 + 0.24 * sin(_spark_anim * 8.0)) * interior_vis
+
+	# Transponder-Linked Wingtip Red/Green + Tail White Navigation Strobe Lights (OFF when Transponder OFF!)
+	var tp_on := GameState.transponder_active
+	var strobe_on := 1.0 if fmod(_spark_anim, 1.35) < 0.22 else 0.18
+	var tail_on := 1.0 if fmod(_spark_anim + 0.55, 1.35) < 0.14 else 0.0
+	if _nav_port_light != null and is_instance_valid(_nav_port_light):
+		_nav_port_light.enabled = tp_on
+		_nav_port_light.energy = 1.35 * strobe_on if tp_on else 0.0
+	if _nav_stbd_light != null and is_instance_valid(_nav_stbd_light):
+		_nav_stbd_light.enabled = tp_on
+		_nav_stbd_light.energy = 1.35 * strobe_on if tp_on else 0.0
+	if _nav_tail_light != null and is_instance_valid(_nav_tail_light):
+		_nav_tail_light.enabled = tp_on
+		_nav_tail_light.energy = 1.15 * tail_on if tp_on else 0.0
+	if _nav_strobe_layer != null:
+		_nav_strobe_layer.visible = tp_on
+		if tp_on:
+			_nav_strobe_layer.queue_redraw()
 
 
 func pulse_graze(color: Color, strength: float = 1.0, from_pos: Vector2 = Vector2.ZERO) -> void:
@@ -612,8 +755,8 @@ func _sync_roof_shader_params() -> void:
 		_skirt_mat.set_shader_parameter("enable_sweep", false)
 
 
-func _on_livery_changed(livery_id: String) -> void:
-	_livery = DataRegistry.get_livery(livery_id)
+func _on_livery_changed(_livery_id: String) -> void:
+	_livery = GameState.get_effective_livery()
 	_sync_roof_shader_params()
 	queue_redraw()
 	exterior_skirt_layer.queue_redraw()
@@ -972,6 +1115,9 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 		set_alert_mode("RED_ALERT")
 
 	_update_dynamic_lighting()
+	if _shield_flash > 0.0:
+		_shield_flash = maxf(0.0, _shield_flash - delta * 2.4)
+		update_shield_visual(_shield_ratio, 0.0, _shield_hit_angle)
 
 	# M3.5: Grazing-Glow klingt ab (läuft auch bei Physik-Lock/Pause).
 	if _graze_alpha > 0.0:
@@ -1360,17 +1506,38 @@ func _draw() -> void:
 		else:
 			draw_rect(cr, Color("#F2B134"))
 
-	# 6. Build-Mode Placement Preview Ghost OR Playtest Mouseover Highlight!
-	if not build_module_id.is_empty() and grid.is_in_bounds(hover_tile):
-		var chk := grid.can_place_module(build_module_id, hover_tile)
-		var ok := bool(chk["ok"])
-		var bcol := Color("#3CE89E") if ok else Color("#E63956")
-		var br := Rect2(Vector2(hover_tile.x * ts, hover_tile.y * ts) - half, Vector2(ts, ts))
-		draw_rect(br, Color(bcol.r, bcol.g, bcol.b, 0.26))
-		var btex: Texture2D = _mod_tex.get(build_module_id)
-		if btex != null:
-			draw_texture_rect(btex, br, false, Color(1, 1, 1, 0.78 if ok else 0.35))
-		draw_rect(br.grow(1.0), bcol, false, 2.4)
+	# 6. Color-Coded Outfitting Slot Highlights + Build-Mode Placement Ghost OR Mouseover Highlight!
+	if not build_module_id.is_empty():
+		var mdef_b := DataRegistry.get_by_id("ship_modules", build_module_id)
+		var is_ext_b := str(mdef_b.get("slot_type", "")) == "EXTERNAL_HARDPOINT"
+		var cat_col := Color(str(mdef_b.get("category_color", "#F2B134" if is_ext_b else "#3CE89E")))
+		var slot_pulse := 0.20 + 0.14 * sin(_spark_anim * 6.5)
+		if is_ext_b:
+			for hp in grid.hardpoints.values():
+				var hgp: Vector2i = hp["grid_pos"]
+				if str(hp.get("cargo_uid", "")).is_empty() and str(hp.get("module_id", "")).is_empty():
+					var hbr := Rect2(Vector2(hgp.x * ts, hgp.y * ts) - half, Vector2(ts, ts))
+					draw_rect(hbr, Color(cat_col.r, cat_col.g, cat_col.b, slot_pulse + 0.10))
+					draw_rect(hbr.grow(2.0), cat_col, false, 2.2)
+		else:
+			for fy in range(grid.height):
+				for fx in range(grid.width):
+					var fgp := Vector2i(fx, fy)
+					var ftt := grid.get_tile(fgp)
+					if (ftt == "FLOOR" or ftt == "ENGINE_FLOOR") and grid.get_cargo_at(fgp).is_empty() and not grid.installed_modules.has(fgp):
+						var fbr := Rect2(Vector2(fx * ts, fy * ts) - half, Vector2(ts, ts))
+						draw_rect(fbr.grow(-2.0), Color(cat_col.r, cat_col.g, cat_col.b, slot_pulse * 0.55))
+						draw_rect(fbr.grow(-2.0), Color(cat_col.r, cat_col.g, cat_col.b, 0.55), false, 1.2)
+		if grid.is_in_bounds(hover_tile):
+			var chk := grid.can_place_module(build_module_id, hover_tile)
+			var ok := bool(chk["ok"])
+			var bcol := cat_col if ok else Color("#E63956")
+			var br := Rect2(Vector2(hover_tile.x * ts, hover_tile.y * ts) - half, Vector2(ts, ts))
+			draw_rect(br, Color(bcol.r, bcol.g, bcol.b, 0.34))
+			var btex: Texture2D = _mod_tex.get(build_module_id)
+			if btex != null:
+				draw_texture_rect(btex, br, false, Color(1, 1, 1, 0.85 if ok else 0.35))
+			draw_rect(br.grow(1.5), bcol, false, 2.6)
 	elif grid.is_in_bounds(hover_tile) and grid.get_tile(hover_tile) != "VOID":
 		var hr := Rect2(Vector2(hover_tile.x * ts, hover_tile.y * ts) - half, Vector2(ts, ts))
 		var pulse := 0.20 + 0.10 * sin(_spark_anim * 6.0)

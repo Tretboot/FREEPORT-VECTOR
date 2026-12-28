@@ -15,11 +15,15 @@ extends Node
 signal event_announced(title: String, detail: String, accent_hex: String, world_pos: Vector2)
 signal ion_surge_triggered(strength: float)
 
+const NEBULA_SHADER_PATH := "res://assets/shaders/nebula_cloud.gdshader"
+
 var nebulae: Array[Dictionary] = []
 var active_event: Dictionary = {}
 var current_nebula_depth: float = 0.0
 var current_nebula_name: String = ""
 var ion_flash_alpha: float = 0.0
+var _nebula_visuals_root: Node2D = null
+var _nebula_shader: Shader = null
 
 var _event_timer: float = 28.0
 var _ion_pulse_timer: float = 0.0
@@ -50,13 +54,70 @@ func setup_for_system(system_id: String) -> void:
 				_make_nebula("SOLIS-KORONA-SCHLEIER", Vector2(1800, 1250), 1380.0, "#3CE89E"),
 				_make_nebula("AEGIS-STAUBBAND", Vector2(-2200, -950), 1280.0, "#22E3FF"),
 			]
-		_:
-			# Kestrel-Rand (Home System)
+		"secret_battlefield":
 			nebulae = [
-				_make_nebula("KESTREL-IONENSCHLEIER", Vector2(-1350, -1050), 1380.0, "#22E3FF"),
-				_make_nebula("DRIFT-PLASMANEBEL", Vector2(-1950, 1450), 1520.0, "#FF3E8A"),
-				_make_nebula("GOLDSTAUB-ANOMALIE", Vector2(2350, 420), 1280.0, "#F2B134"),
+				_make_nebula("SCHLACHTFELD-ASCHEWOLKE", Vector2(-1200, 400), 1750.0, "#FF6854"),
+				_make_nebula("TRÜMMER-IONENNEBEL", Vector2(1650, -750), 1520.0, "#F2B134"),
 			]
+		"secret_smuggler_haven":
+			nebulae = [
+				_make_nebula("SCHATTEN-SCHLEIER", Vector2(-900, 800), 1950.0, "#FF3E8A"),
+				_make_nebula("SCHWARZMARKT-NEBEL", Vector2(1800, 300), 1650.0, "#A855F7"),
+			]
+		"secret_research_rift":
+			nebulae = [
+				_make_nebula("PULSAR-RISS-NEBEL", Vector2(-1100, -600), 1850.0, "#22E3FF"),
+				_make_nebula("QUANTEN-KORONA", Vector2(1700, 900), 1600.0, "#3CE89E"),
+			]
+		_:
+			# Kestrel-Rand & procedural frontier systems
+			var sys_d := GameState.get_system_by_id(system_id)
+			var acc := str(sys_d.get("accent_color", "#22E3FF"))
+			nebulae = [
+				_make_nebula("KESTREL-IONENSCHLEIER" if system_id == "kestrel_rand" else "SEKTOR-IONENSCHLEIER", Vector2(-1350, -1050), 1420.0, acc),
+				_make_nebula("DRIFT-PLASMANEBEL" if system_id == "kestrel_rand" else "PLASMA-SCHLEIER", Vector2(-1950, 1450), 1560.0, "#FF3E8A"),
+				_make_nebula("GOLDSTAUB-ANOMALIE" if system_id == "kestrel_rand" else "STAUB-NEBEL", Vector2(2350, 420), 1320.0, "#F2B134"),
+			]
+	_rebuild_nebula_shader_nodes()
+
+
+func attach_nebula_visuals(parent_world: Node2D) -> void:
+	if _nebula_visuals_root != null and is_instance_valid(_nebula_visuals_root):
+		_nebula_visuals_root.queue_free()
+	_nebula_visuals_root = Node2D.new()
+	_nebula_visuals_root.name = "VolumetricNebulaShaders"
+	_nebula_visuals_root.z_index = -46
+	parent_world.add_child(_nebula_visuals_root)
+	if _nebula_shader == null and ResourceLoader.exists(NEBULA_SHADER_PATH):
+		_nebula_shader = load(NEBULA_SHADER_PATH)
+	_rebuild_nebula_shader_nodes()
+
+
+func _rebuild_nebula_shader_nodes() -> void:
+	if _nebula_visuals_root == null or not is_instance_valid(_nebula_visuals_root):
+		return
+	for ch in _nebula_visuals_root.get_children():
+		ch.queue_free()
+	if _nebula_shader == null:
+		return
+	for i in range(nebulae.size()):
+		var neb: Dictionary = nebulae[i]
+		var npos: Vector2 = neb["pos"]
+		var nr: float = float(neb["radius"])
+		var col := Color(str(neb["color"]))
+		var rect := ColorRect.new()
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.position = npos - Vector2(nr * 1.18, nr * 1.18)
+		rect.size = Vector2(nr * 2.36, nr * 2.36)
+		var mat := ShaderMaterial.new()
+		mat.shader = _nebula_shader
+		mat.set_shader_parameter("nebula_color", col)
+		mat.set_shader_parameter("core_color", col.lightened(0.45))
+		mat.set_shader_parameter("seed_offset", float(i) * 3.7 + float(str(neb["name"]).hash() % 97) * 0.1)
+		mat.set_shader_parameter("density", 0.92)
+		mat.set_shader_parameter("flow_speed", 0.042)
+		rect.material = mat
+		_nebula_visuals_root.add_child(rect)
 
 
 func _make_nebula(title: String, pos: Vector2, radius: float, color_hex: String) -> Dictionary:
@@ -175,21 +236,14 @@ func _roll_random_event(ship_pos: Vector2) -> void:
 
 
 func draw_nebulae_and_events(canvas: Node2D, anim_t: float, font: Font, lbl_sz: int) -> void:
-	# 1. Multi-layer Glowing Ion-Nebulae + Drifting Luminous Spores!
+	# 1. Volumetric Nebula Overlay Accents: Subtle tactical contour + drifting glowing spores!
+	# (The main wispy domain-warped nebula clouds are rendered by `nebula_cloud.gdshader` quads!)
 	for neb in nebulae:
 		var npos: Vector2 = neb["pos"]
 		var nr: float = float(neb["radius"])
 		var col := Color(str(neb["color"]))
-		# Outer soft nebula veil
-		canvas.draw_circle(npos, nr, Color(col.r, col.g, col.b, 0.085))
-		for w in neb["wisps"]:
-			var wp: Vector2 = npos + (w["off"] as Vector2)
-			var wr: float = float(w["r"])
-			var a_mul: float = float(w["a_mul"])
-			canvas.draw_circle(wp, wr, Color(col.r, col.g, col.b, 0.075 * a_mul))
-			canvas.draw_circle(wp, wr * 0.55, Color(col.r, col.g, col.b, 0.065 * a_mul))
-		# Soft glowing boundary arc & label
-		canvas.draw_arc(npos, nr, 0.0, TAU, 72, Color(col.r, col.g, col.b, 0.24), 2.2)
+		# Subtle tactical radar perimeter ring (no flat opaque circle!)
+		canvas.draw_arc(npos, nr * 0.96, 0.0, TAU, 72, Color(col.r, col.g, col.b, 0.18), 1.6)
 		# Drifting luminous ion spores inside nebula
 		for sp in neb["spores"]:
 			var ph: float = float(sp["ph"])
@@ -199,7 +253,7 @@ func draw_nebulae_and_events(canvas: Node2D, anim_t: float, font: Font, lbl_sz: 
 			var r_sp: float = float(sp["r"])
 			canvas.draw_circle(spp, r_sp * 2.4, Color(col.r, col.g, col.b, 0.22 * glow))
 			canvas.draw_circle(spp, r_sp, Color(0.95, 0.99, 1.0, 0.45 + 0.50 * glow))
-		canvas.draw_string(font, npos + Vector2(-nr * 0.35, -nr * 0.82), "☁ %s [STEALTH-NEBEL]" % str(neb["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color(col.r, col.g, col.b, 0.78))
+		canvas.draw_string(font, npos + Vector2(-nr * 0.35, -nr * 0.82), "☁ %s [STEALTH-NEBEL]" % str(neb["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color(col.r, col.g, col.b, 0.82))
 
 	# 2. Active Unclaimed Random Event Beacon!
 	if not active_event.is_empty() and not bool(active_event.get("claimed", true)):

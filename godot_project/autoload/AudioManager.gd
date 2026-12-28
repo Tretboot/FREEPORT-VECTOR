@@ -777,3 +777,50 @@ func _on_surrender_offer_audio(_faction_id: String) -> void:
 	# M3.5: Piraten-Funk — komisches Blönken für die Unterhandlung (M4: Kaperei).
 	play_sfx("comms_blip", 0.92, -4.0)
 	play_sfx("comms_blip", 1.22, -5.0)
+
+
+## Ben-Burtt-Inspired Layered Doppler Starship Flyby Whoosh for 3D Planet Landings!
+## Dynamically pitched & shaped by the player's installed Engine profile (16-bit signed WAV!).
+func play_doppler_flyby(engine_id: String = "") -> void:
+	var ed := DataRegistry.get_by_id("engines", engine_id if not engine_id.is_empty() else GameState.active_engine_id)
+	var base_pitch := clampf(float(ed.get("pitch_base", 1.0)), 0.55, 1.65)
+	var rate := 22050
+	var dur := 1.85
+	var n := int(float(rate) * dur)
+	var pcm := PackedByteArray()
+	pcm.resize(n * 2)
+	var ph_turb := 0.0
+	var ph_sub := 0.0
+	var ph_harm := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99123 + engine_id.hash()
+	var lp_noise := 0.0
+	for i in range(n):
+		var u := float(i) / float(n)
+		# Classic Doppler curve: high approach pitch -> rapid pass-by pitch drop around u = 0.46!
+		var doppler := 1.52 - 0.92 * (1.0 / (1.0 + exp(-(u - 0.46) * 10.5)))
+		var env := sin(clampf(u, 0.0, 1.0) * PI)
+		env = pow(env, 0.85) * (0.45 + 0.55 * exp(-pow((u - 0.46) * 3.8, 2.0)))
+		var f_turb := (240.0 * base_pitch) * doppler
+		var f_sub := (68.0 * base_pitch) * doppler
+		ph_turb += TAU * f_turb / float(rate)
+		ph_sub += TAU * f_sub / float(rate)
+		ph_harm += TAU * (f_turb * 2.03) / float(rate)
+		var raw_n := rng.randf_range(-1.0, 1.0)
+		lp_noise = lp_noise * 0.86 + raw_n * 0.14
+		var s := (sin(ph_turb) * 0.32 + sin(ph_sub) * 0.36 + sin(ph_harm) * 0.14 + lp_noise * 0.42) * env * 0.72
+		var q := clampi(int(round(s * 32767.0)), -32767, 32767)
+		pcm[i * 2] = q & 0xFF
+		pcm[i * 2 + 1] = (q >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = pcm
+	var p := AudioStreamPlayer.new()
+	p.stream = wav
+	p.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+	p.volume_db = -3.5
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()

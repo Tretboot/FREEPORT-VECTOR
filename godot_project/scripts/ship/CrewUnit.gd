@@ -577,7 +577,28 @@ func _run_autonomous_crew_life() -> void:
 			show_bubble(lines[_rng.randi() % lines.size()], 2.8)
 		return
 
-	# Unassigned ("FREI") crew roam the ship autonomously checking consoles, cargo, or stirring funny micro-chaos!
+	# Unassigned ("FREI") crew visit installed vibrant Leisure Modules (Arcade, Spa Tub, Lounge, Mini-Disco) or roam!
+	var leisure_spots: Array[Dictionary] = []
+	for mgp in grid_data.installed_modules.keys():
+		var mid := str(grid_data.installed_modules[mgp])
+		if mid in ["mod_arcade_cabinet", "mod_hydro_tub", "mod_chill_lounge", "mod_disco_floor"]:
+			leisure_spots.append({"gp": mgp, "id": mid})
+	if not leisure_spots.is_empty() and _rng.randf() < 0.62:
+		var spot: Dictionary = leisure_spots[_rng.randi() % leisure_spots.size()]
+		command_move_to(spot["gp"], false)
+		match str(spot["id"]):
+			"mod_arcade_cabinet":
+				show_bubble("🕹 Neuer Highscore an der Konsole!", 3.2)
+			"mod_hydro_tub":
+				hp = minf(max_hp, hp + 18.0)
+				show_bubble("🛁 Ahhh, heißes Thermal-Bad! (+HP)", 3.4)
+			"mod_chill_lounge":
+				show_bubble("☕ Beste Chillout-Lounge im Sektor!", 3.2)
+			"mod_disco_floor":
+				trigger_overdrive(6.0)
+				show_bubble("🕺 Mini-Disco-Pause! Ab auf die Tanzfläche!", 3.5)
+		return
+
 	var roll := _rng.randf()
 	if roll < 0.48:
 		var floors := grid_data.find_all_tiles_of_type("CORRIDOR") + grid_data.find_all_tiles_of_type("FLOOR")

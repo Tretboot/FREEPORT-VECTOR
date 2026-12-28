@@ -121,8 +121,54 @@ func load_from_catalog(id: String) -> bool:
 		var gp_arr: Array = d.get("grid_pos", [5, 5])
 		add_damage(Vector2i(int(gp_arr[0]), int(gp_arr[1])), str(d.get("damage_type", "scorch_mark")), float(d.get("severity", 0.5)), str(d.get("label", "Schaden")))
 
+	for imod in def.get("initial_modules", []):
+		var mgp_arr: Array = imod.get("grid_pos", [0, 0])
+		var mgp := Vector2i(int(mgp_arr[0]), int(mgp_arr[1]))
+		var mid := str(imod.get("module_id", ""))
+		if not mid.is_empty() and is_in_bounds(mgp) and get_tile(mgp) == "FLOOR":
+			installed_modules[mgp] = mid
+
 	rebuild_astar()
 	return true
+
+
+## Serializes mutable ship deck state (modules, cargo, damage, locked doors) for Save/Load!
+func export_save_snapshot() -> Dictionary:
+	var mods_arr: Array = []
+	for gp in installed_modules.keys():
+		mods_arr.append({"x": gp.x, "y": gp.y, "id": str(installed_modules[gp])})
+	var dmg_arr: Array = []
+	for gp in damage_map.keys():
+		var d: Dictionary = damage_map[gp]
+		dmg_arr.append({"x": gp.x, "y": gp.y, "type": str(d.get("damage_type", "scorch_mark")), "sev": float(d.get("severity", 0.5)), "label": str(d.get("label", ""))})
+	var lkd_arr: Array = []
+	for gp in locked_doors.keys():
+		if bool(locked_doors[gp]):
+			lkd_arr.append([gp.x, gp.y])
+	return {"installed_modules": mods_arr, "damage": dmg_arr, "locked_doors": lkd_arr}
+
+
+func apply_save_snapshot(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	if snap.has("installed_modules"):
+		installed_modules.clear()
+		for m in snap["installed_modules"]:
+			var gp := Vector2i(int(m["x"]), int(m["y"]))
+			installed_modules[gp] = str(m["id"])
+			var hp := get_hardpoint_at(gp)
+			if not hp.is_empty():
+				hp["module_id"] = str(m["id"])
+	if snap.has("damage"):
+		damage_map.clear()
+		for d in snap["damage"]:
+			add_damage(Vector2i(int(d["x"]), int(d["y"])), str(d["type"]), float(d["sev"]), str(d["label"]))
+	if snap.has("locked_doors"):
+		locked_doors.clear()
+		for pair in snap["locked_doors"]:
+			if pair is Array and pair.size() == 2:
+				locked_doors[Vector2i(int(pair[0]), int(pair[1]))] = true
+	rebuild_astar()
 
 
 func rebuild_astar() -> void:
@@ -211,12 +257,19 @@ func get_scan_shadow_tiles() -> Array[Vector2i]:
 
 func toggle_door_lock(gp: Vector2i) -> bool:
 	var tt := get_tile(gp)
-	if tt != "DOOR" and tt != "SECRET_WALL":
+	if tt != "DOOR" and tt != "SECRET_WALL" and tt != "AIRLOCK":
 		return false
 	var next_state := not bool(locked_doors.get(gp, false))
 	locked_doors[gp] = next_state
 	rebuild_astar()
 	return next_state
+
+
+func is_airlock_locked() -> bool:
+	var al := find_tile_of_type("AIRLOCK")
+	if al == Vector2i(-1, -1):
+		return false
+	return is_door_locked(al)
 
 
 func is_door_locked(gp: Vector2i) -> bool:

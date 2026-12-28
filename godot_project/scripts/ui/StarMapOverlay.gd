@@ -226,7 +226,7 @@ func set_mode(p_mode: String) -> void:
 	_zoom_in_gate = 0
 	UiThemeFactory.style_button(_tab_solar_btn, mode == MODE_SOLAR, "#22E3FF")
 	UiThemeFactory.style_button(_tab_galaxy_btn, mode == MODE_GALAXY, "#F2B134")
-	var sys := DataRegistry.get_by_id("star_systems", current_system_id)
+	var sys := GameState.get_system_by_id(current_system_id)
 	var sname := str(sys.get("name", current_system_id.to_upper()))
 	if mode == MODE_SOLAR:
 		_title_lbl.text = "SONNENSYSTEM-KARTE  //  %s" % sname
@@ -235,8 +235,9 @@ func set_mode(p_mode: String) -> void:
 		_selected_kind = ""
 		_refresh_default_solar_info(sys)
 	else:
-		_title_lbl.text = "GALAXIE-STERNENKARTE  //  HYPERRAUM-ROUTEN"
-		_sub_lbl.text = "Klicke ein verbundenes Sternensystem für Hyperraumsprung  •  Mausrad Rein = Sonnensystem-Karte"
+		var hidden_rem := GameState.get_galaxy_systems().size() - GameState.get_visible_galaxy_systems().size()
+		_title_lbl.text = "GALAXIE-STERNENKARTE  //  SEED: %s" % GameState.galaxy_seed
+		_sub_lbl.text = "Klicke ein verbundenes System für Hyperraumsprung  •  Geheimsektoren unentdeckt: %d (über Bar-Gerüchte!)" % maxi(0, hidden_rem)
 		_selected_id = current_system_id
 		_selected_kind = "system"
 		_refresh_galaxy_info(current_system_id)
@@ -396,7 +397,7 @@ func _handle_map_click(pos: Vector2) -> void:
 				_map_canvas.queue_redraw()
 				return
 	else:
-		for sys in DataRegistry.get_list("star_systems"):
+		for sys in GameState.get_visible_galaxy_systems():
 			var gp_arr: Array = sys.get("galaxy_pos", [0.5, 0.5])
 			var sp3 := _galaxy_norm_to_screen(Vector2(float(gp_arr[0]), float(gp_arr[1])))
 			if sp3.distance_to(pos) <= 44.0:
@@ -438,7 +439,7 @@ func _refresh_contact_info(ct: Dictionary) -> void:
 	_info_title_lbl.text = cname
 	var desc := "Sektor-Kontakt. Rechtsklick setzt direkt den Autopilot!"
 	var bar_line := ""
-	var sys := DataRegistry.get_by_id("star_systems", current_system_id)
+	var sys := GameState.get_system_by_id(current_system_id)
 	var p_bar: Dictionary = sys.get("planet_bar", {})
 	if not loc_id.is_empty():
 		var loc := DataRegistry.get_by_id("locations", loc_id)
@@ -478,10 +479,10 @@ func _refresh_distress_info(ev: Dictionary) -> void:
 
 
 func _refresh_galaxy_info(sys_id: String) -> void:
-	var sys := DataRegistry.get_by_id("star_systems", sys_id)
+	var sys := GameState.get_system_by_id(sys_id)
 	if sys.is_empty():
 		return
-	var cur := DataRegistry.get_by_id("star_systems", current_system_id)
+	var cur := GameState.get_system_by_id(current_system_id)
 	var links: Array = cur.get("jump_links", [])
 	var is_here := (sys_id == current_system_id)
 	var reachable := (sys_id in links)
@@ -563,7 +564,7 @@ func _on_primary_action() -> void:
 		if _selected_id == current_system_id:
 			set_mode(MODE_SOLAR)
 			return
-		var sys := DataRegistry.get_by_id("star_systems", _selected_id)
+		var sys := GameState.get_system_by_id(_selected_id)
 		if sys.is_empty():
 			return
 		var cost := int(sys.get("fuel_cost_credits", 150))
@@ -596,7 +597,7 @@ func _draw_map_canvas() -> void:
 	var mono := UiThemeFactory.get_mono_font()
 	var title_f := UiThemeFactory.get_display_font()
 
-	var sys := DataRegistry.get_by_id("star_systems", current_system_id)
+	var sys := GameState.get_system_by_id(current_system_id)
 	var accent := Color(str(sys.get("accent_color", "#22E3FF")))
 	_map_canvas.draw_circle(Vector2(vp.x * 0.25, vp.y * 0.35), vp.y * 0.48, Color(accent.r, accent.g, accent.b, 0.12))
 	_map_canvas.draw_circle(Vector2(vp.x * 0.62, vp.y * 0.68), vp.y * 0.44, Color(0.24, 0.08, 0.28, 0.16))
@@ -721,8 +722,8 @@ func _draw_map_canvas() -> void:
 		_map_canvas.draw_string(mono, Vector2(24, vp.y - 24), zbar_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#F2B134") if (_zoom_out_gate > 0 or _zoom_in_gate > 0) else Color("#7EA6C9"))
 
 	else:
-		# MODE_GALAXY: Interstellar Jump Lanes & 4 Star Systems!
-		var systems := DataRegistry.get_list("star_systems")
+		# MODE_GALAXY: Interstellar Jump Lanes across Seeded Galaxy + Unlocked Secret Sectors!
+		var systems := GameState.get_visible_galaxy_systems()
 		var by_id: Dictionary = {}
 		for s in systems:
 			by_id[str(s["id"])] = s
@@ -740,9 +741,13 @@ func _draw_map_canvas() -> void:
 				drawn_edges[ek] = true
 				var b_arr: Array = by_id[nid].get("galaxy_pos", [0.5, 0.5])
 				var pb := _galaxy_norm_to_screen(Vector2(float(b_arr[0]), float(b_arr[1])))
+				var is_secret_edge := bool(s.get("hidden", false)) or bool(by_id[nid].get("hidden", false))
 				var active_lane := (sid == current_system_id or nid == current_system_id)
-				var lcol := Color(0.13, 0.89, 1.0, 0.72) if active_lane else Color(0.35, 0.52, 0.72, 0.34)
-				_map_canvas.draw_line(pa, pb, lcol, 3.0 if active_lane else 1.8)
+				var lcol := Color(0.95, 0.69, 0.20, 0.85) if is_secret_edge else (Color(0.13, 0.89, 1.0, 0.72) if active_lane else Color(0.35, 0.52, 0.72, 0.34))
+				if is_secret_edge:
+					_map_canvas.draw_dashed_line(pa, pb, lcol, 2.6, 10.0)
+				else:
+					_map_canvas.draw_line(pa, pb, lcol, 3.0 if active_lane else 1.8)
 				if active_lane:
 					var ph := fmod(_anim_t * 0.45, 1.0)
 					var dot_p := pa.lerp(pb, ph) if sid == current_system_id else pb.lerp(pa, ph)
@@ -758,11 +763,12 @@ func _draw_map_canvas() -> void:
 			var acol := Color(str(s.get("accent_color", "#22E3FF")))
 			var is_here := (sid == current_system_id)
 			var is_sel := (_selected_kind == "system" and _selected_id == sid)
+			var is_secret := bool(s.get("hidden", false))
 
 			_map_canvas.draw_circle(sp, 36.0, Color(scol.r, scol.g, scol.b, 0.14))
 			_map_canvas.draw_circle(sp, 22.0, Color(scol.r, scol.g, scol.b, 0.35))
 			_map_canvas.draw_circle(sp, 13.0, scol)
-			_map_canvas.draw_arc(sp, 28.0, 0.0, TAU, 36, acol, 2.2)
+			_map_canvas.draw_arc(sp, 28.0, 0.0, TAU, 36, Color("#F2B134") if is_secret else acol, 2.2)
 
 			if is_here:
 				_map_canvas.draw_arc(sp, 38.0 + sin(_anim_t * 4.5) * 3.0, 0.0, TAU, 36, Color("#3CE89E"), 2.6)
@@ -770,15 +776,21 @@ func _draw_map_canvas() -> void:
 			if is_sel:
 				_map_canvas.draw_arc(sp, 45.0, 0.0, TAU, 40, Color("#FFFFFF"), 2.0)
 
-			if sid == story_sys and GameState.story_stage < 5:
+			if is_secret:
+				_map_canvas.draw_string(mono, sp + Vector2(34, -30), "✦ GEHEIMSEKTOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#F2B134"))
+			elif sid == story_sys and GameState.story_stage < 5:
 				_map_canvas.draw_string(mono, sp + Vector2(36, -30), "◈ HAUPTSTORY-ZIEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#22E3FF"))
+			for hk in GameState.crew_story_hooks:
+				if int(hk.get("stage", 0)) < 2 and str(hk.get("target_system_id", "")) == sid:
+					_map_canvas.draw_string(mono, sp + Vector2(36, -44), "⚡ CREW-SPUR: %s" % str(hk.get("crew_name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FF3E8A"))
+					break
 			for q in GameState.active_quests:
 				if str(q.get("target_system", "")) == sid:
 					_map_canvas.draw_string(mono, sp + Vector2(36, -15), "★ AUFTRAGSZIEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#F2B134"))
 					break
 
-			_map_canvas.draw_string(title_f, sp + Vector2(36, 4), str(s.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#FFFFFF"))
-			_map_canvas.draw_string(mono, sp + Vector2(36, 20), "%s  (%d Cr Sprung)" % [str(s.get("subtitle", "")), int(s.get("fuel_cost_credits", 150))], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, acol)
+			_map_canvas.draw_string(title_f, sp + Vector2(36, 4), str(s.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#FFFFFF"))
+			_map_canvas.draw_string(mono, sp + Vector2(36, 19), "%s (%d Cr)" % [str(s.get("subtitle", "")).substr(0, 26), int(s.get("fuel_cost_credits", 150))], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, acol)
 
 
 func _draw_warp_cutscene() -> void:

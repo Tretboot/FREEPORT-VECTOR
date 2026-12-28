@@ -47,35 +47,41 @@ FREEPORT VECTOR/
 * **Referenzen, Stilanker & Visions-Mockups:** [docs/references/README.md](docs/references/README.md)
 * **Art-, Zoom- & Asset-Pipeline (Rev. 2):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
 * **Automatisches Selbst-Testing (QA):** [docs/architecture/qa_and_self_testing.md](docs/architecture/qa_and_self_testing.md)
+* **Agenten-Erweiterungs-Guide (Quests, Galaxie, Module, 3D & Audio):** [docs/architecture/AGENT_EXTENSION_GUIDE.md](docs/architecture/AGENT_EXTENSION_GUIDE.md)
+* **Piloten-Handbuch (4-Seiten A4 PDF):** [docs/FREEPORT_VECTOR_Handbuch_v0.1.2.pdf](docs/FREEPORT_VECTOR_Handbuch_v0.1.2.pdf)
 * **Übergabe-Dokument (Kontext-Handoff für neue Chats/Agenten):** [HANDOFF.md](HANDOFF.md)
 * **Projektstatus & Roadmap:** [PROJECT_STATUS.md](PROJECT_STATUS.md)
 
 ---
 
-## Release v0.1.2 (aktuell — Physisches Entern & Beamen, Crew-Posten, Sektor-Stile, NPC-Funk, Story-Codex & Echtes Vollbild)
+## Release v0.1.2 (aktuell — Prozedurale Galaxie, Raumkampf, 3D-Landung, Nebel-Stealth, Freizeit-Decks, Save/Load, MU/TH/UR-Handbuch & Physisches Entern)
 
 Fertige Builds: **[GitHub Release v0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.2)** · älter: [v0.1.0](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.1.0) · [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
 
-- **Windows (x86_64):** `FREEPORT_VECTOR_v0.1.2_windows_x86_64.zip` (kompakt gezippt + `.sha256` & `SHA256SUMS.txt` — entpacken und starten, nichts zu installieren).
-- **Linux (x86_64):** `FREEPORT_VECTOR_v0.1.2_linux_x86_64.tar.gz` (+ `.sha256` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren).
+- **Windows (x86_64):** `FREEPORT_VECTOR_v0.1.2_windows_x86_64.zip` (inkl. **4-Seiten-PDF-Handbuch** + `.sha256` & `SHA256SUMS.txt` — entpacken und starten, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.1.2_linux_x86_64.tar.gz` (inkl. **4-Seiten-PDF-Handbuch** + `.sha256` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren).
 
 **Highlights in v0.1.2:**
-- **Echtes Exklusives Vollbild (`F11` / `Alt+Enter`):** Blendet die Windows-Taskleiste komplett aus; auch im `[F1]`-Menü und CharGen umschaltbar.
-- **Abgestufter System-Zoom + Rechtsklick-Autopilot:** Sanfte Zoom-Stufen vom Deck → weitem Sektorflug (`0.13×`) → **Sonnensystem-Karte** (stufenlos zoombar, **Rechtsklick irgendwo setzt direkt Autopilot!**) → **Galaxie-Karte**; alle 4 Sternensysteme erweitert & mit fahrendem NPC-Verkehr belebt.
-- **Physisch begehbare Schleusenbrücke & Taktisches Beamen:** Kopple fremde Schiffe & Wracks direkt per beleuchteter Schleusenbrücke an dein offenes Deck, schick Crew physisch rüber, schweiße eingestürzte Schotts mit Funkenflug auf, übertrage Notstrom-Kabel, sabotiere Schildgeneratoren & beame deine Crew bei `0%` Schilden punktgenau in jeden Raum (`⚡ BEAMEN`).
-- **Einzigartige Raumstationen, neue Schiffe, Sektor-Licht & Bump-Mapping:** 3 neue Blender-5.3-Stationen (`ARGUS-9` Erzschmelze, `NACHTWACHE` Obsidian-Neon-Spire, `AEGIS-STERN` Elfenbein-Gold-Zitadelle) mit eigenem System-Licht, 2 neue spielbare Schiffe (**SV Korsar-Mk.II**, **MV Mastodon-8**), 3 neue NPC-Schiffe, 3D-Normal-Maps für alle NPC-Schiffe & Bump-Mapped Schadens-Decals.
-- **FTL-Crew-Posten, Autonomes Crew-Chaos & 3 skurrile Alien-Spezies:** Klickbare Stations-Posten (`BRÜCKE`, `REAKTOR`, `SENSOR`, `SCHLEUSE`) mit Live-Boni, autonomes Eigenleben/kleine Pannen an Bord & 3 neue Nano-Banana-Spezies mit eigenen Deck-Größen (**Vrix-Mini-Tüftler** `0.68×`, **Koloss-Schwerlaster** `1.34×`, **Solari-Holo-Navigator**).
-- **Interaktiver NPC-Funk, 5-Kapitel-Story & Lore-Codex (`[L]`):** Klicke NPC-Schiffe im Flug an (*„Hallo“*, *„Handeln“*, *„DAS IST EIN ÜBERFALL!“*, *„Hilfe“* oder physisch entern), verfolge *„Das Kestrel-Vektor-Protokoll“*, sammle Fraktions-Ruf & Lore-Einträge.
-- **Reparierte Mimik/Lip-Sync & ruhiger Musik-Director:** Pixelgenaue Gesichts-Anker + 5-Visem-Lip-Sync ohne harte Kanten; 26-Sekunden-Musik-Hysterese verhindert hektische Track-Wechsel im Nebel.
+- **Prozedurale Seed-Galaxie & Geheimsektoren:** Jedes neue Spiel kann einen eigenen Galaxie-Seed erzeugen (Poisson-Disc + Prim-MST + Gabriel-Graph) inkl. 3 über Bar-Gerüchte freischaltbaren Geheimsektoren (z. B. das uralte Schlachtfeld *„DAS EISEN-GRAB“*).
+- **Dynamische Crew-Geschichten & Save/Load (`[F5]` / `[F9]`):** Gerettete Wrack-Überlebende bringen versteckte Verwandten-Storylines mit (Wiedersehen + Geheimkoordinaten ODER Verrat → Raumkampf / Enter-Showdown!). Vollständiges Speichern & Laden über `[F5]`/`[F9]`, 3 Slots in `[F1]` und `▶ SPIEL FORTSETZEN` im CharGen.
+- **Raumkampf, Polizei-vs.-Piraten & GTA-Nebel-Stealth:** Aktive Plasma-Bordgeschütze (`LEERTASTE` / `Shift+LMB`), Energieschild-Ripple-Shader, fliegende Trümmerteile + Bergungs-Kisten, dynamische Feuergefechts-Lichter, lebendige Polizei-vs.-Piraten-Verfolgungsjagden auf dem Radar sowie volumetrische FBM-Nebel, in denen du Verfolger mit ausgeschaltetem Transponder abschüttelst (`? SUCHE IM NEBEL...`).
+- **Echte 3D-Blender-Star-Wars-Landecutscene & 11 neu komponierte Amiga-MODs:** Alle 6 Spielerschiffe fliegen als echte 3D-`.glb`-Modelle in einer 3-Shot-Kamera-Sequenz (Anflug → Low-Angle-Shake-Überflug mit Ben-Burtt-Doppler-Audio → Touchdown) inkl. Live-Lackierung, Schäden & externen Anbauten; alle 11 Original-MODs mit echten Amiga-Instrumenten neu komponiert.
+- **Bunte Freizeit-Decks, Drag-&-Drop-Bau, Freeform-Lackierung & Transponder-Strobes:** 4 bunte 3D-Freizeit-Räume (**Retro-Arcade**, **Thermal-Badewanne**, **Chillout-Lounge**, **RGB Mini-Disco**) mit autonomer Crew-Nutzung, 4–8 farbcodierte Außen-Hardpoints, Drag-&-Drop-Bauen (`[B]`), Freeform-Lackierung, schlanker neuer Nova-Wusel-Sprite, Specular-Reflexionen, blinkende Backbord-/Steuerbord-Transponder-Strobes & Monitor-Ambientlicht.
+- **Physisch begehbare Schleusenbrücke, verriegelbare Schotts & Progressions-Beamen:** Nahtlos per `WASD` durch die Luftschleuse laufen, Türen verriegeln (`[O]`), Schotts aufschweißen, Notstrom legen, nie mehr steckenbleiben (`🔓 ABKOPPELN [E]`), Teleporter als verdientes Upgrade (`4.200 Cr` / `SV Korsar-Mk.II`).
+- **MU/TH/UR-6000-CRT-Handbuch (`[H]`) + PDF-Handbuch:** Grünes Retro-Terminal im Spiel mit animierten Vektor-Wireframe-Skizzen + druckbares 4-Seiten-A4-PDF-Handbuch direkt im Release-Archiv.
+- **Vollbild, Sektor-Stile, Crew-Posten, NPC-Funk & Story-Codex:** Echtes Vollbild (`F11`/`Alt+Enter`), 3 einzigartige Stationen (`ARGUS-9`, `NACHTWACHE`, `AEGIS-STERN`), 6 Spielerschiffe, FTL-Crew-Posten + 3 skurrile Spezies (`Vrix`, `Koloss`, `Solari`), interaktiver NPC-Funk, 5-Kapitel-Story (`[L]`), reparierte Mimik/Lip-Sync & ruhiger Musik-Director.
 
 ### Galerie v0.1.2
 
-![Physische Schleusenbrücke & Beamen](docs/screenshots/v012_01_boarding_bridge.png)
+![MU/TH/UR 6000 In-Game CRT-Handbuch](docs/screenshots/v012_muther_manual.png)
+![3D-Blender Star-Wars-Landecutscene](docs/screenshots/v012_3d_landing.png)
+![Volumetrischer Ionen-Nebel & Live-Zoll-Inspektion](docs/screenshots/v012_volumetric_nebula.png)
+![Bunte 3D-Freizeit-Decks auf der MV Mastodon-8](docs/screenshots/v012_leisure_deck.png)
+![Physische Schleusenbrücke, Tür-Lock & Abkoppeln](docs/screenshots/v012_physical_boarding.png)
+![Prozedurale Seed-Galaxie & Geheimsektoren](docs/screenshots/v012_galaxy_map.png)
+![Charakter-Generator: Neuer Nova-Sprite & Galaxie-Seed](docs/screenshots/v012_chargen_nova.png)
 ![Interaktiver NPC-Schiffs-Funk](docs/screenshots/v012_02_npc_hail.png)
-![Story-Kampagne & Lore-Codex](docs/screenshots/v012_03_story_codex.png)
 ![Valkyr-Gürtel & ARGUS-9 Erzschmelze](docs/screenshots/v012_04_valkyr_foundry.png)
-![Nyx-Nebel & NACHTWACHE Spire](docs/screenshots/v012_05_nyx_spire.png)
-![Belebte Sonnensystem-Karte mit RMB-Autopilot](docs/screenshots/v012_06_starmap_lively.png)
 
 ---
 

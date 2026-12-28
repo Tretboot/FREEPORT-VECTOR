@@ -19,10 +19,22 @@ var _system_data: Dictionary = {}
 var _ship_tex: Texture2D = null
 var _rng := RandomNumberGenerator.new()
 
-# Cutscene state
+# Cutscene state (Real 3D Blender Star Wars 3-Shot Landing Cutscene via SubViewport!)
 var _cutscene_active: bool = false
 var _cutscene_t: float = 0.0
+var _cutscene_flyby_played: bool = false
+var _cutscene_touchdown_played: bool = false
 var _cutscene_canvas: Control
+var _viewport_wrap: SubViewportContainer
+var _viewport_3d: SubViewport
+var _scene_3d: Node3D
+var _cam_3d: Camera3D
+var _ship_3d_pivot: Node3D
+var _ship_3d_model: Node3D
+var _pad_3d: Node3D
+var _sun_3d: DirectionalLight3D
+var _ship_damage_count: int = 0
+var _ship_ext_mods: Array[String] = []
 
 # Hub UI
 var _hub_panel: PanelContainer
@@ -47,7 +59,21 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# 1. Atmospheric Cutscene Canvas
+	# 1. Real 3D Star Wars-Style Landing Cutscene SubViewport + HUD Caption Overlay
+	_viewport_wrap = SubViewportContainer.new()
+	_viewport_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_viewport_wrap.stretch = true
+	_viewport_wrap.visible = false
+	_viewport_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_viewport_wrap)
+
+	_viewport_3d = SubViewport.new()
+	_viewport_3d.own_world_3d = true
+	_viewport_3d.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_viewport_3d.msaa_3d = Viewport.MSAA_2X
+	_viewport_wrap.add_child(_viewport_3d)
+	_build_3d_landing_stage()
+
 	_cutscene_canvas = Control.new()
 	_cutscene_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cutscene_canvas.visible = false
@@ -177,14 +203,250 @@ func _build_ui() -> void:
 	_crew_box.add_theme_constant_override("separation", 8)
 	sc3.add_child(_crew_box)
 
-	# Keep cutscene canvas above dim backdrop when active
+	# Keep 3D viewport + cutscene caption canvas above dim backdrop when active
+	move_child(_viewport_wrap, get_child_count() - 2)
 	move_child(_cutscene_canvas, get_child_count() - 1)
 
 
-func begin_landing(system_def: Dictionary, ship_hull_path: String, skip_cutscene: bool = false) -> void:
+func _build_3d_landing_stage() -> void:
+	_scene_3d = Node3D.new()
+	_scene_3d.name = "LandingStage3D"
+	_viewport_3d.add_child(_scene_3d)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var smat := ProceduralSkyMaterial.new()
+	smat.sky_top_color = Color("#071326")
+	smat.sky_horizon_color = Color("#2C6A9E")
+	smat.ground_bottom_color = Color("#0A1220")
+	smat.ground_horizon_color = Color("#1B3858")
+	sky.sky_material = smat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.65
+	env.glow_enabled = true
+	env.glow_intensity = 0.45
+	var wenv := WorldEnvironment.new()
+	wenv.environment = env
+	_scene_3d.add_child(wenv)
+
+	_sun_3d = DirectionalLight3D.new()
+	_sun_3d.rotation_degrees = Vector3(-38.0, 32.0, 0.0)
+	_sun_3d.light_energy = 1.85
+	_sun_3d.light_color = Color("#FFF4DE")
+	_scene_3d.add_child(_sun_3d)
+
+	var rim_l := DirectionalLight3D.new()
+	rim_l.rotation_degrees = Vector3(22.0, -145.0, 0.0)
+	rim_l.light_energy = 0.85
+	rim_l.light_color = Color("#4CE4FF")
+	_scene_3d.add_child(rim_l)
+
+	# 3D Starport Ground + Glowing Landing Pad + Distant Skyline Towers!
+	_pad_3d = Node3D.new()
+	_scene_3d.add_child(_pad_3d)
+	var gnd := MeshInstance3D.new()
+	var gm := PlaneMesh.new()
+	gm.size = Vector2(180.0, 180.0)
+	gnd.mesh = gm
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color("#162336")
+	gmat.roughness = 0.82
+	gnd.material_override = gmat
+	_pad_3d.add_child(gnd)
+
+	var pad_disc := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 6.2
+	pm.bottom_radius = 6.8
+	pm.height = 0.35
+	pad_disc.mesh = pm
+	pad_disc.position = Vector3(0, 0.18, 0)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color("#2C3E58")
+	pmat.metallic = 0.5
+	pmat.roughness = 0.35
+	pad_disc.material_override = pmat
+	_pad_3d.add_child(pad_disc)
+
+	# Sleek Glowing Landing Pad Beacon Lights + Starport Perimeter
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("#22E3FF")
+	bmat.emission_enabled = true
+	bmat.emission = Color("#22E3FF")
+	bmat.emission_energy_multiplier = 2.6
+	for bi in range(12):
+		var a := TAU * float(bi) / 12.0
+		var bp := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.14
+		bm.bottom_radius = 0.22
+		bm.height = 0.28
+		bp.mesh = bm
+		bp.position = Vector3(cos(a) * 5.9, 0.38, sin(a) * 5.9)
+		bp.material_override = bmat
+		_pad_3d.add_child(bp)
+
+	# Glowing Starport Window Strips on Skyline Towers
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color("#F2B134")
+	win_mat.emission_enabled = true
+	win_mat.emission = Color("#F2B134")
+	win_mat.emission_energy_multiplier = 2.2
+	var tmat := StandardMaterial3D.new()
+	tmat.albedo_color = Color("#1B2D44")
+	for tx in [-22.0, -16.0, -11.0, 12.0, 17.5, 24.0]:
+		var tw := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		var th := 6.5 + absf(sin(tx * 0.45)) * 12.0
+		tm.size = Vector3(2.8, th, 2.8)
+		tw.mesh = tm
+		tw.position = Vector3(tx, th * 0.5, -18.0 - absf(tx) * 0.25)
+		tw.material_override = tmat
+		_pad_3d.add_child(tw)
+		var bcn := MeshInstance3D.new()
+		var bcm := BoxMesh.new()
+		bcm.size = Vector3(2.9, 0.25, 2.9)
+		bcn.mesh = bcm
+		bcn.position = Vector3(tx, th - 0.6, -18.0 - absf(tx) * 0.25)
+		bcn.material_override = win_mat
+		_pad_3d.add_child(bcn)
+
+	# Soft translucent 3D cloud deck strips
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.86, 0.94, 1.0, 0.22)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for ci in range(5):
+		var cl := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(24.0 + float(ci) * 4.0, 0.45, 8.0)
+		cl.mesh = cm
+		cl.position = Vector3(-18.0 + float(ci) * 11.0, 11.0 + float(ci) * 2.2, -10.0 - float(ci) * 3.0)
+		cl.material_override = cmat
+		_pad_3d.add_child(cl)
+
+	_ship_3d_pivot = Node3D.new()
+	_scene_3d.add_child(_ship_3d_pivot)
+
+	_cam_3d = Camera3D.new()
+	_cam_3d.fov = 52.0
+	_cam_3d.far = 260.0
+	_scene_3d.add_child(_cam_3d)
+	_cam_3d.current = true
+
+
+func _rebuild_3d_ship_mesh() -> void:
+	if _ship_3d_model != null and is_instance_valid(_ship_3d_model):
+		_ship_3d_model.queue_free()
+	_ship_3d_model = null
+
+	var glb_path := "res://assets/models/ships/%s.glb" % GameState.active_ship_id
+	_ship_3d_model = Node3D.new()
+	var loaded_mesh: Node3D = null
+	if ResourceLoader.exists(glb_path):
+		var packed := load(glb_path) as PackedScene
+		if packed != null:
+			loaded_mesh = packed.instantiate()
+	if loaded_mesh != null:
+		# Blender glTF export applies Z-up -> Y-up (-90 deg X); restore horizontal -Z forward & +Y dorsal up!
+		loaded_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_ship_3d_model.add_child(loaded_mesh)
+	else:
+		# Clean procedural fallback ship if GLB not yet imported
+		var fb := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.2, 0.65, 3.6)
+		fb.mesh = bm
+		_ship_3d_model.add_child(fb)
+
+	_ship_3d_pivot.add_child(_ship_3d_model)
+
+	# Apply Live Freeform Paint / Active Livery + Installed Engine Exhaust Color to 3D Materials!
+	var liv := GameState.get_effective_livery()
+	var pri_c := Color(str(liv.get("hull_primary", "#DCE6F0")))
+	var sec_c := Color(str(liv.get("hull_secondary", "#2A3E59")))
+	var acc_c := Color(str(liv.get("hull_stripe", "#22E3FF")))
+	var eng_c := Color(str(GameState.get_active_engine().get("exhaust_color", "#22E3FF")))
+	_apply_3d_livery_recursive(_ship_3d_model, pri_c, sec_c, acc_c, eng_c)
+
+	# Attach 3D External Hardpoint Pods / Auxiliary Thrusters reflecting what the player actually built!
+	var pod_mat := StandardMaterial3D.new()
+	pod_mat.albedo_color = acc_c
+	pod_mat.metallic = 0.45
+	pod_mat.roughness = 0.32
+	for i in range(mini(_ship_ext_mods.size(), 6)):
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		var z_off := -0.7 + float(int(i / 2)) * 0.95
+		var pod := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.22
+		pm.bottom_radius = 0.26
+		pm.height = 0.95
+		pod.mesh = pm
+		pod.rotation_degrees = Vector3(90, 0, 0)
+		pod.position = Vector3(side * 1.55, -0.08, z_off)
+		pod.material_override = pod_mat
+		_ship_3d_model.add_child(pod)
+
+	# Visible Glowing Hull Damage Scars / Scorch Embers when player ship is damaged!
+	if _ship_damage_count > 0:
+		var scar_mat := StandardMaterial3D.new()
+		scar_mat.albedo_color = Color("#1A1210")
+		scar_mat.emission_enabled = true
+		scar_mat.emission = Color("#FF6A1A")
+		scar_mat.emission_energy_multiplier = 2.6
+		for di in range(mini(_ship_damage_count, 5)):
+			var scar := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.18
+			scar.mesh = sm
+			scar.position = Vector3(-0.6 + float(di) * 0.35, 0.36, -0.8 + float(di) * 0.45)
+			scar.material_override = scar_mat
+			_ship_3d_model.add_child(scar)
+
+
+func _apply_3d_livery_recursive(node: Node, pri_c: Color, sec_c: Color, acc_c: Color, eng_c: Color) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s_idx in range(mi.mesh.get_surface_count()):
+				var smat := mi.mesh.surface_get_material(s_idx)
+				var mname := smat.resource_name if smat != null else ""
+				var mat_copy := StandardMaterial3D.new()
+				mat_copy.metallic = 0.35
+				mat_copy.roughness = 0.34
+				if mname.contains("EngineGlow"):
+					mat_copy.albedo_color = eng_c
+					mat_copy.emission_enabled = true
+					mat_copy.emission = eng_c
+					mat_copy.emission_energy_multiplier = 4.2
+				elif mname.contains("HullAccent"):
+					mat_copy.albedo_color = acc_c
+					mat_copy.emission_enabled = true
+					mat_copy.emission = acc_c
+					mat_copy.emission_energy_multiplier = 0.75
+				elif mname.contains("HullSecondary"):
+					mat_copy.albedo_color = sec_c
+				elif mname.contains("CockpitGlass"):
+					mat_copy.albedo_color = Color("#0F2438")
+					mat_copy.metallic = 0.85
+					mat_copy.roughness = 0.10
+					mat_copy.emission_enabled = true
+					mat_copy.emission = acc_c * 0.4
+				else:
+					mat_copy.albedo_color = pri_c
+				mi.set_surface_override_material(s_idx, mat_copy)
+	for ch in node.get_children():
+		_apply_3d_livery_recursive(ch, pri_c, sec_c, acc_c, eng_c)
+
+
+func begin_landing(system_def: Dictionary, ship_hull_path: String, skip_cutscene: bool = false, ship_damage_cnt: int = 0, ext_mod_ids: Array[String] = []) -> void:
 	_system_data = system_def
 	_planet_data = system_def.get("planet_bar", {})
 	_ship_tex = PortraitRenderer.load_tex(ship_hull_path)
+	_ship_damage_count = ship_damage_cnt
+	_ship_ext_mods = ext_mod_ids
 	_local_recruits.clear()
 	var bname := str(_planet_data.get("bar_name", "Bar"))
 	var q_pick: String = str(["tiny_tinkerer", "giant_loader", "holo_mystic"][_rng.randi() % 3])
@@ -197,20 +459,68 @@ func begin_landing(system_def: Dictionary, ship_hull_path: String, skip_cutscene
 	else:
 		_cutscene_active = true
 		_cutscene_t = 0.0
+		_cutscene_flyby_played = false
+		_cutscene_touchdown_played = false
 		_hub_panel.visible = false
+		_rebuild_3d_ship_mesh()
+		_viewport_wrap.visible = true
+		_viewport_3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_cutscene_canvas.visible = true
+		_update_3d_landing_camera()
 		var am := get_node_or_null("/root/AudioManager")
-		if am != null and am.has_method("play_ui_motif"):
-			am.call("play_ui_motif", "dock_complete")
+		if am != null and am.has_method("play_doppler_flyby"):
+			am.call("play_doppler_flyby", GameState.active_engine_id)
 
 
 func _process(delta: float) -> void:
 	if not visible or not _cutscene_active:
 		return
 	_cutscene_t += delta
+	_update_3d_landing_camera()
 	_cutscene_canvas.queue_redraw()
-	if _cutscene_t >= 2.55:
+	if _cutscene_t >= 5.8:
 		_enter_hub_ui()
+
+
+## Star Wars 3-Shot Landing Cinematography:
+##   Shot 1 (0.0-2.0s): High Orbital Banking Approach through planetary clouds
+##   Shot 2 (2.0-4.0s): Low-Angle Camera-Shake Flyby Roar (Ben-Burtt Doppler Pass!)
+##   Shot 3 (4.0-5.8s): Vertical Pad Touchdown with Orbiting Tower Camera & Gear Lock!
+func _update_3d_landing_camera() -> void:
+	if _cam_3d == null or _ship_3d_pivot == null:
+		return
+	if _cutscene_t < 2.0:
+		var u := _cutscene_t / 2.0
+		_ship_3d_pivot.position = Vector3(lerpf(-16.0, 2.0, u), lerpf(16.0, 9.2, u), lerpf(-22.0, -6.0, u))
+		_ship_3d_pivot.rotation_degrees = Vector3(-12.0, -34.0, lerpf(24.0, 12.0, u))
+		_cam_3d.position = _ship_3d_pivot.position + Vector3(5.8, -1.6, 5.2)
+		_cam_3d.look_at(_ship_3d_pivot.position, Vector3.UP)
+	elif _cutscene_t < 4.0:
+		if not _cutscene_flyby_played:
+			_cutscene_flyby_played = true
+			var am := get_node_or_null("/root/AudioManager")
+			if am != null and am.has_method("play_doppler_flyby"):
+				am.call("play_doppler_flyby", GameState.active_engine_id)
+		var u2 := (_cutscene_t - 2.0) / 2.0
+		_ship_3d_pivot.position = Vector3(lerpf(-18.0, 16.0, u2), lerpf(7.5, 4.2, u2), lerpf(-12.0, 6.0, u2))
+		_ship_3d_pivot.rotation_degrees = Vector3(-6.0, -62.0, lerpf(-22.0, -8.0, u2))
+		var shake := exp(-absf(u2 - 0.5) * 6.0) * 0.28
+		var sh_vec := Vector3(sin(_cutscene_t * 58.0) * shake, cos(_cutscene_t * 64.0) * shake, 0.0)
+		_cam_3d.position = Vector3(1.5, 1.4, 5.8) + sh_vec
+		_cam_3d.look_at(_ship_3d_pivot.position, Vector3.UP)
+	else:
+		var u3 := clampf((_cutscene_t - 4.0) / 1.8, 0.0, 1.0)
+		var ease_d := 1.0 - pow(1.0 - u3, 2.6)
+		_ship_3d_pivot.position = Vector3(0.0, lerpf(5.4, 1.15, ease_d), 0.0)
+		_ship_3d_pivot.rotation_degrees = Vector3(lerpf(6.0, 0.0, ease_d), lerpf(-32.0, 22.0, ease_d), lerpf(-8.0, 0.0, ease_d))
+		var cam_ang := lerpf(0.62, 1.08, ease_d)
+		_cam_3d.position = Vector3(cos(cam_ang) * 10.6, lerpf(3.2, 4.1, ease_d), sin(cam_ang) * 10.6)
+		_cam_3d.look_at(Vector3(0.0, lerpf(3.6, 1.35, ease_d), 0.0), Vector3.UP)
+		if u3 >= 0.90 and not _cutscene_touchdown_played:
+			_cutscene_touchdown_played = true
+			var am2 := get_node_or_null("/root/AudioManager")
+			if am2 != null and am2.has_method("play_sfx"):
+				am2.call("play_sfx", "dock_clamp", 0.78, -4.0)
 
 
 func _on_cutscene_input(event: InputEvent) -> void:
@@ -223,6 +533,8 @@ func _on_cutscene_input(event: InputEvent) -> void:
 func _enter_hub_ui() -> void:
 	_cutscene_active = false
 	_cutscene_canvas.visible = false
+	_viewport_wrap.visible = false
+	_viewport_3d.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_hub_panel.visible = true
 
 	var accent := str(_planet_data.get("accent_color", "#22E3FF"))
@@ -423,6 +735,13 @@ func _on_order_drink() -> void:
 	_credits_lbl.text = "%d Cr" % GameState.credits
 	var rumors: Array = _planet_data.get("rumors", [])
 	var rtxt := str(rumors[_rng.randi_range(0, rumors.size() - 1)]) if not rumors.is_empty() else "Alles ruhig im Sektor."
+	# Bar Rumors unlock Hidden Secret Sectors (like the Ancient Battlefield 'DAS EISEN-GRAB')!
+	var unlocked_sec := GameState.unlock_secret_sector_from_rumor()
+	if not unlocked_sec.is_empty():
+		rtxt = "✦ GEHEIMKOORDINATEN ENTSCHLÜSSELT: %s!\n%s\n(Jetzt auf der Galaxie-Sternenkarte [M] anspringbar!)" % [
+			str(unlocked_sec.get("name", "GEHEIMSEKTOR")),
+			str(unlocked_sec.get("rumor_hint", "")),
+		]
 	_bartender_portrait.set_expression("happy")
 	_bartender_portrait.speak_for(2.6)
 	_dialogue_lbl.text = "%s schenkt ein:\n„Auf einen guten Flug, Captain!“" % str(_planet_data.get("bartender_name", "Barkeeper"))
@@ -445,68 +764,26 @@ func _on_launch_orbit() -> void:
 
 
 func _draw_landing_cutscene() -> void:
-	## Atmospheric Planetary Descent Cutscene: Sky Gradient -> Cloud Bands -> Illuminated Starport Pad -> Descending Player Ship!
+	## Letterbox Cinemascope HUD Overlay over the live 3D Blender Landing SubViewport!
 	var vp := _cutscene_canvas.size
 	var mono := UiThemeFactory.get_mono_font()
 	var disp := UiThemeFactory.get_display_font()
-	var atmo := Color(str(_planet_data.get("atmosphere_color", "#1E4C78")))
 	var accent := Color(str(_planet_data.get("accent_color", "#22E3FF")))
-	var t := clampf(_cutscene_t / 2.55, 0.0, 1.0)
-	var ease_t := 1.0 - pow(1.0 - t, 2.4)
 
-	# 1. Atmospheric Sky Horizon Gradient
-	for i in range(28):
-		var f0 := float(i) / 28.0
-		var f1 := float(i + 1) / 28.0
-		var col := Color(0.02, 0.04, 0.09).lerp(atmo, pow(f0, 1.35))
-		_cutscene_canvas.draw_rect(Rect2(0, f0 * vp.y * 0.78, vp.x, (f1 - f0) * vp.y * 0.78 + 2.0), col)
+	# Classic Widescreen Cinemascope Letterbox Bars (Star Wars film look!)
+	_cutscene_canvas.draw_rect(Rect2(0, 0, vp.x, 76), Color(0.01, 0.02, 0.04, 0.92))
+	_cutscene_canvas.draw_rect(Rect2(0, vp.y - 68, vp.x, 68), Color(0.01, 0.02, 0.04, 0.92))
+	_cutscene_canvas.draw_line(Vector2(0, 76), Vector2(vp.x, 76), Color(accent.r, accent.g, accent.b, 0.55), 1.6)
+	_cutscene_canvas.draw_line(Vector2(0, vp.y - 68), Vector2(vp.x, vp.y - 68), Color(accent.r, accent.g, accent.b, 0.55), 1.6)
 
-	# 2. Starport Ground Plateau & Perspective Landing Pad
-	var ground_y := vp.y * 0.74
-	_cutscene_canvas.draw_rect(Rect2(0, ground_y, vp.x, vp.y - ground_y), atmo.darkened(0.68))
-	_cutscene_canvas.draw_line(Vector2(0, ground_y), Vector2(vp.x, ground_y), accent, 2.5)
-	# Distant starport city skyline silhouettes
 	var cx := vp.x * 0.5
-	for bx in [-420, -340, -250, 220, 310, 395]:
-		var bh := 48.0 + absf(sin(float(bx) * 0.03)) * 68.0
-		_cutscene_canvas.draw_rect(Rect2(cx + bx, ground_y - bh, 52, bh), atmo.darkened(0.55))
-		_cutscene_canvas.draw_rect(Rect2(cx + bx + 8, ground_y - bh + 10, 36, 4), accent)
-
-	# Illuminated Landing Pad Ellipse + Beacon Lights
-	var pad_pos := Vector2(cx, ground_y + 74.0)
-	for r_ring in [190.0, 130.0]:
-		var pts := PackedVector2Array()
-		for k in range(37):
-			var a := TAU * float(k) / 36.0
-			pts.append(pad_pos + Vector2(cos(a) * r_ring, sin(a) * r_ring * 0.30))
-		_cutscene_canvas.draw_polyline(pts, Color(accent.r, accent.g, accent.b, 0.72), 2.4)
-	for lx in [-165, -90, 90, 165]:
-		var blink := 0.5 + 0.5 * sin(_cutscene_t * 10.0 + float(lx))
-		_cutscene_canvas.draw_circle(pad_pos + Vector2(lx, 0), 5.0 + blink * 3.0, Color("#F2B134"))
-
-	# 3. Drifting Atmospheric Clouds
-	for ci in range(6):
-		var cy := vp.y * (0.20 + float(ci) * 0.09)
-		var cx_cloud := fmod(float(ci) * 290.0 + _cutscene_t * (55.0 + float(ci) * 18.0), vp.x + 360.0) - 180.0
-		_cutscene_canvas.draw_rect(Rect2(cx_cloud, cy, 240.0, 14.0), Color(0.85, 0.94, 1.0, 0.14))
-
-	# 4. Player Ship descending onto the Starport Pad with Retro-Thruster Plumes!
-	var ship_y := lerpf(vp.y * 0.16, pad_pos.y - 34.0, ease_t)
-	var ship_scale := lerpf(0.65, 1.15, ease_t)
-	var ship_sz := Vector2(260.0, 170.0) * ship_scale
-	# Ground shadow growing sharper as ship touches down
-	var sh_w := lerpf(70.0, 145.0, ease_t)
-	_cutscene_canvas.draw_rect(Rect2(pad_pos.x - sh_w, pad_pos.y - 12, sh_w * 2.0, 24.0), Color(0.01, 0.02, 0.05, 0.25 + 0.45 * ease_t))
-	# Retro-thruster glow under hull during descent
-	if t < 0.88:
-		var fl := (1.0 - t) * 58.0 + sin(_cutscene_t * 36.0) * 8.0
-		_cutscene_canvas.draw_circle(Vector2(cx - 50, ship_y + 38), 18.0 + fl * 0.35, Color(accent.r, accent.g, accent.b, 0.45))
-		_cutscene_canvas.draw_circle(Vector2(cx + 50, ship_y + 38), 18.0 + fl * 0.35, Color(accent.r, accent.g, accent.b, 0.45))
-
-	if _ship_tex != null:
-		_cutscene_canvas.draw_texture_rect(_ship_tex, Rect2(Vector2(cx, ship_y) - ship_sz * 0.5, ship_sz), false)
-
-	# 5. Cinematic Caption Strip
-	var stage_txt := "ATMOSPHÄREN-EINTRITT: %s" % str(_planet_data.get("planet_name", "PLANET")) if t < 0.45 else ("LANDEANFLUG: %s" % str(_planet_data.get("starport_name", "RAUMHAFEN")) if t < 0.82 else "TOUCHDOWN — WILLKOMMEN IN '%s'!" % str(_planet_data.get("bar_name", "BAR")))
-	_cutscene_canvas.draw_string(disp, Vector2(cx - 340, 68), stage_txt, HORIZONTAL_ALIGNMENT_CENTER, 680, 22, accent)
-	_cutscene_canvas.draw_string(mono, Vector2(cx - 340, vp.y - 26), "[KLICK / TASTE] ZWISCHENSEQUENZ ÜBERSPRINGEN", HORIZONTAL_ALIGNMENT_CENTER, 680, 12, Color("#8CA7C4"))
+	var shot_lbl := "ANFLUG-VEKTOR // ATMOSPHÄREN-EINTRITT: %s" % str(_planet_data.get("planet_name", "PLANET"))
+	if _cutscene_t >= 4.0:
+		shot_lbl = "TOUCHDOWN // WILLKOMMEN IN '%s'" % str(_planet_data.get("bar_name", "BAR"))
+	elif _cutscene_t >= 2.0:
+		shot_lbl = "ÜBERFLUG // RAUMHAFEN %s — LANDELICHTER AKTIV" % str(_planet_data.get("starport_name", "SEKTOR 7"))
+	var eng_nm := str(GameState.get_active_engine().get("name", "Triebwerk"))
+	_cutscene_canvas.draw_string(disp, Vector2(24, 46), shot_lbl, HORIZONTAL_ALIGNMENT_CENTER, vp.x - 48, 19, accent)
+	_cutscene_canvas.draw_string(mono, Vector2(24, vp.y - 38), "SCHIFF: %s  •  ANTRIEB: %s  •  ANBAUTEN: %d  •  [KLICK / TASTE] ÜBERSPRINGEN" % [
+		GameState.active_ship_id.to_upper(), eng_nm, _ship_ext_mods.size()
+	], HORIZONTAL_ALIGNMENT_CENTER, vp.x - 48, 12, Color("#9AB6D4"))

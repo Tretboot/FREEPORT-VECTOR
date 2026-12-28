@@ -102,9 +102,24 @@ var _planet_hub: PlanetHubOverlay
 var _boarding_overlay: ShipBoardingOverlay
 var _comms_overlay: CommsHailOverlay
 var _codex_overlay: CodexStoryOverlay
+var _manual_overlay: MutherManualOverlay
+var _crew_hook_modal: PanelContainer
+var _crew_hook_title: Label
+var _crew_hook_body: Label
+var _crew_hook_p1: PortraitRenderer
+var _crew_hook_p2: PortraitRenderer
+var _crew_hook_btns: VBoxContainer
+var _active_crew_hook: Dictionary = {}
+var _save_slots_box: VBoxContainer
+var _dragging_build_module: String = ""
+var _paint_pri_btn: ColorPickerButton
+var _paint_sec_btn: ColorPickerButton
+var _paint_acc_btn: ColorPickerButton
+var _paint_toggle_btn: Button
 var _boarding_bar: PanelContainer
 var _boarding_bar_lbl: Label
 var _beam_btn: Button
+var _airlock_lock_btn: Button
 var _station_strip_lbl: Label
 var _display_mode_btn: Button
 var _squad_status_panel: PanelContainer
@@ -158,6 +173,7 @@ func _ready() -> void:
 	world_backdrop.z_index = -50
 	world_backdrop.draw.connect(_draw_sector_space)
 	add_child(world_backdrop)
+	_event_director.attach_nebula_visuals(self)
 
 	# 2D + 3D-FX Atmospheric Lighting & Subtle HDR Bloom (GTA-2 x Neo-Noir!)
 	_setup_world_lighting_and_bloom()
@@ -186,9 +202,10 @@ func _ready() -> void:
 			GameState.unlock_lore("kestrel_protocol")
 		var cand := NpcGenerator.generate_crew_candidate(_rng, vname, true)
 		GameState.add_hired_crew(cand)
+		GameState.register_rescued_crew_story(cand)
 		ship.add_crew_member(cand)
 		_rebuild_squad_hud()
-		_push_log("RETTUNG", "%s — %s tritt deiner Crew bei (+%d Cr)! Logbuch [L] aktualisiert!" % [story_txt, str(cand["name"]), rew])
+		_push_log("RETTUNG", "%s — %s tritt deiner Crew bei (+%d Cr)! Gerüchte über Verwandte kursieren in anderen Sektoren..." % [story_txt, str(cand["name"]), rew])
 		_update_dynamic_hud()
 	)
 	boarded_vessel.vessel_status_updated.connect(func(txt: String):
@@ -337,6 +354,17 @@ func _ready() -> void:
 		if _tutorial_overlay != null:
 			_tutorial_overlay.visible = false
 		_open_codex()
+	if QaCapture.cli_open_manual:
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
+		_open_manual()
+	if QaCapture.cli_landing_3d:
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
+		_trigger_planet_landing(false)
+	if not GameState.pending_load_snapshot.is_empty():
+		_apply_loaded_world_snapshot(GameState.pending_load_snapshot)
+		GameState.pending_load_snapshot = {}
 	if QaCapture.cli_physical_board:
 		if _tutorial_overlay != null:
 			_tutorial_overlay.visible = false
@@ -471,6 +499,7 @@ func _build_distress_events() -> void:
 	## Preserved legacy Blender ship hulls repurposed as true-scale stranded distress ships & NPC traffic!
 	var sys_id := GameState.current_system_id
 	if sys_id == "kestrel_rand":
+		# Keep Kestrel-Rand clean with 1 purposeful SOS call (huge wreck fields live in Secret Battlefield 'Das Eisen-Grab'!)
 		_distress_events = [
 			{
 				"id": "distress_courier_01",
@@ -482,17 +511,6 @@ func _build_distress_events() -> void:
 				"reward_credits": 850,
 				"rescued": "distress_courier_01" in GameState.salvaged_locations,
 				"story": "Unser Reaktor hat bei einem Asteroiden-Streifer abgeschaltet! Danke fürs Kommen, Captain — ich schließe mich gern Ihrer Crew an!",
-			},
-			{
-				"id": "distress_barge_02",
-				"name": "SOS-NOTRUF: FRACHTER 'BORIS-9'",
-				"pos": Vector2(1950, 920),
-				"tex_key": "npc_heavy_barge_wreck",
-				"size": 780.0,
-				"angle": deg_to_rad(-142.0),
-				"reward_credits": 1200,
-				"rescued": "distress_barge_02" in GameState.salvaged_locations,
-				"story": "Piraten haben unsere Triebwerke lahmgelegt und sind abgehauen. Nehmen Sie die Bergungs-Credits — und mich als Bord-Spezialist!",
 			},
 		]
 		_sector_contacts.append({
@@ -640,7 +658,7 @@ func _build_sector_contacts() -> void:
 	## dynamically from `star_systems.json` after Hyperspace Jump!).
 	_sector_contacts.clear()
 	_current_system_locations = []
-	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	var sys := GameState.get_system_by_id(GameState.current_system_id)
 	if not sys.is_empty() and str(sys.get("locations_source", "")) != "locations" and sys.has("locations"):
 		_current_system_locations = sys["locations"]
 	else:
@@ -695,13 +713,15 @@ func _load_sector_textures() -> void:
 				var ct := CanvasTexture.new()
 				ct.diffuse_texture = diff
 				ct.normal_texture = norm
+				ct.specular_shininess = 0.54
+				ct.specular_color = Color(0.80, 0.90, 1.0, 1.0)
 				_sector_tex[k] = ct
 				continue
 		_sector_tex[k] = diff
 
 
 func _apply_sector_theme() -> void:
-	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	var sys := GameState.get_system_by_id(GameState.current_system_id)
 	_current_sector_theme = sys.get("sector_theme", {})
 	if space_sun != null and not _current_sector_theme.is_empty():
 		space_sun.color = Color(str(_current_sector_theme.get("sun_color", "#F5FAFF")))
@@ -713,7 +733,7 @@ func _apply_sector_theme() -> void:
 func _generate_starfield() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424299 + GameState.current_system_id.hash()
-	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	var sys := GameState.get_system_by_id(GameState.current_system_id)
 	var theme_d: Dictionary = sys.get("sector_theme", {})
 	var pal_hex: Array = theme_d.get("star_palette", ["#CFE6FF", "#7CC4FF", "#FFE5B4", "#8EA8C9"])
 	_stars.clear()
@@ -775,7 +795,7 @@ func _process(delta: float) -> void:
 	# jetzt komplett im DockingController (Daten aus locations.json / factions.json).
 	_world_anim_t += delta
 	if not GameState.game_paused and docking != null:
-		docking.step(delta)
+		docking.step(delta, _event_director.current_nebula_depth if _event_director != null else 0.0)
 	# Animate lively moving NPC trade/mining/pirate ships gliding through the sector!
 	if not GameState.game_paused:
 		for ct in _sector_contacts:
@@ -819,13 +839,17 @@ func _process(delta: float) -> void:
 			if str(GameState.controls_config.get("interior_wasd_mode", "captain_move")) == "camera_pan":
 				cam_pan_offset += mv.rotated(cam.rotation) * (420.0 / current_zoom) * delta
 			else:
-				var next_local := ship.captain_unit.position + mv * ship.captain_unit.move_speed * delta
-				var next_gp := ship.grid.local_to_tile(next_local)
-				if ship.grid.is_walkable(next_gp):
-					ship.captain_unit.position = next_local
-					ship.captain_unit.current_tile = next_gp
-					ship.captain_unit.queue_redraw()
+				if boarded_vessel != null and boarded_vessel.active and boarded_vessel.step_captain_wasd(mv, delta, ship):
 					_complete_tutorial("deck")
+					_update_boarding_bar_ui()
+				else:
+					var next_local := ship.captain_unit.position + mv * ship.captain_unit.move_speed * delta
+					var next_gp := ship.grid.local_to_tile(next_local)
+					if ship.grid.is_walkable(next_gp):
+						ship.captain_unit.position = next_local
+						ship.captain_unit.current_tile = next_gp
+						ship.captain_unit.queue_redraw()
+						_complete_tutorial("deck")
 	else:
 		cam_pan_offset = cam_pan_offset.lerp(Vector2.ZERO, clampf(delta * 5.0, 0.0, 1.0))
 		if not is_docked and ship.roof_alpha > 0.7:
@@ -995,7 +1019,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_build_bar()
 			return
 		if event.keycode == KEY_E:
+			if boarded_vessel != null and boarded_vessel.active:
+				_end_physical_boarding()
+				return
 			_toggle_dock_action()
+			return
+		if event.keycode == KEY_O:
+			_toggle_nearest_door_lock()
 			return
 		if event.keycode == KEY_R:
 			if docking != null:
@@ -1028,9 +1058,21 @@ func _unhandled_input(event: InputEvent) -> void:
 				_open_codex()
 			return
 		if event.keycode == KEY_H:
-			if not _nearby_boardable.is_empty():
-				_open_npc_hail(_nearby_boardable)
-				return
+			if _manual_overlay != null and _manual_overlay.visible:
+				_manual_overlay.close_manual()
+			else:
+				_open_manual()
+			return
+		if event.keycode == KEY_F5:
+			_save_to_slot("quicksave")
+			return
+		if event.keycode == KEY_F9:
+			_load_from_slot("quicksave")
+			return
+		if event.keycode == KEY_SPACE and _is_flight_mode() and not is_docked and not GameState.game_paused:
+			if docking != null and docking.combat != null:
+				docking.combat.fire_player_weapons(get_global_mouse_position())
+			return
 		if event.keycode == KEY_C:
 			cam_pan_offset = Vector2.ZERO
 			return
@@ -1049,9 +1091,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_comms_overlay.close_comms()
 			elif _codex_overlay != null and _codex_overlay.visible:
 				_codex_overlay.close_codex()
+			elif _manual_overlay != null and _manual_overlay.visible:
+				_manual_overlay.close_manual()
+			elif _crew_hook_modal != null and _crew_hook_modal.visible:
+				_crew_hook_modal.visible = false
+				GameState.game_paused = false
 			elif boarded_vessel != null and boarded_vessel.active and boarded_vessel.beam_targeting_active:
 				boarded_vessel.beam_targeting_active = false
 				_update_boarding_bar_ui()
+			elif boarded_vessel != null and boarded_vessel.active:
+				_end_physical_boarding()
 			elif _boarding_overlay != null and _boarding_overlay.visible:
 				_boarding_overlay.visible = false
 				GameState.game_paused = false
@@ -1112,6 +1161,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_zoom = clampf(target_zoom * 1.16, 0.105, 2.8)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			var next_z := target_zoom / 1.16
+			# Never let player stay trapped coupled when zooming out into flight!
+			if boarded_vessel != null and boarded_vessel.active and next_z <= 0.72:
+				_end_physical_boarding()
+				_push_log("ENTER-BRÜCKE", "Beim Rauszoomen automatisch abgekoppelt — Außenteam sicher zurück an Bord!")
 			if next_z <= 0.112 and _star_map != null and not _star_map.visible and (_planet_hub == null or not _planet_hub.visible):
 				# Graduated Zoom-Gate: 3 intentional scroll-out ticks at wide sector edge -> Solar System Map!
 				target_zoom = 0.108
@@ -1147,8 +1200,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_lmb_down() -> void:
 	var mouse_world := get_global_mouse_position()
-	# In Space Flight Mode: Left-click any NPC Ship to Hail / Trade / Rob / Board!
+	# In Space Flight Mode: Shift+LMB fires cannons; LMB on NPC Ship hails / trades / boards!
 	if _is_flight_mode():
+		if Input.is_key_pressed(KEY_SHIFT) and not is_docked and docking != null and docking.combat != null:
+			docking.combat.fire_player_weapons(mouse_world)
+			return
 		for ct in _sector_contacts:
 			if str(ct.get("type", "")) == "npc_ship":
 				var hit_r := maxf(240.0, float(ct.get("size", 560.0)) * 0.45)
@@ -1169,6 +1225,7 @@ func _on_lmb_down() -> void:
 		var res := ship.grid.place_module(ship.build_module_id, gp, true)
 		_push_log("WERFT/BAU", str(res.get("reason", "")))
 		if bool(res.get("ok", false)):
+			ship._rebuild_interior_lights()
 			ship._recompute_metrics()
 			ship.queue_redraw()
 			ship.roof_layer.queue_redraw()
@@ -1219,6 +1276,22 @@ func _on_lmb_down() -> void:
 
 
 func _on_lmb_up() -> void:
+	# Drag-and-Drop Module Installation release from the Build Bar!
+	if not _dragging_build_module.is_empty():
+		var mid := _dragging_build_module
+		_dragging_build_module = ""
+		var local_p := ship.to_local(get_global_mouse_position())
+		var gp := ship.grid.local_to_tile(local_p)
+		if ship.grid.is_in_bounds(gp):
+			var res := ship.grid.place_module(mid, gp, true)
+			_push_log("WERFT/DRAG", str(res.get("reason", "")))
+			if bool(res.get("ok", false)):
+				ship._rebuild_interior_lights()
+				ship._recompute_metrics()
+				ship.queue_redraw()
+				ship.roof_layer.queue_redraw()
+				_update_dynamic_hud()
+		return
 	if not ship.drag_cargo_uid.is_empty():
 		var res := ship.grid.move_cargo(ship.drag_cargo_uid, ship.drag_hover_tile)
 		_push_log("FRACHT", str(res.get("reason", "")))
@@ -1426,7 +1499,9 @@ func _draw_sector_space() -> void:
 				var cone_range := float(ct.get("cone_range", 740.0))
 				var cone_half := float(ct.get("cone_half", 0.35))
 				var pursuing := bool(ct.get("pursuit", false))
-				var cone_col := Color(0.95, 0.25, 0.30, 0.34) if pursuing else Color(0.9, 0.22, 0.34, 0.20)
+				var searching := bool(ct.get("searching", false))
+				var hunting := bool(ct.get("hunting_pirate", false))
+				var cone_col := Color(0.95, 0.25, 0.30, 0.34) if pursuing else (Color(0.95, 0.69, 0.20, 0.26) if hunting else Color(0.9, 0.22, 0.34, 0.20))
 				var cone := PackedVector2Array([
 					pos,
 					pos + Vector2(cone_range, 0).rotated(ang - cone_half),
@@ -1434,8 +1509,12 @@ func _draw_sector_space() -> void:
 				])
 				world_backdrop.draw_colored_polygon(cone, cone_col)
 				world_backdrop.draw_polyline(PackedVector2Array([cone[0], cone[1], cone[2], cone[0]]), Color(0.9, 0.22, 0.34, 0.75 if pursuing else 0.55), 2.0)
-				if pursuing:
+				if searching:
+					world_backdrop.draw_string(font, pos + Vector2(60, 48), "? SUCHE IM NEBEL...", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#F2B134"))
+				elif pursuing:
 					world_backdrop.draw_string(font, pos + Vector2(60, 48), "! VERFOLGUNG !", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#FF3E56"))
+				elif hunting:
+					world_backdrop.draw_string(font, pos + Vector2(60, 48), "⚔ JAGT PIRATEN!", HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_sz, Color("#22E3FF"))
 
 			var tex: Texture2D = _sector_tex.get(str(ct.get("tex_key", "")))
 			if tex != null:
@@ -1517,21 +1596,21 @@ func _build_hud() -> void:
 	root.add_child(top)
 
 	var thbox := HBoxContainer.new()
-	thbox.add_theme_constant_override("separation", 8)
+	thbox.add_theme_constant_override("separation", 5)
 	top.add_child(thbox)
 
 	_brand_lbl = Label.new()
-	_brand_lbl.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
-	UiThemeFactory.style_header_label(_brand_lbl, 14, "#22E3FF")
+	_brand_lbl.text = "◈ %s" % ship.grid.ship_name.to_upper()
+	UiThemeFactory.style_header_label(_brand_lbl, 13, "#22E3FF")
 	thbox.add_child(_brand_lbl)
 
 	_zoom_mode_lbl = Label.new()
-	UiThemeFactory.style_mono_label(_zoom_mode_lbl, 12, "#F2B134")
+	UiThemeFactory.style_mono_label(_zoom_mode_lbl, 11, "#F2B134")
 	thbox.add_child(_zoom_mode_lbl)
 
 	_top_status_lbl = Label.new()
-	_top_status_lbl.text = "STANDBY (IM SEKTOR)"
-	UiThemeFactory.style_mono_label(_top_status_lbl, 12, "#3CE89E")
+	_top_status_lbl.text = "IM SEKTOR"
+	UiThemeFactory.style_mono_label(_top_status_lbl, 11, "#3CE89E")
 	thbox.add_child(_top_status_lbl)
 
 	var sp := Control.new()
@@ -1539,25 +1618,29 @@ func _build_hud() -> void:
 	thbox.add_child(sp)
 
 	_telemetry_pill_lbl = Label.new()
-	UiThemeFactory.style_mono_label(_telemetry_pill_lbl, 12, "#CFE2F5")
+	UiThemeFactory.style_mono_label(_telemetry_pill_lbl, 11, "#CFE2F5")
 	thbox.add_child(_telemetry_pill_lbl)
 
 	_transponder_btn = Button.new()
+	_transponder_btn.add_theme_font_size_override("font_size", 11)
 	_transponder_btn.pressed.connect(func(): GameState.set_transponder(not GameState.transponder_active); _update_dynamic_hud())
 	thbox.add_child(_transponder_btn)
 
 	_dock_status_btn = Button.new()
+	_dock_status_btn.add_theme_font_size_override("font_size", 11)
 	_dock_status_btn.pressed.connect(_toggle_dock_action)
 	thbox.add_child(_dock_status_btn)
 
 	_build_toggle_btn = Button.new()
-	_build_toggle_btn.text = "⚒ BAUEN [B]"
+	_build_toggle_btn.text = "⚒ BAU [B]"
+	_build_toggle_btn.add_theme_font_size_override("font_size", 11)
 	UiThemeFactory.style_button(_build_toggle_btn, false, "#3CE89E")
 	_build_toggle_btn.pressed.connect(_toggle_build_bar)
 	thbox.add_child(_build_toggle_btn)
 
 	_map_btn = Button.new()
 	_map_btn.text = "✦ KARTE [M]"
+	_map_btn.add_theme_font_size_override("font_size", 11)
 	UiThemeFactory.style_button(_map_btn, false, "#F2B134")
 	_map_btn.pressed.connect(func():
 		if _star_map != null and _star_map.visible:
@@ -1568,7 +1651,8 @@ func _build_hud() -> void:
 	thbox.add_child(_map_btn)
 
 	var log_btn := Button.new()
-	log_btn.text = "📖 STORY [L]"
+	log_btn.text = "📖 LOG [L]"
+	log_btn.add_theme_font_size_override("font_size", 11)
 	UiThemeFactory.style_button(log_btn, false, "#3CE89E")
 	log_btn.pressed.connect(func():
 		if _codex_overlay != null and _codex_overlay.visible:
@@ -1578,8 +1662,22 @@ func _build_hud() -> void:
 	)
 	thbox.add_child(log_btn)
 
+	var man_btn := Button.new()
+	man_btn.text = "▓ MANUAL [H]"
+	man_btn.add_theme_font_size_override("font_size", 11)
+	man_btn.tooltip_text = "MU/TH/UR 6000 CRT-Handbuch mit animierten Wireframe-Skizzen [H]"
+	UiThemeFactory.style_button(man_btn, false, "#33FF88")
+	man_btn.pressed.connect(func():
+		if _manual_overlay != null and _manual_overlay.visible:
+			_manual_overlay.close_manual()
+		else:
+			_open_manual()
+	)
+	thbox.add_child(man_btn)
+
 	_drawer_toggle_btn = Button.new()
-	_drawer_toggle_btn.text = "☰ WERFT/CREW"
+	_drawer_toggle_btn.text = "☰ WERFT"
+	_drawer_toggle_btn.add_theme_font_size_override("font_size", 11)
 	UiThemeFactory.style_button(_drawer_toggle_btn, false, "#22E3FF")
 	_drawer_toggle_btn.pressed.connect(func():
 		_drawer_panel.visible = not _drawer_panel.visible
@@ -1594,7 +1692,8 @@ func _build_hud() -> void:
 
 	var ctrl_btn := Button.new()
 	ctrl_btn.text = "[F1]"
-	ctrl_btn.tooltip_text = "Steuerung, Grafik & End-Credits [F1]"
+	ctrl_btn.add_theme_font_size_override("font_size", 11)
+	ctrl_btn.tooltip_text = "Steuerung, Grafik, Save/Load & End-Credits [F1]"
 	UiThemeFactory.style_button(ctrl_btn, false, "#8AA1BC")
 	ctrl_btn.pressed.connect(func(): _controls_modal.visible = not _controls_modal.visible)
 	thbox.add_child(ctrl_btn)
@@ -1899,6 +1998,52 @@ func _build_hud() -> void:
 		_livery_btns[lid] = lb
 	_refresh_livery_buttons()
 
+	# Freeform Hull Paint Customizer (reflected in 2D AND 3D Star Wars Landing Cutscene!)
+	var fp_title := Label.new()
+	fp_title.text = "🎨 FREIE LACKIERUNG (PRIMÄR / SEKUNDÄR / AKZENT):"
+	UiThemeFactory.style_mono_label(fp_title, 10, "#3CE89E")
+	dvbox.add_child(fp_title)
+	var fp_row := HBoxContainer.new()
+	fp_row.add_theme_constant_override("separation", 4)
+	_paint_pri_btn = ColorPickerButton.new()
+	_paint_pri_btn.color = Color(str(GameState.custom_paint.get("primary", "#DCE6F0")))
+	_paint_pri_btn.custom_minimum_size = Vector2(44, 28)
+	_paint_pri_btn.tooltip_text = "Primärfarbe Hülle"
+	_paint_sec_btn = ColorPickerButton.new()
+	_paint_sec_btn.color = Color(str(GameState.custom_paint.get("secondary", "#2A3E59")))
+	_paint_sec_btn.custom_minimum_size = Vector2(44, 28)
+	_paint_sec_btn.tooltip_text = "Sekundärfarbe Panzerung"
+	_paint_acc_btn = ColorPickerButton.new()
+	_paint_acc_btn.color = Color(str(GameState.custom_paint.get("accent", "#22E3FF")))
+	_paint_acc_btn.custom_minimum_size = Vector2(44, 28)
+	_paint_acc_btn.tooltip_text = "Streifen- & Leuchtakzent"
+	var apply_fp := func(_c: Color = Color.WHITE):
+		if not _require_docked("Freie Lackierung"):
+			return
+		GameState.set_custom_paint(true, "#" + _paint_pri_btn.color.to_html(false), "#" + _paint_sec_btn.color.to_html(false), "#" + _paint_acc_btn.color.to_html(false))
+		_paint_toggle_btn.text = "FREIE FARBE: AN"
+		UiThemeFactory.style_button(_paint_toggle_btn, true, "#3CE89E")
+	_paint_pri_btn.color_changed.connect(apply_fp)
+	_paint_sec_btn.color_changed.connect(apply_fp)
+	_paint_acc_btn.color_changed.connect(apply_fp)
+	_paint_toggle_btn = Button.new()
+	_paint_toggle_btn.text = "FREIE FARBE: AN" if bool(GameState.custom_paint.get("enabled", false)) else "FREIE FARBE: AUS"
+	_paint_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiThemeFactory.style_button(_paint_toggle_btn, bool(GameState.custom_paint.get("enabled", false)), "#3CE89E")
+	_paint_toggle_btn.pressed.connect(func():
+		if not _require_docked("Freie Lackierung"):
+			return
+		var nxt := not bool(GameState.custom_paint.get("enabled", false))
+		GameState.set_custom_paint(nxt, "#" + _paint_pri_btn.color.to_html(false), "#" + _paint_sec_btn.color.to_html(false), "#" + _paint_acc_btn.color.to_html(false))
+		_paint_toggle_btn.text = "FREIE FARBE: AN" if nxt else "FREIE FARBE: AUS"
+		UiThemeFactory.style_button(_paint_toggle_btn, nxt, "#3CE89E")
+	)
+	fp_row.add_child(_paint_pri_btn)
+	fp_row.add_child(_paint_sec_btn)
+	fp_row.add_child(_paint_acc_btn)
+	fp_row.add_child(_paint_toggle_btn)
+	dvbox.add_child(fp_row)
+
 	# --- LIVE SHIP-BUILD / MODULE OUTFITTING BAR ([B] KEY!) ---
 	_build_bar = PanelContainer.new()
 	_build_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1938,12 +2083,18 @@ func _build_hud() -> void:
 	for mdef in DataRegistry.get_list("ship_modules"):
 		var mid := str(mdef["id"])
 		var is_ext := str(mdef.get("slot_type", "")) == "EXTERNAL_HARDPOINT"
+		var cat := str(mdef.get("category", "AUSSEN" if is_ext else "INNEN"))
+		var cat_hex := str(mdef.get("category_color", "#F2B134" if is_ext else "#3CE89E"))
 		var btn := Button.new()
-		btn.text = "%s\n%d Cr  [%s]" % [str(mdef["name"]).substr(0, 20), int(mdef["cost_credits"]), "AUSSEN" if is_ext else "INNEN"]
-		btn.tooltip_text = str(mdef.get("desc", ""))
-		btn.custom_minimum_size = Vector2(158, 48)
-		UiThemeFactory.style_button(btn, false, "#F2B134" if is_ext else "#3CE89E")
-		btn.pressed.connect(func(): _select_build_module(mid))
+		btn.text = "%s\n%d Cr [%s]" % [str(mdef["name"]).substr(0, 19), int(mdef["cost_credits"]), cat]
+		btn.tooltip_text = "%s\n(Klick ODER direkt per Drag-&-Drop aufs Schiff ziehen!)" % str(mdef.get("desc", ""))
+		btn.custom_minimum_size = Vector2(162, 48)
+		UiThemeFactory.style_button(btn, false, cat_hex)
+		btn.button_down.connect(func():
+			_select_build_module(mid)
+			_dragging_build_module = mid
+		)
+		btn.pressed.connect(func(): _dragging_build_module = "")
 		brow.add_child(btn)
 		_build_btns[mid] = btn
 
@@ -2000,26 +2151,42 @@ func _build_hud() -> void:
 	rh.add_child(rbtn)
 	root.add_child(_rescue_prompt_panel)
 
-	# --- LIVE PHYSICAL BOARDING BRIDGE & TELEPORTER CONTROL BAR ---
+	# --- LIVE PHYSICAL BOARDING BRIDGE & TELEPORTER CONTROL BAR (Bottom-Center — never overlaps top banners!) ---
 	_boarding_bar = PanelContainer.new()
-	_boarding_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_boarding_bar.offset_left = -385
-	_boarding_bar.offset_right = 385
-	_boarding_bar.offset_top = 64
-	_boarding_bar.offset_bottom = 122
+	_boarding_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_boarding_bar.offset_left = -430
+	_boarding_bar.offset_right = 430
+	_boarding_bar.offset_top = -136
+	_boarding_bar.offset_bottom = -82
 	_boarding_bar.visible = false
-	_boarding_bar.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0C1A2E", "#3CE89E", 2, 7, 0.96, "#3CE89E"))
+	_boarding_bar.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0C1A2E", "#3CE89E", 2, 7, 0.97, "#3CE89E"))
 	var bbh := HBoxContainer.new()
-	bbh.add_theme_constant_override("separation", 8)
+	bbh.add_theme_constant_override("separation", 6)
 	_boarding_bar.add_child(bbh)
 	_boarding_bar_lbl = UiThemeFactory.make_label("⚓ SCHLEUSENBRÜCKE AKTIV", 11, "#3CE89E", true)
 	_boarding_bar_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boarding_bar_lbl.clip_text = true
 	bbh.add_child(_boarding_bar_lbl)
+	_airlock_lock_btn = Button.new()
+	_airlock_lock_btn.text = "🚪 SCHLEUSE: AUF"
+	UiThemeFactory.style_button(_airlock_lock_btn, true, "#3CE89E")
+	_airlock_lock_btn.pressed.connect(func():
+		var al := ship.grid.find_tile_of_type("AIRLOCK")
+		if al != Vector2i(-1, -1):
+			var lkd := ship.grid.toggle_door_lock(al)
+			ship.queue_redraw()
+			_push_log("SCHLEUSE", "Eigene Luftschleuse %s!" % ("VERRIEGELT" if lkd else "GEÖFFNET"))
+			_update_boarding_bar_ui()
+	)
+	bbh.add_child(_airlock_lock_btn)
 	var b_walk := Button.new()
 	b_walk.text = "🚶 CREW RÜBER"
 	UiThemeFactory.style_button(b_walk, true, "#22E3FF")
 	b_walk.pressed.connect(func():
 		if boarded_vessel == null or not boarded_vessel.active:
+			return
+		if ship.grid.is_airlock_locked():
+			_push_log("SCHLEUSE", "Eigene Luftschleuse ist verriegelt — erst [🚪 SCHLEUSE] oder [O] öffnen!")
 			return
 		for u in ship.units:
 			if u.selected and not u.is_disabled and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
@@ -2045,8 +2212,8 @@ func _build_hud() -> void:
 	)
 	bbh.add_child(b_rec)
 	var b_dec := Button.new()
-	b_dec.text = "🔓 ABKOPPELN"
-	UiThemeFactory.style_button(b_dec, false, "#E63956")
+	b_dec.text = "🔓 ABKOPPELN [E]"
+	UiThemeFactory.style_cta_button(b_dec, "#E63956", "#FF7B90")
 	b_dec.pressed.connect(_end_physical_boarding)
 	bbh.add_child(b_dec)
 	root.add_child(_boarding_bar)
@@ -2217,6 +2384,17 @@ func _build_hud() -> void:
 	)
 	root.add_child(_codex_overlay)
 
+	# --- MU/TH/UR 6000 RETRO CRT MANUAL OVERLAY ([H]) ---
+	_manual_overlay = MutherManualOverlay.new()
+	_manual_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_manual_overlay.manual_closed.connect(func(): GameState.game_paused = false)
+	root.add_child(_manual_overlay)
+
+	# --- EMERGENT RESCUED-CREW STORY ENCOUNTER MODAL ---
+	_crew_hook_modal = _build_crew_hook_modal()
+	_crew_hook_modal.visible = false
+	root.add_child(_crew_hook_modal)
+
 
 func _build_controls_modal() -> PanelContainer:
 	var modal := PanelContainer.new()
@@ -2294,6 +2472,14 @@ MAUS & TASTATUR (M2 INTERAKTION):
 • LMB auf wandernden Passagier: Zurück zum Platz schicken
 • LMB-Ziehen auf Fracht: Umladen in Doppelboden, Geheimraum oder Mag-Clamp"""
 	vb.add_child(gp_info)
+
+	# Save & Load Slots directly inside [F1] Modal (plus [F5] Quicksave / [F9] Quickload!)
+	var sv_hdr := UiThemeFactory.make_label("💾 SPIELSTÄNDE SPEICHERN & LADEN ([F5] SCHNELLSAVE / [F9] SCHNELLLADEN):", 11, "#3CE89E", true)
+	vb.add_child(sv_hdr)
+	_save_slots_box = VBoxContainer.new()
+	_save_slots_box.add_theme_constant_override("separation", 4)
+	vb.add_child(_save_slots_box)
+	_refresh_save_slots_ui()
 
 	# End-Credits & CharGen-Return sauber im F1-Menü (End-Credits erst hier oder am Kampagnen-Ende!)
 	var btn_row_misc := HBoxContainer.new()
@@ -2714,6 +2900,7 @@ func _confirm_rescue() -> void:
 	GameState.credits += reward
 	GameState.rescued_crew_count += 1
 	GameState.add_hired_crew(_active_rescue_candidate)
+	GameState.register_rescued_crew_story(_active_rescue_candidate)
 	ship.add_crew_member(_active_rescue_candidate)
 	EventBus.distress_rescued.emit(ev_id, reward)
 	_complete_tutorial("crew")
@@ -2762,6 +2949,183 @@ func _open_codex() -> void:
 	_codex_overlay.open_codex()
 
 
+func _open_manual(chapter: int = -1) -> void:
+	if _manual_overlay == null:
+		return
+	GameState.game_paused = true
+	_manual_overlay.open_manual(chapter)
+
+
+func _build_world_save_snapshot() -> Dictionary:
+	return {
+		"ship_grid": ship.grid.export_save_snapshot() if ship != null else {},
+		"ship_pos": [ship.global_position.x, ship.global_position.y] if ship != null else [0.0, 0.0],
+		"ship_rot": ship.rotation if ship != null else 0.0,
+		"is_docked": is_docked,
+		"docked_station_name": docked_station_name,
+	}
+
+
+func _apply_loaded_world_snapshot(snap: Dictionary) -> void:
+	if ship == null or snap.is_empty():
+		return
+	if snap.get("ship_grid") is Dictionary:
+		ship.grid.apply_save_snapshot(snap["ship_grid"])
+		ship._rebuild_interior_lights()
+		ship._recompute_metrics()
+		ship.queue_redraw()
+	var sp_arr: Variant = snap.get("ship_pos", [])
+	if sp_arr is Array and (sp_arr as Array).size() == 2:
+		ship.global_position = Vector2(float(sp_arr[0]), float(sp_arr[1]))
+	ship.rotation = float(snap.get("ship_rot", ship.rotation))
+	_set_docked(bool(snap.get("is_docked", true)), str(snap.get("docked_station_name", "")))
+	_push_log("SPIELSTAND", "Spielstand erfolgreich geladen! (Seed: %s)" % GameState.galaxy_seed)
+
+
+func _save_to_slot(slot_id: String) -> void:
+	var res := GameState.save_game(slot_id, _build_world_save_snapshot())
+	if bool(res.get("ok", false)):
+		_push_log("SPEICHERN", "💾 Gespeichert in [%s]: %s" % [slot_id.to_upper(), str(res.get("summary", ""))])
+	else:
+		_push_log("SPEICHERN", "Fehler: " + str(res.get("reason", "")))
+	_refresh_save_slots_ui()
+
+
+func _load_from_slot(slot_id: String) -> void:
+	var res := GameState.load_game(slot_id)
+	if not bool(res.get("ok", false)):
+		_push_log("LADEN", str(res.get("reason", "Kein Spielstand vorhanden.")))
+		return
+	get_tree().change_scene_to_file("res://scenes/world/deck_and_flight.tscn")
+
+
+func _refresh_save_slots_ui() -> void:
+	if _save_slots_box == null:
+		return
+	for ch in _save_slots_box.get_children():
+		ch.queue_free()
+	for s in GameState.list_save_slots():
+		var sid := str(s["slot_id"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		var lbl := UiThemeFactory.make_label("%s: %s" % [sid.to_upper(), str(s["summary"]).substr(0, 38)], 10, "#DCE6F0" if bool(s["exists"]) else "#6B84A0")
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var sb := Button.new()
+		sb.text = "SAVE"
+		UiThemeFactory.style_button(sb, false, "#3CE89E")
+		sb.add_theme_font_size_override("font_size", 10)
+		sb.pressed.connect(func(): _save_to_slot(sid))
+		row.add_child(sb)
+		var lb := Button.new()
+		lb.text = "LOAD"
+		lb.disabled = not bool(s["exists"])
+		UiThemeFactory.style_button(lb, bool(s["exists"]), "#22E3FF")
+		lb.add_theme_font_size_override("font_size", 10)
+		lb.pressed.connect(func(): _load_from_slot(sid))
+		row.add_child(lb)
+		_save_slots_box.add_child(row)
+
+
+func _build_crew_hook_modal() -> PanelContainer:
+	var modal := PanelContainer.new()
+	modal.set_anchors_preset(Control.PRESET_CENTER)
+	modal.offset_left = -390
+	modal.offset_right = 390
+	modal.offset_top = -230
+	modal.offset_bottom = 230
+	modal.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#091324", "#FF3E8A", 2, 9, 0.98, "#FF3E8A"))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	modal.add_child(vb)
+	_crew_hook_title = UiThemeFactory.make_label("CREW-SCHICKSAL", 16, "#FF3E8A", true)
+	vb.add_child(_crew_hook_title)
+	var mid := HBoxContainer.new()
+	mid.add_theme_constant_override("separation", 12)
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(mid)
+	_crew_hook_p1 = PortraitRenderer.new()
+	_crew_hook_p1.show_wusel_preview = false
+	_crew_hook_p1.custom_minimum_size = Vector2(148, 175)
+	mid.add_child(_crew_hook_p1)
+	_crew_hook_body = UiThemeFactory.make_label("", 12, "#EAF2FA")
+	_crew_hook_body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_crew_hook_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_child(_crew_hook_body)
+	_crew_hook_p2 = PortraitRenderer.new()
+	_crew_hook_p2.show_wusel_preview = false
+	_crew_hook_p2.custom_minimum_size = Vector2(148, 175)
+	mid.add_child(_crew_hook_p2)
+	_crew_hook_btns = VBoxContainer.new()
+	_crew_hook_btns.add_theme_constant_override("separation", 6)
+	vb.add_child(_crew_hook_btns)
+	return modal
+
+
+func _open_crew_story_encounter(hook: Dictionary) -> void:
+	if _crew_hook_modal == null:
+		return
+	_active_crew_hook = hook
+	hook["stage"] = 2
+	var script := DynamicQuestEngine.build_encounter_script(hook)
+	_crew_hook_title.text = str(script["title"])
+	_crew_hook_body.text = str(script["intro"])
+	_crew_hook_p1.set_profile(hook.get("crew_profile", {}))
+	_crew_hook_p1.speak_for(3.0, "worried" if bool(script["is_betrayal"]) else "happy")
+	_crew_hook_p2.set_profile({
+		"name": str(hook.get("relative_name", "Fremder")),
+		"body_type_id": str(hook.get("relative_body", "athletic_m")),
+		"hair_color_hex": str(hook.get("relative_hair", "#F2B134")),
+		"outfit_trim_hex": "#E63956" if bool(script["is_betrayal"]) else "#3CE89E",
+	})
+	_crew_hook_p2.speak_for(3.0, "angry" if bool(script["is_betrayal"]) else "happy")
+	for ch in _crew_hook_btns.get_children():
+		ch.queue_free()
+	for choice in script["choices"]:
+		var cb := Button.new()
+		cb.text = str(choice["label"])
+		cb.custom_minimum_size = Vector2(0, 36)
+		UiThemeFactory.style_button(cb, true, str(choice["accent"]))
+		var cid := str(choice["id"])
+		cb.pressed.connect(func(): _resolve_crew_story_choice(cid))
+		_crew_hook_btns.add_child(cb)
+	GameState.game_paused = true
+	_crew_hook_modal.visible = true
+	EventBus.crew_story_hook_triggered.emit(hook)
+
+
+func _resolve_crew_story_choice(choice_id: String) -> void:
+	_crew_hook_modal.visible = false
+	GameState.game_paused = false
+	if _active_crew_hook.is_empty():
+		return
+	_active_crew_hook["stage"] = 3
+	_active_crew_hook["outcome"] = choice_id
+	var rship := str(_active_crew_hook.get("relative_ship", "Verräter-Schiff"))
+	match choice_id:
+		"accept_gift":
+			GameState.credits += 1100
+			var sec := GameState.unlock_secret_sector_from_rumor()
+			var stxt := " & Geheimsektor '%s' auf Sternenkarte [M] entsperrt!" % str(sec.get("name", "")) if not sec.is_empty() else "!"
+			_push_log("CREW-STORY", "🤝 Wiedersehen geglückt! +1.100 Cr%s" % stxt)
+		"invite_escort":
+			GameState.credits += 750
+			GameState.add_faction_rep("freight_guild", 25)
+			_push_log("CREW-STORY", "🛡 Gilde-Empfehlung erhalten: +750 Cr & +25 Frachtführer-Gilde-Ruf!")
+		"space_duel":
+			if docking != null:
+				docking.spawn_hostile_duel_target(rship, ship.global_position + Vector2(680, -320))
+			_push_log("CREW-STORY", "⚔ RAUMKAMPF! %s greift an — nutze [LEERTASTE] zum Feuern & Schilde!" % rship)
+		"deck_showdown":
+			GameState.credits += 1450
+			_begin_physical_boarding("VERRÄTER: " + rship, "pirate_raider_deck", "", 100)
+			_push_log("CREW-STORY", "🔫 ENTER-SHOWDOWN! Du hast %s gekoppelt — überwältige die Wachen & sichere den Tresor!" % rship)
+		_:
+			_push_log("CREW-STORY", "💨 Störsender gezündet — sauber entkommen!")
+	_active_crew_hook = {}
+	_update_dynamic_hud()
+
+
 func _begin_physical_boarding(vname: String, lid: String, contact_id: String, shields_val: int) -> void:
 	if boarded_vessel == null:
 		return
@@ -2789,15 +3153,42 @@ func _end_physical_boarding() -> void:
 	_push_log("ENTER-BRÜCKE", "Schleusenbrücke eingezogen — Schiff abgekoppelt!")
 
 
+func _toggle_nearest_door_lock() -> void:
+	# Toggles lock/unlock on the nearest DOOR or AIRLOCK to the Captain (on own ship OR coupled vessel)!
+	var dirs: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	if boarded_vessel != null and boarded_vessel.active and boarded_vessel.is_captain_aboard():
+		for au in boarded_vessel.away_units:
+			if bool(au.get("is_captain", false)):
+				var cgp: Vector2i = au["tile"]
+				for d in dirs:
+					var t: Vector2i = cgp + d
+					var tt := boarded_vessel.get_tile(t)
+					if tt == "DOOR" or tt == "AIRLOCK":
+						boarded_vessel.toggle_door_lock(t)
+						_update_boarding_bar_ui()
+						return
+	if ship != null and ship.captain_unit != null:
+		var cgp2 := ship.captain_unit.current_tile
+		for d in dirs:
+			var t2: Vector2i = cgp2 + d
+			var tt2 := ship.grid.get_tile(t2)
+			if tt2 in ["DOOR", "AIRLOCK", "SECRET_WALL"]:
+				var lkd := ship.grid.toggle_door_lock(t2)
+				ship.queue_redraw()
+				_push_log("SCHOTT", "%s bei (%d,%d) %s!" % [tt2, t2.x, t2.y, "VERRIEGELT" if lkd else "GEÖFFNET"])
+				_update_boarding_bar_ui()
+				return
+
+
 func _toggle_beam_targeting() -> void:
 	if boarded_vessel == null or not boarded_vessel.active:
 		return
+	var has_tp := bool(ship.metrics.get("has_teleporter", false))
+	if not has_tp:
+		_push_log("TELEPORTER", "🔒 Beamen noch gesperrt! Kaufe & installiere erst ein Teleporter-Pad ([B] im Raumdock, 4.200 Cr) oder die SV Korsar-Mk.II — bis dahin läuft die Crew durch die Schleusenbrücke!")
+		return
 	if boarded_vessel.shields > 0:
 		_push_log("TELEPORTER", "Beamen blockiert: Zielschilde sind aktiv (%d%%)! Erst Schildgenerator sabotieren!" % boarded_vessel.shields)
-		return
-	var has_tp := bool(ship.metrics.get("has_teleporter", false)) or boarded_vessel.vessel_kind == "rescue"
-	if not has_tp:
-		_push_log("TELEPORTER", "Kein Teleporter-Pad installiert! Baue ein Teleporter-Pad ([B] im Dock) oder schicke deine Crew über die Schleusenbrücke.")
 		return
 	boarded_vessel.beam_targeting_active = not boarded_vessel.beam_targeting_active
 	_update_boarding_bar_ui()
@@ -2813,11 +3204,26 @@ func _update_boarding_bar_ui() -> void:
 	if not act:
 		return
 	var sh_s := "SCHILDE AUS" if boarded_vessel.shields <= 0 else "SCHILDE %d%%" % boarded_vessel.shields
-	_boarding_bar_lbl.text = "⚓ GEKOPPELT: %s  |  %s  |  AUSSENTEAM: %d" % [boarded_vessel.vessel_name, sh_s, boarded_vessel.away_units.size()]
+	_boarding_bar_lbl.text = "⚓ %s | %s | TEAM: %d" % [boarded_vessel.vessel_name, sh_s, boarded_vessel.away_units.size()]
+	if _airlock_lock_btn != null:
+		var al_lkd := ship.grid.is_airlock_locked()
+		_airlock_lock_btn.text = "🔒 SCHLEUSE: ZU" if al_lkd else "🚪 SCHLEUSE: AUF"
+		UiThemeFactory.style_button(_airlock_lock_btn, not al_lkd, "#E63956" if al_lkd else "#3CE89E")
 	if _beam_btn != null:
-		var can_b := boarded_vessel.shields <= 0
-		_beam_btn.text = "⚡ ZIEL KLICKEN!" if boarded_vessel.beam_targeting_active else ("⚡ BEAMEN" if can_b else "🛡 SCHILDE AN")
-		UiThemeFactory.style_button(_beam_btn, boarded_vessel.beam_targeting_active, "#3CE89E" if boarded_vessel.beam_targeting_active else ("#F2B134" if can_b else "#E63956"))
+		var has_tp := bool(ship.metrics.get("has_teleporter", false))
+		var can_b := has_tp and boarded_vessel.shields <= 0
+		if not has_tp:
+			_beam_btn.text = "🔒 TELEPORTER [B]"
+			UiThemeFactory.style_button(_beam_btn, false, "#5A6E85")
+		elif boarded_vessel.beam_targeting_active:
+			_beam_btn.text = "⚡ ZIEL KLICKEN!"
+			UiThemeFactory.style_button(_beam_btn, true, "#3CE89E")
+		elif can_b:
+			_beam_btn.text = "⚡ BEAMEN"
+			UiThemeFactory.style_button(_beam_btn, false, "#F2B134")
+		else:
+			_beam_btn.text = "🛡 SCHILDE AN"
+			UiThemeFactory.style_button(_beam_btn, false, "#E63956")
 
 
 func _complete_tutorial(step_id: String) -> void:
@@ -2924,7 +3330,7 @@ func _claim_active_random_event() -> void:
 
 
 func _execute_hyperspace_jump(target_system_id: String, fuel_cost: int) -> void:
-	var sys := DataRegistry.get_by_id("star_systems", target_system_id)
+	var sys := GameState.get_system_by_id(target_system_id)
 	if sys.is_empty():
 		return
 	GameState.credits = maxi(0, GameState.credits - fuel_cost)
@@ -2957,12 +3363,19 @@ func _execute_hyperspace_jump(target_system_id: String, fuel_cost: int) -> void:
 	EventBus.star_system_changed.emit(target_system_id, str(sys.get("name", target_system_id)))
 	_push_log("HYPERRAUM", "Sprung erfolgreich! Willkommen im System %s (-%d Cr Treibstoff). Öffne [M] oder lande auf dem lokalen Planeten!" % [str(sys.get("name", target_system_id)), fuel_cost])
 	_update_dynamic_hud()
+	# Trigger any pending Emergent Rescued-Crew Story Encounter in this destination system!
+	var pending_hk := DynamicQuestEngine.find_pending_hook_for_system(GameState.crew_story_hooks, target_system_id)
+	if not pending_hk.is_empty():
+		get_tree().create_timer(1.4).timeout.connect(func():
+			if is_instance_valid(self) and not pending_hk.is_empty() and int(pending_hk.get("stage", 0)) < 2:
+				_open_crew_story_encounter(pending_hk)
+		)
 
 
 func _trigger_planet_landing(skip_cutscene: bool = false) -> void:
 	if _planet_hub == null:
 		return
-	var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+	var sys := GameState.get_system_by_id(GameState.current_system_id)
 	if sys.is_empty():
 		return
 	if is_docked and docking != null:
@@ -2970,7 +3383,11 @@ func _trigger_planet_landing(skip_cutscene: bool = false) -> void:
 	ship.velocity = Vector2.ZERO
 	ship.clear_autopilot()
 	GameState.game_paused = true
-	_planet_hub.begin_landing(sys, ship.grid.hull_sprite_path, skip_cutscene)
+	var ext_mods: Array[String] = []
+	for mid in ship.grid.installed_modules.values():
+		if str(mid).begins_with("ext_"):
+			ext_mods.append(str(mid))
+	_planet_hub.begin_landing(sys, ship.grid.hull_sprite_path, skip_cutscene, ship.grid.damage_map.size(), ext_mods)
 
 
 func _toggle_dock_action() -> void:
@@ -3032,7 +3449,7 @@ func _update_dock_gating_ui() -> void:
 			_dock_drawer_banner.text = "🔒 FREIER RAUM — Schiffs-Umbau, Hangar, Lackierung & Reparatur nur im Raumdock!"
 			_dock_drawer_banner.add_theme_color_override("font_color", Color("#F2B134"))
 	if _build_toggle_btn != null:
-		_build_toggle_btn.text = "⚒ BAUEN [B]" if is_docked else "🔒 BAUEN (DOCK)"
+		_build_toggle_btn.text = "⚒ BAU [B]" if is_docked else "🔒 BAU"
 		UiThemeFactory.style_button(_build_toggle_btn, _build_bar != null and _build_bar.visible and is_docked, "#3CE89E" if is_docked else "#5A6E85")
 	if _repair_btn != null:
 		UiThemeFactory.style_button(_repair_btn, false, "#3CE89E" if is_docked else "#5A6E85")
@@ -3053,7 +3470,7 @@ func _switch_active_ship(new_ship_id: String) -> void:
 		return
 	ship.switch_ship(new_ship_id)
 	_setup_engine_audio_layout()
-	_brand_lbl.text = "◈ FREEPORT VECTOR // %s" % ship.grid.ship_name.to_upper()
+	_brand_lbl.text = "◈ %s" % ship.grid.ship_name.to_upper()
 	_refresh_ship_switch_buttons()
 	_refresh_livery_buttons()
 	_rebuild_squad_hud()
@@ -3293,7 +3710,7 @@ func _update_dynamic_hud() -> void:
 		var any_m := bool(mn.get("HELM", false)) or bool(mn.get("REACTOR", false)) or bool(mn.get("SENSORS", false)) or bool(mn.get("AIRLOCK", false))
 		_station_strip_lbl.add_theme_color_override("font_color", Color("#3CE89E") if any_m else Color("#F2B134"))
 	_zoom_mode_lbl.add_theme_color_override("font_color", Color("#FF3E56") if ship.alert_mode == "RED_ALERT" else Color("#F2B134"))
-	_transponder_btn.text = "TRANSPONDER: " + ("AN" if GameState.transponder_active else "AUS")
+	_transponder_btn.text = "TX: " + ("AN" if GameState.transponder_active else "AUS")
 	UiThemeFactory.style_button(_transponder_btn, GameState.transponder_active, "#3CE89E" if GameState.transponder_active else "#F2B134")
 	_on_metrics_updated(ship.metrics)
 
@@ -3363,14 +3780,18 @@ func _update_dynamic_hud() -> void:
 		elif not _nearby_boardable.is_empty():
 			_rescue_prompt_lbl.text = "📡 %s — [F / KLICK] FUNK, HANDEL, ÜBERFALL & ENTERN" % str(_nearby_boardable.get("name", "SCHIFF"))
 
-	# Update Left-Panel Sector / Nebula / Quest Telemetry Footer
+	# Update Left-Panel Sector / Nebula / GTA-Stealth / Shield Telemetry Footer
 	if _squad_status_lbl != null:
-		var sys := DataRegistry.get_by_id("star_systems", GameState.current_system_id)
+		var sys := GameState.get_system_by_id(GameState.current_system_id)
 		var sname := str(sys.get("name", GameState.current_system_id.to_upper()))
+		var sh_pct := int(round(docking.combat.player_shield)) if (docking != null and docking.combat != null) else 100
 		var extra_p := int(ship.metrics.get("extra_dock_ports", 0))
-		var port_txt := "PORTS: %d" % (1 + extra_p)
-		if _event_director != null and _event_director.current_nebula_depth > 0.15:
-			_squad_status_lbl.text = "☁ IM NEBEL: %s\nSTEALTH & UNTERWASSER-LFO AKTIV (%d%%)" % [_event_director.current_nebula_name, int(_event_director.current_nebula_depth * 100.0)]
+		var port_txt := "PORTS: %d | SCHILD: %d%%" % [1 + extra_p, sh_pct]
+		if docking != null and docking.nebula_evade_progress > 0.02:
+			_squad_status_lbl.text = "☁ VERSTECKT IM NEBEL — VERFOLGER VERLIEREN SPUR: %d%%\nSCHILD: %d%%  •  TRANSPONDER AUS!" % [int(docking.nebula_evade_progress * 100.0), sh_pct]
+			_squad_status_lbl.add_theme_color_override("font_color", Color("#3CE89E"))
+		elif _event_director != null and _event_director.current_nebula_depth > 0.15:
+			_squad_status_lbl.text = "☁ IM NEBEL: %s  |  SCHILD: %d%%\nSTEALTH & UNTERWASSER-LFO AKTIV (%d%%)" % [_event_director.current_nebula_name, sh_pct, int(_event_director.current_nebula_depth * 100.0)]
 			_squad_status_lbl.add_theme_color_override("font_color", Color("#22E3FF"))
 		elif not GameState.active_quests.is_empty():
 			var q0: Dictionary = GameState.active_quests[0]

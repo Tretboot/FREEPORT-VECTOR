@@ -11,6 +11,7 @@ const DECK_SCENE_PATH := "res://scenes/world/deck_and_flight.tscn"
 var _profile: Dictionary = {}
 var _portrait: PortraitRenderer
 var _name_edit: LineEdit
+var _seed_edit: LineEdit
 var _pronoun_toggle_btn: Button
 var _pronoun_drawer: VBoxContainer
 var _pronouns_expanded: bool = false
@@ -172,6 +173,20 @@ func _build_ui() -> void:
 		UiThemeFactory.style_button(fs_btn, m != "windowed", "#F2B134")
 	)
 	hbox.add_child(fs_btn)
+
+	if GameState.has_any_save():
+		var cont_btn := Button.new()
+		cont_btn.text = "▶ SPIEL FORTSETZEN"
+		UiThemeFactory.style_button(cont_btn, true, "#3CE89E")
+		cont_btn.pressed.connect(func():
+			for s in GameState.list_save_slots():
+				if bool(s.get("exists", false)):
+					var res := GameState.load_game(str(s["slot_id"]))
+					if bool(res.get("ok", false)):
+						get_tree().change_scene_to_file(DECK_SCENE_PATH)
+						return
+		)
+		hbox.add_child(cont_btn)
 
 	var sub_col := VBoxContainer.new()
 	sub_col.add_theme_constant_override("separation", 0)
@@ -695,6 +710,26 @@ func _build_right_skills_column() -> PanelContainer:
 	sh_row.add_child(sh_info)
 	vbox.add_child(ship_card)
 
+	# Procedural Seeded Galaxy Selector (Classic vs. Unique Universe every run!)
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 6)
+	var slbl := Label.new()
+	slbl.text = "🌌 SEED:"
+	UiThemeFactory.style_mono_label(slbl, 11, "#22E3FF")
+	seed_row.add_child(slbl)
+	_seed_edit = LineEdit.new()
+	_seed_edit.text = GameState.galaxy_seed
+	_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seed_edit.placeholder_text = "KESTREL-CLASSIC oder eigener Seed..."
+	_seed_edit.tooltip_text = "Jeder Seed erzeugt ein eigenes Universum mit eigenen Systemen, Planeten, Stationen & Namen!"
+	seed_row.add_child(_seed_edit)
+	var rnd_seed_b := Button.new()
+	rnd_seed_b.text = "🎲 NEU"
+	UiThemeFactory.style_button(rnd_seed_b, false, "#F2B134")
+	rnd_seed_b.pressed.connect(func(): _seed_edit.text = GalaxyGenerator.make_random_seed_code(_rng))
+	seed_row.add_child(rnd_seed_b)
+	vbox.add_child(seed_row)
+
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(filler)
@@ -1094,6 +1129,8 @@ func _refresh_all() -> void:
 
 
 func _on_launch_pressed() -> void:
+	if _seed_edit != null and not _seed_edit.text.strip_edges().is_empty():
+		GameState.galaxy_seed = _seed_edit.text.strip_edges()
 	GameState.set_captain_profile(_profile)
 	GameState.start_new_career()
 	get_tree().change_scene_to_file(DECK_SCENE_PATH)

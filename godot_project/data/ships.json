@@ -52,7 +52,9 @@
       ],
       "external_hardpoints": [
         {"id": "wren_port_1", "grid_pos": [12, 1], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "wren_stbd_1", "grid_pos": [12, 7], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+        {"id": "wren_port_2", "grid_pos": [6, 0], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "wren_stbd_1", "grid_pos": [12, 7], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "wren_stbd_2", "grid_pos": [6, 8], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
       ],
       "initial_cargo": [
         {"item_id": "legal_med_supplies", "grid_pos": [6, 2]},
@@ -116,7 +118,12 @@
       ],
       "external_hardpoints": [
         {"id": "dart_port_1", "grid_pos": [15, 2], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "dart_stbd_1", "grid_pos": [15, 8], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"}
+        {"id": "dart_port_2", "grid_pos": [10, 0], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "dart_stbd_1", "grid_pos": [15, 8], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "dart_stbd_2", "grid_pos": [12, 9], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_modules": [
+        {"module_id": "mod_arcade_cabinet", "grid_pos": [13, 4]}
       ],
       "initial_cargo": [
         {"item_id": "legal_med_supplies", "grid_pos": [9, 3]},
@@ -182,9 +189,15 @@
       ],
       "external_hardpoints": [
         {"id": "hp_port_1", "grid_pos": [9, 0], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "hp_port_2", "grid_pos": [21, 2], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "hp_port_2", "grid_pos": [15, 0], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "hp_port_3", "grid_pos": [21, 2], "side": "port", "max_mass_kg": 150, "initial_item": ""},
         {"id": "hp_stbd_1", "grid_pos": [14, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
-        {"id": "hp_stbd_2", "grid_pos": [21, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+        {"id": "hp_stbd_2", "grid_pos": [21, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "hp_stbd_3", "grid_pos": [8, 13], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_modules": [
+        {"module_id": "mod_arcade_cabinet", "grid_pos": [17, 4]},
+        {"module_id": "mod_chill_lounge", "grid_pos": [18, 4]}
       ],
       "initial_cargo": [
         {"item_id": "legal_med_supplies", "grid_pos": [11, 2]},
@@ -256,10 +269,18 @@
       "external_hardpoints": [
         {"id": "alb_port_1", "grid_pos": [10, 4], "side": "port", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
         {"id": "alb_port_2", "grid_pos": [12, 4], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "alb_port_3", "grid_pos": [23, 3], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_port_3", "grid_pos": [18, 0], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_port_4", "grid_pos": [23, 3], "side": "port", "max_mass_kg": 150, "initial_item": ""},
         {"id": "alb_stbd_1", "grid_pos": [12, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
         {"id": "alb_stbd_2", "grid_pos": [23, 12], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "alb_stbd_3", "grid_pos": [18, 15], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+        {"id": "alb_stbd_3", "grid_pos": [18, 15], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "alb_stbd_4", "grid_pos": [14, 15], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_modules": [
+        {"module_id": "mod_arcade_cabinet", "grid_pos": [16, 3]},
+        {"module_id": "mod_chill_lounge", "grid_pos": [18, 3]},
+        {"module_id": "mod_hydro_tub", "grid_pos": [20, 3]},
+        {"module_id": "mod_disco_floor", "grid_pos": [18, 6]}
       ],
       "initial_cargo": [
         {"item_id": "legal_med_supplies", "grid_pos": [5, 6]},
@@ -330,7 +351,15 @@
       ],
       "external_hardpoints": [
         {"id": "van_port_1", "grid_pos": [16, 1], "side": "port", "max_mass_kg": 150, "initial_item": ""},
-        {"id": "van_stbd_1", "grid_pos": [16, 9], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"}
+        {"id": "van_port_2", "grid_pos": [10, 0], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "van_port_3", "grid_pos": [5, 1], "side": "port", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "van_stbd_1", "grid_pos": [16, 9], "side": "starboard", "max_mass_kg": 150, "initial_item": "heavy_ore_pod"},
+        {"id": "van_stbd_2", "grid_pos": [12, 10], "side": "starboard", "max_mass_kg": 150, "initial_item": ""},
+        {"id": "van_stbd_3", "grid_pos": [3, 9], "side": "starboard", "max_mass_kg": 150, "initial_item": ""}
+      ],
+      "initial_modules": [
+        {"module_id": "mod_arcade_cabinet", "grid_pos": [14, 4]},
+        {"module_id": "mod_chill_lounge", "grid_pos": [14, 6]}
       ],
       "initial_cargo": [
         {"item_id": "legal_reactor_coils", "grid_pos": [8, 2]},
@@ -397,9 +426,17 @@
         {"id": "mas_port_1", "grid_pos": [7, 0], "side": "port", "max_mass_kg": 180, "initial_item": "heavy_ore_pod"},
         {"id": "mas_port_2", "grid_pos": [14, 0], "side": "port", "max_mass_kg": 180, "initial_item": ""},
         {"id": "mas_port_3", "grid_pos": [21, 0], "side": "port", "max_mass_kg": 180, "initial_item": ""},
+        {"id": "mas_port_4", "grid_pos": [3, 0], "side": "port", "max_mass_kg": 180, "initial_item": ""},
         {"id": "mas_stbd_1", "grid_pos": [7, 10], "side": "starboard", "max_mass_kg": 180, "initial_item": "heavy_ore_pod"},
         {"id": "mas_stbd_2", "grid_pos": [15, 10], "side": "starboard", "max_mass_kg": 180, "initial_item": ""},
-        {"id": "mas_stbd_3", "grid_pos": [21, 9], "side": "starboard", "max_mass_kg": 180, "initial_item": ""}
+        {"id": "mas_stbd_3", "grid_pos": [21, 9], "side": "starboard", "max_mass_kg": 180, "initial_item": ""},
+        {"id": "mas_stbd_4", "grid_pos": [3, 10], "side": "starboard", "max_mass_kg": 180, "initial_item": ""}
+      ],
+      "initial_modules": [
+        {"module_id": "mod_arcade_cabinet", "grid_pos": [17, 3]},
+        {"module_id": "mod_chill_lounge", "grid_pos": [19, 3]},
+        {"module_id": "mod_hydro_tub", "grid_pos": [17, 6]},
+        {"module_id": "mod_disco_floor", "grid_pos": [19, 6]}
       ],
       "initial_cargo": [
         {"item_id": "legal_reactor_coils", "grid_pos": [9, 2]},

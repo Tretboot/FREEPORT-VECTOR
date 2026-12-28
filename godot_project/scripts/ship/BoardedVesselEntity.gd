@@ -37,6 +37,7 @@ var airlock_tile: Vector2i = Vector2i(1, 3)
 
 # Live interactive states on the boarded deck
 var jammed_doors: Dictionary = {}   # Vector2i -> {progress: float (0..1), cut: bool, cutting_by: String}
+var locked_doors: Dictionary = {}   # Vector2i -> bool (lockable DOOR / AIRLOCK bulkheads!)
 var power_nodes: Dictionary = {}    # Vector2i -> {restored: bool}
 var shield_gens: Dictionary = {}    # Vector2i -> {disabled: bool}
 var loot_tiles: Dictionary = {}     # Vector2i -> {kind: "crate"|"safe", looted: bool, item_id: String, credits: int}
@@ -96,6 +97,7 @@ func couple_to_player_ship(player_ship: ShipEntity, p_layout_id: String, p_name:
 	var rows: Array = ldef.get("layout", [])
 	tiles.clear()
 	jammed_doors.clear()
+	locked_doors.clear()
 	power_nodes.clear()
 	shield_gens.clear()
 	loot_tiles.clear()
@@ -251,9 +253,132 @@ func is_walkable(gp: Vector2i) -> bool:
 	var tt := get_tile(gp)
 	if tt in ["VOID", "WALL", "BREACH"]:
 		return false
+	if bool(locked_doors.get(gp, false)):
+		return false
 	if tt == "JAMMED_DOOR":
 		var jd: Dictionary = jammed_doors.get(gp, {})
 		return bool(jd.get("cut", false))
+	return true
+
+
+func toggle_door_lock(gp: Vector2i) -> Dictionary:
+	var tt := get_tile(gp)
+	if tt != "DOOR" and tt != "AIRLOCK":
+		return {"ok": false, "locked": false}
+	var nxt := not bool(locked_doors.get(gp, false))
+	locked_doors[gp] = nxt
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_sfx"):
+		am.call("play_sfx", "airlock_hiss" if not nxt else "dock_clamp", 1.12, -7.0)
+	vessel_status_updated.emit("🔒 Schott %s auf %s!" % ["VERRIEGELT" if nxt else "GEÖFFNET", vessel_name])
+	queue_redraw()
+	return {"ok": true, "locked": nxt}
+
+
+func is_point_on_bridge(world_pos: Vector2) -> bool:
+	if not active:
+		return false
+	var lp := to_local(world_pos)
+	for seg in [[bridge_start_local, bridge_elbow_local], [bridge_elbow_local, bridge_end_local]]:
+		var p0: Vector2 = seg[0]
+		var p1: Vector2 = seg[1]
+		var closest := Geometry2D.get_closest_point_to_segment(lp, p0, p1)
+		if lp.distance_to(closest) <= 26.0:
+			return true
+	return false
+
+
+func is_captain_aboard() -> bool:
+	for au in away_units:
+		if bool(au.get("is_captain", false)):
+			return true
+	return false
+
+
+## Smooth WASD movement for the Captain directly across the Airlock Bridge and inside the coupled ship!
+func step_captain_wasd(mv_local: Vector2, delta: float, player_ship: ShipEntity) -> bool:
+	if not active or player_ship == null or player_ship.captain_unit == null:
+		return false
+	var cap_au: Dictionary = {}
+	var cap_idx := -1
+	for i in range(away_units.size()):
+		if bool(away_units[i].get("is_captain", false)):
+			cap_au = away_units[i]
+			cap_idx = i
+			break
+
+	# Case A: Captain still on player ship -> step through unlocked Airlock onto bridge!
+	if cap_idx < 0:
+		var p_air := player_ship.grid.find_tile_of_type("AIRLOCK")
+		if p_air == Vector2i(-1, -1):
+			return false
+		var cur_gp := player_ship.captain_unit.current_tile
+		var near_air := absi(cur_gp.x - p_air.x) + absi(cur_gp.y - p_air.y) <= 1
+		if near_air and (mv_local.y > 0.35 or mv_local.x > 0.35):
+			if player_ship.grid.is_airlock_locked():
+				player_ship.captain_unit.show_bubble("🔒 Schleuse verriegelt! [O] zum Öffnen!", 2.0)
+				return false
+			if bool(locked_doors.get(airlock_tile, false)):
+				vessel_status_updated.emit("🔒 Ziel-Schleuse verriegelt! Klicke [🚪 SCHLEUSE] oder [O] zum Öffnen.")
+				return false
+			deploy_unit_via_bridge(player_ship.captain_unit)
+			return true
+		return false
+
+	# Case B: Captain IS aboard coupled vessel -> smooth WASD movement + walk back across airlock!
+	if mv_local.length() < 0.15:
+		return true
+	# Clear automated waypoint path when player steers manually with WASD
+	cap_au["path"] = [] as Array[Vector2]
+	var cur_pos: Vector2 = cap_au["pos"]
+	var spd := float(cap_au.get("speed", 112.0))
+	var next_pos := cur_pos + mv_local.normalized() * spd * delta
+	var cur_gp: Vector2i = local_to_tile(cur_pos)
+	var next_gp: Vector2i = local_to_tile(next_pos)
+
+	# Stepping left (-X) out of the coupled vessel's Airlock returns Captain cleanly to player's ship!
+	if (cur_gp == airlock_tile or cur_pos.distance_to(bridge_end_local) < 28.0) and mv_local.x < -0.45:
+		if not player_ship.grid.is_airlock_locked() and not bool(locked_doors.get(airlock_tile, false)):
+			var src: CrewUnit = cap_au.get("source_unit")
+			away_units.remove_at(cap_idx)
+			if src != null and is_instance_valid(src):
+				var p_air := player_ship.grid.find_tile_of_type("AIRLOCK")
+				var ret_gp := p_air if p_air != Vector2i(-1, -1) else player_ship.grid.captain_spawn
+				src.current_tile = ret_gp
+				src.position = player_ship.grid.tile_to_local_center(ret_gp) + Vector2(0, -10)
+				src.visible = true
+				src.show_bubble("Zurück durch die Schleuse!", 2.0)
+			var am := get_node_or_null("/root/AudioManager")
+			if am != null and am.has_method("play_sfx"):
+				am.call("play_sfx", "airlock_hiss", 0.96, -7.0)
+			queue_redraw()
+			return true
+
+	# If standing on bridge segment, smoothly allow walking along bridge into airlock
+	if not is_in_bounds(next_gp) or get_tile(next_gp) == "VOID":
+		if cur_pos.distance_to(bridge_end_local) <= 180.0 and mv_local.x > 0.2:
+			cap_au["pos"] = cur_pos.move_toward(bridge_end_local, spd * delta)
+			cap_au["tile"] = airlock_tile
+			queue_redraw()
+		return true
+
+	# Walkable move OR auto-interact when bumping interactive object (Jammed Door / Power Node / Loot / Survivor)!
+	if is_walkable(next_gp):
+		cap_au["pos"] = next_pos
+		cap_au["tile"] = next_gp
+		var ntt := get_tile(next_gp)
+		if ntt in ["POWER_NODE", "SHIELD_GEN", "LOOT_CRATE", "SAFE", "SURVIVOR"]:
+			cap_au["work_tile"] = next_gp
+	else:
+		var btt := get_tile(next_gp)
+		if btt == "JAMMED_DOOR" and not bool(jammed_doors.get(next_gp, {}).get("cut", false)):
+			cap_au["work_tile"] = next_gp
+			cap_au["bubble"] = "🔥 Schweiße Schott auf!"
+			cap_au["bubble_t"] = 1.2
+		elif bool(locked_doors.get(next_gp, false)):
+			cap_au["bubble"] = "🔒 Tür verriegelt! [O] öffnen"
+			cap_au["bubble_t"] = 1.4
+	queue_redraw()
 	return true
 
 
@@ -399,14 +524,34 @@ func _find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	return rev
 
 
-## Handles LMB or RMB interaction inside the coupled vessel's world bounds!
+## Handles LMB or RMB interaction inside the coupled vessel's world bounds (or on the bridge)!
 func handle_world_click(world_pos: Vector2, is_rmb: bool, player_ship: ShipEntity) -> bool:
 	if not active:
 		return false
 	var lp := to_local(world_pos)
 	var gp := local_to_tile(lp)
-	if not is_in_bounds(gp) or get_tile(gp) == "VOID":
+	# Clicking directly on the Pressurized Docking Bridge walks selected crew right across!
+	if (not is_in_bounds(gp) or get_tile(gp) == "VOID"):
+		if is_point_on_bridge(world_pos):
+			if player_ship.grid.is_airlock_locked():
+				vessel_status_updated.emit("🔒 Eigene Luftschleuse verriegelt! Öffne sie erst über [🚪 SCHLEUSE] oder [O].")
+				return true
+			var d_list: Array[CrewUnit] = []
+			for u in player_ship.units:
+				if u.selected and not u.is_disabled and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
+					d_list.append(u)
+			if d_list.is_empty() and player_ship.captain_unit != null:
+				d_list.append(player_ship.captain_unit)
+			for u in d_list:
+				deploy_unit_via_bridge(u)
+			return true
 		return false
+
+	# Right-click OR Shift+LMB on a DOOR / AIRLOCK toggles bulkhead lock/unlock!
+	var clicked_tt := get_tile(gp)
+	if (is_rmb or Input.is_key_pressed(KEY_SHIFT)) and (clicked_tt == "DOOR" or clicked_tt == "AIRLOCK"):
+		toggle_door_lock(gp)
+		return true
 
 	# 1. Tactical Teleporter Beam Target Mode!
 	if beam_targeting_active and not is_rmb:
@@ -434,6 +579,12 @@ func handle_world_click(world_pos: Vector2, is_rmb: bool, player_ship: ShipEntit
 
 	# 2. If no away units deployed yet, automatically march Captain (+ selected crew) across the Docking Bridge!
 	if away_units.is_empty():
+		if player_ship.grid.is_airlock_locked():
+			vessel_status_updated.emit("🔒 Eigene Luftschleuse verriegelt! Erst [🚪 SCHLEUSE] oder [O] öffnen.")
+			return true
+		if bool(locked_doors.get(airlock_tile, false)):
+			vessel_status_updated.emit("🔒 Ziel-Schleuse ist verriegelt! [RMB] auf Schleuse zum Öffnen.")
+			return true
 		var deploy_list: Array[CrewUnit] = []
 		for u in player_ship.units:
 			if u.selected and not u.is_disabled and u.kind != CrewUnit.Kind.PASSENGER and u.kind != CrewUnit.Kind.CRITTER:
@@ -473,6 +624,8 @@ func update_hover(world_pos: Vector2) -> String:
 	var gp := local_to_tile(lp)
 	if not is_in_bounds(gp) or get_tile(gp) == "VOID":
 		hover_tile = Vector2i(-1, -1)
+		if is_point_on_bridge(world_pos):
+			return "⚓ SCHLEUSENBRÜCKE — [Klick] Crew rüberschicken  |  [E] Abkoppeln"
 		return ""
 	hover_tile = gp
 	queue_redraw()
@@ -482,6 +635,13 @@ func update_hover(world_pos: Vector2) -> String:
 		return "⚡ TELEPORTER-ZIEL (%d,%d) — [LMB] Crew punktgenau hierher beamen!" % [gp.x, gp.y]
 	var tt := get_tile(gp)
 	match tt:
+		"DOOR", "AIRLOCK":
+			var lkd := bool(locked_doors.get(gp, false))
+			return "🔒 %s (%s) — [RMB / Shift+Klick / O] %s!" % [
+				"LUFTSCHLEUSE" if tt == "AIRLOCK" else "SCHOTT-TÜR",
+				"VERRIEGELT" if lkd else "OFFEN",
+				"Öffnen" if lkd else "Verriegeln",
+			]
 		"JAMMED_DOOR":
 			var jd: Dictionary = jammed_doors.get(gp, {})
 			if bool(jd.get("cut", false)):
@@ -705,7 +865,16 @@ func _draw() -> void:
 				draw_rect(r, Color(0.05, 0.09, 0.16, 0.35), false, 1.0)
 
 				if tt == "AIRLOCK":
-					draw_rect(r.grow(-3), Color("#F2B134"), false, 2.2)
+					var al_lkd := bool(locked_doors.get(gp, false))
+					draw_rect(r.grow(-3), Color("#E63956") if al_lkd else Color("#3CE89E"), false, 2.4)
+					if al_lkd:
+						draw_line(r.position + Vector2(4, 10), r.position + Vector2(TS - 4, 10), Color("#E63956"), 2.4)
+						draw_line(r.position + Vector2(4, 22), r.position + Vector2(TS - 4, 22), Color("#E63956"), 2.4)
+				elif tt == "DOOR":
+					var dr_lkd := bool(locked_doors.get(gp, false))
+					draw_rect(r.grow(-4), Color("#E63956") if dr_lkd else Color("#3CE89E"), false, 2.0)
+					if dr_lkd:
+						draw_line(r.position + Vector2(4, 16), r.position + Vector2(TS - 4, 16), Color("#E63956"), 3.2)
 				elif tt == "BREACH" and _tex_breach != null:
 					draw_texture_rect(_tex_breach, r, false)
 				elif tt == "JAMMED_DOOR":

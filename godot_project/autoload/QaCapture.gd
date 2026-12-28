@@ -43,6 +43,8 @@ var cli_open_codex: bool = false
 var cli_physical_board: bool = false
 var cli_system: String = ""
 var cli_expr: String = ""
+var cli_open_manual: bool = false
+var cli_landing_3d: bool = false
 var _audio_probed: bool = false
 
 var _frames: int = 0
@@ -115,6 +117,10 @@ func _ready() -> void:
 			cli_system = arg.substr("--qa-system=".length()).strip_edges()
 		elif arg.begins_with("--qa-expr="):
 			cli_expr = arg.substr("--qa-expr=".length()).strip_edges()
+		elif arg == "--qa-open-manual":
+			cli_open_manual = true
+		elif arg == "--qa-landing-3d":
+			cli_landing_3d = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 

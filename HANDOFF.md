@@ -1,9 +1,9 @@
 # HANDOFF.md – FREEPORT VECTOR (Kontext-Übergabe für künftige Chats & Agenten)
 
 **Letzter Stand:** 2026-12-28  
-**Aktuelle Phase:** **v0.1.2 READY — Physische Enter-Brücke & Taktisches Beamen, FTL-Crew-Posten & skurrile Alien-Spezies, 3 neue einzigartige Sektor-Stationen & 2 neue Spielerschiffe + Bump-Mapping/Schadens-Decals, interaktiver NPC-Schiffs-Funk, 5-Kapitel-Story & Lore-Codex, reparierte Mimik/Lip-Sync, abgestufter System-Zoom + RMB-Autopilot, ruhiger Musik-Director & Echtes Vollbild (`F11`) (60/60 `pytest`, 9 HD-Screenshots verifiziert)**
-**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt, `Research/` und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tags: `v0.0.1`, `v0.0.1.2`, `v0.0.1.3`, `v0.1.0`, lokal bereit für **`v0.1.2`**.
-**Pflicht-Lektüre für jeden Agenten:** **[AGENTS.md](AGENTS.md)** — Verhaltensregeln, Release-Checkliste & Lessons-Learned (v0.0.2-Incident).
+**Aktuelle Phase:** **v0.1.2 FINAL — Prozedurale Seed-Galaxie & Geheimsektoren, Dynamische Crew-Geschichten, Save/Load (`F5`/`F9`), Raumkampf & Polizei-vs.-Piraten-Jagden, GTA-Nebel-Stealth & Volumetrische Nebel-Shader, nahtlos begehbare Luftschleuse + verriegelbare Schotts & Progressions-Beamen, bunte 3D-Freizeit-Decks (Arcade/Spa/Lounge/Mini-Disco) + Drag-&-Drop-Bau + Freeform-Lackierung, Specular & Transponder-Navigations-Strobes, echte 3D-Blender-Star-Wars-Landecutscene inkl. Doppler-Audio, 11 neu komponierte Amiga-MODs, MU/TH/UR-6000-CRT-Handbuch (`[H]`) + PDF-Handbuch & `AGENT_EXTENSION_GUIDE.md` (65/65 `pytest`, alle HD-Screenshots & Win/Linux-Smoke-Tests verifiziert)**
+**Git-Regel:** **Lokal-first arbeiten.** Release-Pushes nur explizit bei Meilensteinen auf das öffentliche Repo `Tretboot/FREEPORT-VECTOR` (die `.mod`-Sammlung in `mod/`, das 4.8-Doppelprojekt, `Research/` und `release/` sind gitignoret). Sauberer Commit-Workflow auf `main`; Tags: `v0.0.1`, `v0.0.1.2`, `v0.0.1.3`, `v0.1.0`, **`v0.1.2`**.
+**Pflicht-Lektüre für jeden Agenten:** **[AGENTS.md](AGENTS.md)** (Verhaltensregeln, Release-Checkliste & Incident-Report) sowie **[docs/architecture/AGENT_EXTENSION_GUIDE.md](docs/architecture/AGENT_EXTENSION_GUIDE.md)** (Erweiterungs-Leitfaden für Quests, Galaxie, Module, 3D-Schiffe, Save/Load & Audio).
 
 ---
 

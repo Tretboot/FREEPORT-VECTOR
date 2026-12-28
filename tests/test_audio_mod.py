@@ -203,11 +203,11 @@ def test_fallback_mods_exist_and_are_valid() -> None:
         assert info["channels"] in (4, 6, 8)
         assert info["samples_used"] >= 1
         if name in GENERATED_ORIGINALS:
-            # Eigene generierte Originale: strikte kleine-Bau-Vorgaben.
-            assert len(data) < 24 * 1024, f"{path.name} exceeds 24 KB ({len(data)} bytes)"
+            # Rekomponierte Multi-Pattern-Originale mit echten Amiga-Samples (< 96 KB, 4-7 Instrumente).
+            assert len(data) < 96 * 1024, f"{path.name} exceeds 96 KB ({len(data)} bytes)"
             assert info["signature"] == "M.K."
             assert info["channels"] == 4
-            assert info["samples_used"] == 4
+            assert info["samples_used"] >= 4
             assert info["num_patterns"] >= 1
         else:
             # Autorisierte Demoszene-Titel: beliebiges CH-Format, praktische Obergrenze.
