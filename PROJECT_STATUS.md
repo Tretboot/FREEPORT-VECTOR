@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
-**Stand:** 2026-12-26  
-**Aktuelle Phase:** **Meilenstein 2 + Großer Grafik-/Font-/Tileset-/Paperdoll-Sprung abgeschlossen & verifiziert** — bereit für Review & Start von **Meilenstein 3** (siehe auch [HANDOFF.md](HANDOFF.md))
+**Stand:** 2026-12-28  
+**Aktuelle Phase:** **Meilenstein 3 – Sector-Docking-Kern, Zero-Docking-Jettison, Patrouillen & MOD-Audio (v0.0.1) abgeschlossen & lokal verifiziert** — bereit für Review & Start von **Meilenstein 4** (siehe auch [HANDOFF.md](HANDOFF.md))
 
 ---
 
@@ -48,8 +48,11 @@
   - **Visueller, Schiffs-Redesign- & Licht-FX-Sprung:** Gebündelte SIL-OFL-Sci-Fi-Fonts (`Orbitron`, `Chakra Petch`, `Rajdhani`, `Share Tech Mono`), `default_texture_filter=1`, Chroma-Key-Slicer (`tools/process_assets.py`), echte Nano-Banana-Wusel-Sprites (12), Sektor-Schiffe, **neu designte 3D-zu-2D-Spielerschiffe via Blender 5.3 + 3D-Normal-Map-Ink-Pass & echte Tangent-Space Normal Maps** (*MV Kestrel-7*, *FV Albatros-Mk.IV*, *SC Dart-9*), ruhige Raum-Decks + beleuchtete Mittelkorridore, **halb-dicke (~11px) Innenwände**, schmale Schiebetüren, **variierende Prop-Größen**, **2D+3D-FX-Lichtsystem** (`WorldEnvironment` HDR-Bloom, `CanvasModulate`, Korridor-`PointLight2D`s, Inspektoren-Taschenlampe, `LIGHTS_OFF`, durchlaufender **`RED_ALERT`-Enter-Alarm `[G]`**), **strikte Raumdock-Sperre** für Schiffs-Upgrades/Umbau/Lackierung (`[E]` Dock/Undock), sowie der überarbeitete `style_c`-Charakter-Generator v2 (Morph-Doppelbild & Haar-Fix verifiziert!).
   - **Playtest-UX-Fixes:** Live-Mouseover-Highlights + schwebende Tooltips auf allen klickbaren Konsolen, Türen, Kisten, Hardpoints & Units; rechtes HUD komplett entschlackt (Lackierung, Bot-Slots & M2-Szenarien im kompakten `☰ MENÜ / VERWALTUNG`-Drawer).
   - **Vollständiges M2-Gameplay:** `data/passengers.json` & `data/interactables.json` (19/19 `pytest`-Tests grün), `InspectorUnit` (Volumen-Check `> 15 %`, Sichtkegel `-45 %` bei Licht aus, Fortschritt-/Verdacht-Banner, Deckfracht-Zeitverdünnung, Köder-Geständnis, 7-Sekunden-Bestechungs-/Notfall-Fenster), Passagier-Chaos (`SEATED/WANDERING/TAMPERING/PANICKING/HOSTILE/DETAINED`, Protokolldroiden, Undercover-Pirat + Kopfgeld, Crowd-Cover), zentrierte Taktile Detail-Panels mit Zeitstopp (inkl. Trägheitsdämpfer-Schub-Trick 1×/2×/3×) & alle 3 Chaos-Ablenkungen (Explosionskopf-Bot, Kleinstfeuer, *Rost-Marder* inkl. Trinkgeld-Dialog).
-- [ ] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking:**
-  - Sektor *Kestrel-Rand* mit weitem **Strategic Zoom** + sensor-gebundenem Fog-of-War (kleines Schiff = enger Sensor-Radius, größere Schiffe/Sensor-Upgrades = volle Sektor-Übersicht), *Cosmoteer*-`T/m`-Kurve (`linear -> ^0.24`), `CoM`-Drift + RCS-Ausgleich, Außen-Container-Scan-Schatten & Zero-Docking-Jettison, Transponder AN/AUS, manuelles *Ports-of-Call*-Docking & Tug-Schlepper.
+- [x] **Meilenstein 3 – 2D-Sektorflug, Sensor-Fog-of-War, CoM-Physik & Docking (ABGESCHLOSSEN, v0.0.1):**
+  - Sektor *Kestrel-Rand* datengetrieben (`data/locations.json` + `data/factions.json`, 15 Kataloge, 29/29 `pytest`): weite **Strategic Zoom** + sensor-gebundene Sichtbarkeit, *Cosmoteer*-`T/m`-Kurve, `CoM`-Drift + RCS-Ausgleich, Transponder AN/AUS mit Konsequenzen.
+  - **Manuelles *Ports-of-Call*-Docking** (`DockingController.gd`): BRG/VCRS/VREL-HUD, Zero-Overshoot-RCS-Bremse `[R]`, weiche Mag-Clamp-Fangzone, Cold-Coast-Schleichen (35 % Signatur), Tug-Schlepper `[T]` mit PD-Regler + Quick-Skip `[X]`, Sauber-Dock-Bonus, Kragen-Schrammen mit Hafengeld.
+  - **Zero-Docking-Jettison** (`DriftCargoPod.gd`, `[J]`): Drift-Pods mit eigenem Impuls, Scan-Schatten, Köder-Mechanik & Bergung; **Patrouillen-Abfang** bei Transponder AUS im Kegel → fließender Inspektions-Übergang.
+  - **MOD-Audio (v0.0.1):** ProTracker-Engine + FREEPORT-FM-Radio-Widget verdrahtet (AudioManager-Autoload, 12 EventBus-M3-Signale, `mod/`-Sammlung gitignore-konform lokal).
 - [ ] **Meilenstein 4 – Wing-Commander-Comms, GTA-Sterne & Kaperei:**
   - WC2-Funk-Overlay mit transparenter Skillcheck-Aufschlüsselung (`CHARISMA`, `SUBTERFUGE`, Spezies/Arm-Auffälligkeit!), GTA-Fahndungsstufen 1–4 (inkl. Cold Running), Enterkampf durch die Luftschleuse, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.
 - [ ] **Meilenstein 5 – Hubs, Ripperdoc-/Cyberware-Upgrades, Multi-Stage-Mission & Modding-Guide:**

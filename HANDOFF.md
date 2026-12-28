@@ -1,8 +1,8 @@
 # HANDOFF.md – FREEPORT VECTOR (Kontext-Übergabe für künftige Chats & Agenten)
 
-**Letzter Stand:** 2026-12-26  
-**Aktuelle Phase:** **Meilenstein 2 + Großer Grafik-/3D-Schiffs-Redesign-/Licht-FX-/Architektur-Pass abgeschlossen & lokal verifiziert** (nächster Schritt: **Meilenstein 3 – 2D-Sektorflug, CoM-Physik, Scan-Schatten, Zero-Docking-Jettison & Manuelles/Tug-Docking**)  
-**Git-Regel:** **STRIKT LOKAL arbeiten – NIEMALS online pushen!** (Kein Remote konfiguriert; sauberer lokaler Commit-Workflow auf `main`.)
+**Letzter Stand:** 2026-12-28  
+**Aktuelle Phase:** **Meilenstein 3 – Sector-Docking-Kern, Zero-Docking-Jettison, Patrouillen-Verfolgung & MOD-Audio (v0.0.1) abgeschlossen & lokal verifiziert** (nächster Schritt: **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei**)  
+**Git-Regel:** **STRIKT LOKAL arbeiten – NIEMALS online pushen!** (Kein Remote konfiguriert; sauberer lokaler Commit-Workflow auf `main`; lokales Tag `v0.0.1` gesetzt.)
 
 ---
 
@@ -59,6 +59,16 @@
 - `scripts/ui/TactilePanelOverlay.gd` — Zentrierte Taktile Detail-Panels mit **Taktik-Zeitstopp** (Schott-Keypad mit 0-9-PIN & Subterfuge-Bypass, Raum-/Licht-Terminal, Cockpit-Konsole inkl. Trägheitsdämpfer-Schub-Trick, Bot-Werkbank inkl. Explosionskopf-Zündung, Rost-Marder-Käfig) sowie Köder-, Trinkgeld- & 7-Sekunden-Notfall-Dialoge.
 - `scenes/world/deck_and_flight.tscn` + `scripts/world/deck_and_flight.gd` — Aufgeräumtes HUD (Lackierung, Bot-Slots & M2-Szenarien im aufklappbaren `☰ MENÜ / VERWALTUNG`-Drawer), schwebende Mouseover-Tooltips auf allen interaktiven Objekten, dynamisches Zoll-Inspektions-Banner & Sektor-Sternenfeld mit echten Sektor-Schiff-Sprites.
 
+### Meilenstein 3 (neu): Sector-Docking-Kern, Jettison, Patrouillen & MOD-Audio (v0.0.1)
+- **Daten-Kataloge (15 total, `pytest`-abgesichert):** `data/locations.json` (Sektor *Kestrel-Rand*: *Vespera-IV* (Planet, nicht andockbar), *Kestrel-Hub* (Station), *Die Drift* (driftendes & rotierendes Wrack, high-danger), *M.S. Fortuna Rex* (rotierender Casino-Riese) — je Andock-Kragen-Geometrie (`collar_offset`, `approach_deg`, Fangfenster, Schleppergebühr, Sauber-Dock-Bonus)) & `data/factions.json` (Zoll-Schutzkommando CPC / Frachtführer-Gilde / Kobal-Kartell + 4 Patrouillen-Routen mit Sichtkegeln).
+- **`scripts/world/DockingController.gd`:** Manuelles *Ports-of-Call*-Andocken mit **BRG/VCRS/VREL-Telemetrie**, **Zero-Overshoot-RCS-Bremse** (`[R]`, exaktes Impuls-Clamping), **weicher Mag-Clamp-Fangzone** (Winkel ≤ 15° + PILOTING-Skalierung, lateral & Relativgeschwindigkeit im grünen Fenster → Magnet-Einzug), **Cold-Coast-Schleichanflug** (Transponder AUS + kein Schub = 35 % Sensor-Signatur), **Tug-Schlepper `[T]`** mit PD-Regler (Pre-Staging-Punkt → axialer Einzug, manuelle Übersteuerung bricht ab mit 50 % Erstattung), **Schnelldock `[X]`** (Express-Pass zu 150 % Gebühr), Kragen-Geschwindigkeit selbst berechnet (umgeht den Godot-4.7-`get_velocity_at_local_position`-CoM-Bug), Aufprall-Impuls → Hüllenschaden + Hafenmeister-Strafe, Sauber-Dock-Credit-Bonus, Prox-Alarm (im HUD abschaltbar) & Zonen-Danger für den Musik-Director.
+- **`scripts/world/DockingHudOverlay.gd`:** Andock-HUD mit Ein-Instrument-Anzeige (Anflugachse + Relativgeschwindigkeits-Vektor), 3-Werte-Ampel, Fangzellen-Status, Transponder-/Cold-Coast-Badges & allen Manöver-Buttons.
+- **`scripts/world/DriftCargoPod.gd` + `[J]`-Jettison:** Im Flug abgeworfene Außen-Pods driften ballistisch mit eigenem Impuls weiter, werfen **Scan-Schatten** auf Patrouillen-Sichtlinien (Dead Drops), illegaleware-Pods dienen als **Köder** (Patrouille bleibt hängen), Bergung < 95 px bei ≤ 30 m/s → landet wieder an freiem Mag-Clamp oder im Frachtraum (`ShipGridData.stow_retrieved_pod`).
+- **Patrouillen-Verfolgung:** Transponder AUS im Sichtkegel → Scan-Aufbau (Cold-Coast/Pod-Schatten/Sensor-Profil modifizieren) → **Abfang** → bei < 150 px fließender Übergang zur Zoll-Inspektion (M4-Vorbereitung); Transponder AN → ID-Freigabe-Log.
+- **MOD-Audio verdrahtet (v0.0.1):** `AudioManager` jetzt als **Autoload registriert** (fand vorher nie statt!), **FREEPORT-FM-`RadioWidget`** im Welt-HUD unten rechts, 12 neue **EventBus-M3-Signale** (`docking_*`, `thruster_state_changed`, `patrol_pursuit_changed`, `sector_zone_changed`, `prox_alarm_ping`, `ui_click`, `external_pod_jettisoned`, `drift_pod_retrieved`, `tug_called`, `weapon_fired`) — genau die Signale, an die `AudioManager` defensiv bindet. `project.godot` wurde durch einen Godot-4.8-Editor-Re-Save beschädigt (Header ersetzt, `default_texture_filter=1` entfernt) und auf den verifizierten 4.7-Stand zurückgesetzt.
+- **Neue QA-Flags:** `--qa-docking-demo` (Andock-Manöver-HUD auf Anflugachse) & `--qa-jettison-demo` (Zwei-Pods-Jettison im Flug); Screenshots `qa/screenshots/m3_*.png`.
+- **Wichtig:** Die lokale `.mod`-Sammlung in `mod/` ist urheberrechtlich geschützt und wird per `.gitignore` **nie** committiert (laut `mod/README.md`); das Godot-4.8-Doppelprojekt `freeport-vector-(4.7)/` likewise.
+
 ---
 
 ## 3. Toolchain & Verifikations-Kommandos (Alle verifiziert!)
@@ -77,11 +87,11 @@ python -m pytest -v tests\test_data_schemas.py
 
 ---
 
-## 4. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 3)
+## 4. Direkter Einstiegspunkt für den nächsten Chat (Meilenstein 4)
 
-**Meilenstein 2 + großer Visual-Upgrade-Pass sind abgeschlossen.** Im nächsten Chat direkt mit **Meilenstein 3 – 2D-Sektorflug, CoM-Physik, Außen-Container-Scan-Schatten & Manuelles/Tug-Docking** starten:
-1. `data/locations.json` & `data/factions.json` anlegen (alle 4 Orte im Sektor *Kestrel-Rand*: *Vespera-IV*, *Kestrel-Hub*, *Die Drift*, *M.S. Fortuna Rex* + Fraktionen & Patrouillen-Routen).
-2. **Echte 2D-Sektor-Interaktion:** Beim Annähern an Stationen/Wracks Andock-Prompt öffnen → **Manuelles *Ports-of-Call*-Docking** (Schub, Winkel & Relativgeschwindigkeit angleichen) ODER bezahlter **Tug-Schlepper**!
-3. **Außen-Container-Scan-Schatten & Zero-Docking-Jettison:** Patrouillen-Scanner prüft Sichtlinie durch angebrachte Außen-Pods; im Flug abgeworfene Container driften physisch mit eigenem Impuls weiter (Dead Drops / Kurier-Übergabe / Verfolger-Köder).
-4. **Patrouillen-Abfang:** Wenn Transponder AUS im Patrouillen-Sichtkegel → fließender Übergang zu Abfang / Inspektion (Vorbereitung auf WC2-Comms in M4).
+**Meilenstein 3 (Sector-Docking-Kern + MOD-Audio) ist abgeschlossen & verifiziert** (29/29 `pytest`, Godot-4.7-Headless-Exit 0, M2-QA-Suite grün, M3-Screenshots ohne Skript-Fehler). Im nächsten Chat direkt mit **Meilenstein 4 – Funk-Comms, Fahndungssterne & Kaperei** starten:
+1. **WC2-Funk-Overlay** mit transparenter Skillcheck-Aufschlüsselung (`CHARISMA`, `SUBTERFUGE`, Spezies/Arm-Auffälligkeit!) — Anknüpfen an den bestehenden Abfang→Inspektion-Übergang des `DockingController` (Patrouillen rufen bei Abfang bereits `start_customs_inspection()`).
+2. **GTA-Fahndungssterne 1–4** (inkl. Cold Running) — `GameState.wanted_stars` existiert bereits; Sterne-Stufen an `patrol_pursuit_changed` & Inspektionsergebnisse koppeln.
+3. **Enterkampf durch die Luftschleuse**, Schiffs-Übernahme & Frankenstein-Zusammenschweißen.
+4. *(Offene M3-Feinschliff-Punkte, wenn gewünscht):* Strategic-Zoom-Fog-of-War ausbauen (Sensor-Blase existiert schon), Kurier-Übergaben im Vorbeiflug (Pod-Handoff an NPC-Kurierschiffe), `weapon_fired`-Signal an ein erstes Außen-Modul (Point-Defense-Turret) binden.
 5. *(Optional, sobald Nano-Banana-Quota wieder frei ist)*: Zusätzliche Paperdoll-Körperbasen (Typ A/B/Veylan) oder noch detailliertere Innenraum-Tiles direkt über `tools/process_assets.py` drop-in ergänzen.
