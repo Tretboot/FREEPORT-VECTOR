@@ -72,6 +72,8 @@ Fertige Builds: **[GitHub Release v0.0.1.3](https://github.com/Tretboot/FREEPORT
 
 **Sound-Fix (nachgezogen, v0.0.1.4 zurückgezogen):** Der Playtest reportete übersteuert/kaputten Sound. Ursachen & Fixes: alle Sample-WAVs jetzt **16-bit signed** (Godot dekodiert 8-bit als unsigned → Krach/DC-Versatz), **Master-Limiter** als Clipping-Schutznetz, MOD-Harvest mit **Hint-Gate** (keine Vokal-Samples mehr in Rausch-Slots), Motor-Drone rein prozedural (kein pulsierendes Loop-Sample), Musik-Bus zurück auf die bewährte v0.0.1.2-Kette. Guards in `tests/test_audio_quality_guards.py`.
 
+**GFX-Feinschliff (Playtest-Screenshot):** Der CRT-Look (Scanlines STRK, Vignette, Chroma sanft, Krümmung subtil) ist jetzt **Default-Start — inkl. 2x-Downscale**; die Dither-Presets (AMIGA 500 / PIXEL 90S) überarbeitet (weniger Dither/Raster, sauberere Quantisierung). **Einstellungen werden persistent gespeichert** (`user://freeport_settings.json`) — Steuerung & Retro-FX überleben den Neustart; QA-Flags überschreiben sie nicht.
+
 - **Pitchbare Instrument-Samples aus dem eigenen Soundtrack** (Gitarre aus dem Machine-Head-Track, Bass aus „bass madness“, Synth-Lead) mit dynamischen Event-Stings.
 - **Dynamisierter Sound-Engine:** Triebwerk-Stack mit Spool-up & Stereo-Scheren-Pan, Innenraum-Wummen, Strategic-View-Fern-Hall, Radio-Ident-Jingles.
 - **Grafik-Einstellungen mit 80er/90er-Retro-FX:** F1 → „GRAFİK & RETRO-FX“ — Downscale, Scanlines, Dithering, CRT-Krümmung; 4 Presets (CLEAN / AMIGA 500 / CRT 80S / PIXEL 90S).

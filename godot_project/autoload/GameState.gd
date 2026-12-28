@@ -21,35 +21,40 @@ var controls_config: Dictionary = {
 
 # Graphics & Retro-FX (80er/90er-Look: Downscale, Scanlines, Farbtiefe+Dithering,
 # Vignette, Chroma-Versatz, CRT-Krümmung). Gesteuert vom RetroFx-Autoload
-# (Vollbild-Nachbearbeitung über allen Szenen). Default "clean" = FX aus.
+# (Vollbild-Nachbearbeitung über allen Szenen).
+# Playtest-Wunsch v0.0.1.3: Start-Look = CRT 80S (Scanlines STRK, Vignette,
+# Chroma sanft, Krümmung subtil) MIT 2x-Downscale.
 var gfx_config: Dictionary = {
-	"preset": "clean",      # "clean" | "amiga" | "crt" | "pixel90s" | "custom"
-	"pixel_downscale": 1,   # 1 = aus | 2..4 = Downscale-Faktor
-	"scanlines": 0.0,       # 0..1 Stärke
+	"preset": "crt",        # "clean" | "amiga" | "crt" | "pixel90s" | "custom"
+	"pixel_downscale": 2,   # 1 = aus | 2..4 = Downscale-Faktor
+	"scanlines": 0.45,      # 0..1 Stärke (STRK-Stufe)
 	"color_steps": 0.0,     # 0 = aus | 5..10 Quantisierungsstufen pro Kanal
 	"dither": 0.0,          # 0..1 geordnetes Bayer-4x4-Dithering
-	"vignette": 0.0,        # 0..1
-	"aberration": 0.0,      # chromatischer Versatz in px
-	"curvature": 0.0,       # Ballungskrümmung
+	"vignette": 0.3,        # 0..1
+	"aberration": 0.7,      # chromatischer Versatz in px (SANFT)
+	"curvature": 0.02,      # Ballungskrümmung (SUBTIL)
 }
 
 ## Fertig abgestimmte Looks (Werte deckungsgleich mit den RetroFx-Uniformen).
+## v0.0.1.3-Feinschliff: CRT = der gelobte Playtest-Look + 2x-Downscale;
+## Dither-Presets (amiga/pixel90s) überarbeitet — weniger Dither/Raster,
+## dafür sauberere Quantisierung, damit es nicht nach Rauschen aussieht.
 const GFX_PRESETS: Dictionary = {
 	"clean": {
 		"pixel_downscale": 1, "scanlines": 0.0, "color_steps": 0.0,
 		"dither": 0.0, "vignette": 0.0, "aberration": 0.0, "curvature": 0.0,
 	},
 	"amiga": {
-		"pixel_downscale": 2, "scanlines": 0.14, "color_steps": 6.0,
-		"dither": 0.40, "vignette": 0.16, "aberration": 0.0, "curvature": 0.0,
+		"pixel_downscale": 2, "scanlines": 0.12, "color_steps": 7.0,
+		"dither": 0.30, "vignette": 0.12, "aberration": 0.0, "curvature": 0.0,
 	},
 	"crt": {
-		"pixel_downscale": 1, "scanlines": 0.38, "color_steps": 0.0,
-		"dither": 0.0, "vignette": 0.30, "aberration": 0.7, "curvature": 0.015,
+		"pixel_downscale": 2, "scanlines": 0.45, "color_steps": 0.0,
+		"dither": 0.0, "vignette": 0.30, "aberration": 0.7, "curvature": 0.02,
 	},
 	"pixel90s": {
-		"pixel_downscale": 3, "scanlines": 0.22, "color_steps": 5.0,
-		"dither": 0.55, "vignette": 0.22, "aberration": 0.0, "curvature": 0.0,
+		"pixel_downscale": 2, "scanlines": 0.18, "color_steps": 6.0,
+		"dither": 0.35, "vignette": 0.15, "aberration": 0.0, "curvature": 0.0,
 	},
 }
 
@@ -173,15 +178,19 @@ func set_transponder(active: bool) -> void:
 func update_controls_config(key: String, value: Variant) -> void:
 	controls_config[key] = value
 	EventBus.controls_config_changed.emit(controls_config)
+	save_settings()
 
 
 func update_gfx_config(key: String, value: Variant) -> void:
 	gfx_config[key] = value
 	EventBus.gfx_config_changed.emit(gfx_config)
+	save_settings()
 
 
 ## Wendet ein Fertig-Preset an (setzt auch den Preset-Tag für die UI-Hervorhebung).
-func apply_gfx_preset(preset: String) -> void:
+## `persist=false` für QA-Flags (--qa-gfx), damit Test-Läufe die gespeicherten
+## Spielereinstellungen nicht überschreiben.
+func apply_gfx_preset(preset: String, persist: bool = true) -> void:
 	if not GFX_PRESETS.has(preset):
 		return
 	var preset_cfg: Dictionary = GFX_PRESETS[preset]
@@ -189,3 +198,47 @@ func apply_gfx_preset(preset: String) -> void:
 		gfx_config[k] = preset_cfg[k]
 	gfx_config["preset"] = preset
 	EventBus.gfx_config_changed.emit(gfx_config)
+	if persist:
+		save_settings()
+
+
+# ---------------------------------------------------------------------------
+# Persistenz (Playtest: "Ich stelle die Steuerung immer beim Start neu ein")
+# ---------------------------------------------------------------------------
+
+const SETTINGS_PATH := "user://freeport_settings.json"
+
+
+func _ready() -> void:
+	load_settings()
+
+
+## Lädt Controls- & GFX-Einstellungen (user://) — unbekannte Keys werden ignoriert.
+func load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH))
+	if parsed is not Dictionary:
+		return
+	var src: Dictionary = parsed
+	var cc: Variant = src.get("controls", {})
+	if cc is Dictionary:
+		for k in cc:
+			if controls_config.has(k):
+				controls_config[k] = (cc as Dictionary)[k]
+	var gc: Variant = src.get("gfx", {})
+	if gc is Dictionary:
+		for k in gc:
+			if gfx_config.has(k):
+				gfx_config[k] = (gc as Dictionary)[k]
+	EventBus.controls_config_changed.emit(controls_config)
+	EventBus.gfx_config_changed.emit(gfx_config)
+
+
+## Sichert beide Configs nach jeder Änderung (Datei ist winzig, Writes selten).
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"controls": controls_config, "gfx": gfx_config}))
+	f.close()

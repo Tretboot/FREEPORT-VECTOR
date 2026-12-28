@@ -1424,8 +1424,8 @@ func _build_gfx_modal() -> PanelContainer:
 	modal.set_anchors_preset(Control.PRESET_CENTER)
 	modal.offset_left = -330
 	modal.offset_right = 330
-	modal.offset_top = -252
-	modal.offset_bottom = 252
+	modal.offset_top = -240
+	modal.offset_bottom = 240
 	modal.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#F2B134", 2, 7, 0.97, "#F2B134"))
 
 	var vb := VBoxContainer.new()

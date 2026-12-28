@@ -91,7 +91,8 @@ func _ready() -> void:
 		GameState.active_livery_id = cli_livery
 	if not cli_gfx.is_empty():
 		# Deterministischer Retro-FX-Preset für QA-Screenshots (clean|amiga|crt|pixel90s).
-		GameState.apply_gfx_preset(cli_gfx)
+		# persist=false: überschreibt die gespeicherten Spielereinstellungen NICHT.
+		GameState.apply_gfx_preset(cli_gfx, false)
 
 
 func _process(_delta: float) -> void:

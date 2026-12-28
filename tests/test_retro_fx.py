@@ -72,6 +72,21 @@ def test_gamestate_gfx_defaults_and_presets() -> None:
         assert f'"{preset}":' in src, f"GFX_PRESETS missing {preset}"
     assert "func apply_gfx_preset" in src
     assert "func update_gfx_config" in src
+    # Playtest-Wunsch: Start-Look = CRT 80S (+2x-Downscale); Einstellungen persistent.
+    assert '"preset": "crt"' in src, "default start preset should be crt"
+    assert "func save_settings" in src and "func load_settings" in src
+    assert "SETTINGS_PATH" in src
+
+
+def test_gfx_preset_tuning() -> None:
+    """CRT preset = der gelobte Playtest-Look (STRK-Scanlines, Vignette,
+    Chroma sanft, Krümmung subtil) MIT 2x-Downscale zum Start."""
+    src = _read(GODOT / "autoload" / "GameState.gd")
+    crt = src.split('"crt": {')[1].split("},")[0]
+    assert '"pixel_downscale": 2' in crt
+    assert '"scanlines": 0.45' in crt
+    assert '"curvature": 0.02' in crt
+    assert '"dither": 0.0' in crt
 
 
 def test_eventbus_has_gfx_signal() -> None:
