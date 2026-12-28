@@ -16,6 +16,7 @@ EventBus="*res://autoload/EventBus.gd"
 DataRegistry="*res://autoload/DataRegistry.gd"
 GameState="*res://autoload/GameState.gd"
 QaCapture="*res://autoload/QaCapture.gd"
+AudioManager="*res://autoload/AudioManager.gd"
 
 [display]
 

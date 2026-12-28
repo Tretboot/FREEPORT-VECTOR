@@ -55,3 +55,10 @@ desktop.ini
 .idea/
 
 blender_assets/_raw_docking/
+
+# --- Lokale MOD-Sammlung (Urheberrechts-Geschuetzt — laut mod/README.md NIEMALS committen!) ---
+mod/*.mod
+mod/*.MOD
+
+# --- Godot-4.8-Doppelprojekt (lokales Experiment, nicht Teil des Repos) ---
+freeport-vector-(4.7)/
