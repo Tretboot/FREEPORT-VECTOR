@@ -63,12 +63,23 @@ v0.0.1.2 ist das **Reparatur-Release** nach dem defekten lokalen v0.0.2-Aufbau (
 
 ---
 
-## Release v0.0.1.3 (aktuell)
+## Release v0.0.1.4 (aktuell — Sound-Patch)
 
-Fertige Builds: **[GitHub Release v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3)** · älter: [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
+Fertige Builds: **[GitHub Release v0.0.1.4](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.4)** · älter: [v0.0.1.3](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3) · [v0.0.1.2](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.2)
 
-- **Windows:** `FREEPORT_VECTOR_v0.0.1.3_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
-- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.3_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+- **Windows:** `FREEPORT_VECTOR_v0.0.1.4_windows_x86_64.exe` — einfach doppelklicken (114 MB, nichts zu installieren).
+- **Linux (x86_64):** `FREEPORT_VECTOR_v0.0.1.4_linux_x86_64.tar.gz` — Vulkan-fähige GPU-Treiber nötig; unter NixOS `hardware.graphics` + `nix-ld` aktivieren (Details im `README_RELEASE` der Release-Assets).
+
+v0.0.1.4 ist ein **reiner Sound-Patch** auf v0.0.1.3 (Feature-Set identisch): der Motor-Drone ist wieder der weiche prozedurale Bass-Drone (statt eines pulsierenden MOD-Loop-Samples mit Schwebungen), Motor-Level & Innenraum-Dämpfung korrigiert, Ambience- & Strategic-View-Fern-Hall abgestimmt. Details: [Release-Notes](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.4).
+
+---
+
+## Release v0.0.1.3 (Pitchbare Soundtrack-Instrumente, dynamischer Sound, Retro-FX)
+
+- **Pitchbare Instrument-Samples aus dem eigenen Soundtrack** (Gitarre aus dem Machine-Head-Track, Bass aus „bass madness“, Synth-Lead) mit dynamischen Event-Stings.
+- **Dynamisierter Sound-Engine:** Triebwerk-Stack mit Spool-up & Stereo-Scheren-Pan, Innenraum-Wummen, Strategic-View-Fern-Hall, Radio-Ident-Jingles.
+- **Grafik-Einstellungen mit 80er/90er-Retro-FX:** F1 → „GRAFİK & RETRO-FX“ — Downscale, Scanlines, Dithering, CRT-Krümmung; 4 Presets (CLEAN / AMIGA 500 / CRT 80S / PIXEL 90S).
+- **Kein Boot-Splash mehr:** direkter Start ins Tretboot-Intro.
 
 v0.0.1.3 ist die **Playtest-Welle**: das Spiel **erntet pitchbare Instrument-Samples aus seinem eigenen Soundtrack** (Gitarre aus dem Machine-Head-Track, Bass aus „bass madness“, Synth-Lead) und spielt damit dynamische Event-Stings; der Sound-Engine wurde dynamisiert (Triebwerk-Stack mit Spool-up & Stereo-Scheren-Pan, Innenraum-Wummen, Strategic-View-Fern-Hall, Radio-Ident-Jingles). Neu sind außerdem **Grafik-Einstellungen mit 80er/90er-Retro-FX** (F1 → „GRAFİK & RETRO-FX“: Downscale, Scanlines, Dithering, CRT-Krümmung — 4 Presets) und **kein Boot-Splash mehr** (direkter Start ins Intro). Details: [Release-Notes](https://github.com/Tretboot/FREEPORT-VECTOR/releases/tag/v0.0.1.3).
 
