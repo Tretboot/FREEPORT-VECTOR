@@ -5,6 +5,7 @@ extends Node
 signal captain_created(profile: Dictionary)
 signal livery_changed(livery_id: String)
 signal controls_config_changed(config: Dictionary)
+signal gfx_config_changed(config: Dictionary) # GRAFIK & RETRO-FX (80er/90er-Look)
 
 # Zoom, Roof & Flight
 signal zoom_mode_changed(mode: String, zoom_value: float) # "INTERIOR" | "TRANSITION" | "FLIGHT"
@@ -50,6 +51,7 @@ signal docking_state_changed(state_name: String, location_id: String) # "FREE_FL
 signal docking_clamp_locked(location_id: String)
 signal docking_impact(intensity: float)
 signal thruster_state_changed(thrust_0_1: float, rcs_active: bool)
+signal thruster_strafe_changed(strafe_0_1: float) # -1..1 seitlicher Schub (Triebwerk-Scheren-Pan)
 signal weapon_fired(weapon_id: String)
 signal patrol_pursuit_changed(in_pursuit: bool, threat_level: float)
 signal sector_zone_changed(zone_id: String, danger_level: float)

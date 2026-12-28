@@ -19,6 +19,40 @@ var controls_config: Dictionary = {
 	"show_secret_overlay": true,
 }
 
+# Graphics & Retro-FX (80er/90er-Look: Downscale, Scanlines, Farbtiefe+Dithering,
+# Vignette, Chroma-Versatz, CRT-Krümmung). Gesteuert vom RetroFx-Autoload
+# (Vollbild-Nachbearbeitung über allen Szenen). Default "clean" = FX aus.
+var gfx_config: Dictionary = {
+	"preset": "clean",      # "clean" | "amiga" | "crt" | "pixel90s" | "custom"
+	"pixel_downscale": 1,   # 1 = aus | 2..4 = Downscale-Faktor
+	"scanlines": 0.0,       # 0..1 Stärke
+	"color_steps": 0.0,     # 0 = aus | 5..10 Quantisierungsstufen pro Kanal
+	"dither": 0.0,          # 0..1 geordnetes Bayer-4x4-Dithering
+	"vignette": 0.0,        # 0..1
+	"aberration": 0.0,      # chromatischer Versatz in px
+	"curvature": 0.0,       # Ballungskrümmung
+}
+
+## Fertig abgestimmte Looks (Werte deckungsgleich mit den RetroFx-Uniformen).
+const GFX_PRESETS: Dictionary = {
+	"clean": {
+		"pixel_downscale": 1, "scanlines": 0.0, "color_steps": 0.0,
+		"dither": 0.0, "vignette": 0.0, "aberration": 0.0, "curvature": 0.0,
+	},
+	"amiga": {
+		"pixel_downscale": 2, "scanlines": 0.14, "color_steps": 6.0,
+		"dither": 0.40, "vignette": 0.16, "aberration": 0.0, "curvature": 0.0,
+	},
+	"crt": {
+		"pixel_downscale": 1, "scanlines": 0.38, "color_steps": 0.0,
+		"dither": 0.0, "vignette": 0.30, "aberration": 0.7, "curvature": 0.015,
+	},
+	"pixel90s": {
+		"pixel_downscale": 3, "scanlines": 0.22, "color_steps": 5.0,
+		"dither": 0.55, "vignette": 0.22, "aberration": 0.0, "curvature": 0.0,
+	},
+}
+
 # Default Captain Profile (immediately playable even when skipping CharGen via CLI QA)
 var captain: Dictionary = {
 	"name": "Nova",
@@ -139,3 +173,19 @@ func set_transponder(active: bool) -> void:
 func update_controls_config(key: String, value: Variant) -> void:
 	controls_config[key] = value
 	EventBus.controls_config_changed.emit(controls_config)
+
+
+func update_gfx_config(key: String, value: Variant) -> void:
+	gfx_config[key] = value
+	EventBus.gfx_config_changed.emit(gfx_config)
+
+
+## Wendet ein Fertig-Preset an (setzt auch den Preset-Tag für die UI-Hervorhebung).
+func apply_gfx_preset(preset: String) -> void:
+	if not GFX_PRESETS.has(preset):
+		return
+	var preset_cfg: Dictionary = GFX_PRESETS[preset]
+	for k in preset_cfg:
+		gfx_config[k] = preset_cfg[k]
+	gfx_config["preset"] = preset
+	EventBus.gfx_config_changed.emit(gfx_config)

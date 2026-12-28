@@ -30,6 +30,8 @@ var cli_docking_demo: bool = false
 var cli_jettison_demo: bool = false
 var cli_combat_demo: bool = false
 var cli_audio_probe: bool = false
+var cli_gfx: String = ""
+var cli_open_gfx: bool = false
 var _audio_probed: bool = false
 
 var _frames: int = 0
@@ -76,6 +78,10 @@ func _ready() -> void:
 			cli_combat_demo = true
 		elif arg == "--qa-audio-probe":
 			cli_audio_probe = true
+		elif arg.begins_with("--qa-gfx="):
+			cli_gfx = arg.substr("--qa-gfx=".length()).strip_edges()
+		elif arg == "--qa-open-gfx":
+			cli_open_gfx = true
 		elif arg == "--qa-quit":
 			cli_quit = true
 
@@ -83,6 +89,9 @@ func _ready() -> void:
 		GameState.active_ship_id = cli_ship
 	if not cli_livery.is_empty():
 		GameState.active_livery_id = cli_livery
+	if not cli_gfx.is_empty():
+		# Deterministischer Retro-FX-Preset für QA-Screenshots (clean|amiga|crt|pixel90s).
+		GameState.apply_gfx_preset(cli_gfx)
 
 
 func _process(_delta: float) -> void:

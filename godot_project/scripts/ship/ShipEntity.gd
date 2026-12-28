@@ -82,6 +82,7 @@ var manual_override: bool = false
 var physics_locked: bool = false
 var _last_thruster_thrust: float = -1.0
 var _last_thruster_rcs: bool = false
+var _last_thruster_strafe: float = 0.0
 
 # M3.5: Grazing-Glow — abklingender Phosphor-Schimmer der Hülle bei Near-Miss-Lasern
 var _graze_color: Color = Color.WHITE
@@ -626,6 +627,26 @@ func clear_autopilot() -> void:
 	EventBus.autopilot_cleared.emit()
 
 
+## v0.0.1.2: Triebwerk-Layout links/rechts (THRUSTER-Tiles + externer Aux-Booster)
+## -> bestimmt das Stereo-Balance des Triebwerk-Sounds (AudioManager.set_engine_layout).
+func get_engine_layout() -> Dictionary:
+	var left := 0
+	var right := 0
+	var mid_x := float(grid.width) * 0.5
+	for gp in grid.find_all_tiles_of_type("THRUSTER"):
+		if float(gp.x) < mid_x:
+			left += 1
+		else:
+			right += 1
+	for mgp in grid.installed_modules:
+		if str(grid.installed_modules[mgp]) == "ext_aux_thruster":
+			if float(mgp.x) < mid_x:
+				left += 1
+			else:
+				right += 1
+	return {"left": left, "right": right}
+
+
 func set_roof_alpha_from_zoom(zoom_val: float) -> void:
 	# Smooth cyan holographic scanline sweep between 1.38x (open interior) and 0.82x (closed armored hull)!
 	var target_a := clampf((1.38 - zoom_val) / (1.38 - 0.82), 0.0, 1.0)
@@ -967,6 +988,10 @@ func step_flight(delta: float, is_flight_zoom: bool, mouse_world: Vector2) -> vo
 		_last_thruster_thrust = thrust_active
 		_last_thruster_rcs = rcs_now
 		EventBus.thruster_state_changed.emit(thrust_active, rcs_now)
+	# v0.0.1.2: Triebwerk-Scheren-Pan — seitlicher Schub (A/D/QE) schert das Sound-Panel.
+	if absf(manual_strafe - _last_thruster_strafe) > 0.06:
+		_last_thruster_strafe = manual_strafe
+		EventBus.thruster_strafe_changed.emit(manual_strafe)
 
 	if velocity.length() > max_spd:
 		velocity = velocity.normalized() * max_spd

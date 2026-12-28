@@ -9,6 +9,7 @@ extends Node
 ## 8-bit Paula procedural synthesis.
 
 const SFX_BUS_NAME: StringName = &"ModSfx"
+const ENGINE_BUS_NAME: StringName = &"ModEngine"
 const DEFAULT_RATE: int = 16574
 const POOL_SIZE: int = 12
 
@@ -26,17 +27,77 @@ const SFX_SLOTS: Array[String] = [
 	"radio_static",
 	"pod_release",
 	"comms_blip",
+	"engine_sub",
+	"space_hum",
 ]
+
+## Pitchbare Instrumenten-Bank, geerntet aus den Soundtrack-MODs (Playtest-Wunsch:
+## "nice samples aus den .mod-Dateien — Gitarre vom Machine-Head-Track, nice Bass —
+## pitchbar"). Anders als die SFX-Slots (funktionale Geräusche) sind das *musikalische*
+## One-Shots: abspielbar mit beliebiger Höhe über play_instrument()/play_note()/
+## play_motif() — z. B. Andock-Stings, Radio-Jingles, Comms-Motive.
+const INSTRUMENT_SLOTS: Array[String] = ["guitar_stab", "bass_pluck", "synth_lead"]
+
+## Mindest-Score, damit ein Sample als Instrument gewinnt (Quellspec. +3.0,
+## Namens-Hint +2.5, akustische Traits bis +2.3 — s. _score_sample_for_instrument).
+const INSTRUMENT_MIN_SCORE: float = 4.5
+
+## Präferenz-Quellen + Namens-Hints. Die gebündelten Dateien sind intern umbenannte
+## Demoszene-Titel; die Hints matchen die ORIGINAL-ProTracker-Sample-Namen
+## (per Header-Dump verifiziert):
+##  - freeport_fm_alert_03.mod: Credits sagen wörtlich, die Gitarren-Samples in
+##    diesem Modul stammen von Machine Head (Samples "gitarowe…"/"…machine head").
+##  - freeport_fm_dock_04.mod: kompletter ST-16:franbass1..13 Bass-One-Shot-Satz.
+##  - freeport_fm_sector_01.mod: ST-01:sixtease / ST-01:heavysynth Leads.
+## Externe Mods (--audio-external-mods) können über die Hints ebenfalls gewinnen.
+const INSTRUMENT_SOURCES: Dictionary = {
+	"guitar_stab": {
+		"prefer": ["freeport_fm_alert_03.mod"],
+		"hints": ["gitar", "gtr", "riff", "machine head", "davidian"],
+		"rate": 16574,
+		"max_bytes": 24000,
+	},
+	"bass_pluck": {
+		"prefer": ["freeport_fm_dock_04.mod"],
+		"hints": ["franbass", "funbass", "bass"],
+		"avoid": ["bassd", "bass drum", "bassdrum", "kick"],
+		"rate": 11025,
+		"max_bytes": 12000,
+	},
+	"synth_lead": {
+		"prefer": ["freeport_fm_sector_01.mod"],
+		"hints": ["sixtease", "heavysynth", "synth", "lead", "r8-"],
+		"rate": 16574,
+		"max_bytes": 16000,
+	},
+}
 
 var _enabled: bool = false
 var _streams: Dictionary = {} # sfx_id -> AudioStreamWAV
 var _harvest_report: Dictionary = {} # sfx_id -> Dictionary(source, mod_file, sample_name, score)
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
-var _engine_player: AudioStreamPlayer = null
 var _rcs_cooldown: float = 0.0
-var _engine_thrust: float = 0.0
 var _rcs_active: bool = false
+# --- Triebwerk-System (v0.0.1.2 Playtest: Bass/Gitarren-Timbre, Pitching,
+# --- Sustain-Build-up, Stereopan nach Triebwerk-Layout & Strafe, Innenraum-Wummen) ---
+var _engine_thrust: float = 0.0
+var _engine_strafe: float = 0.0      # -1..1 seitlicher Schub (QE / Stick)
+var _engine_sustain: float = 0.0    # 0..1 baut sich auf, solange Gas gegeben wird
+var _engine_balance: float = 0.0    # -1..1 statisches Links/Rechts-Triebwerk-Layout
+var _engine_count: int = 1          # Anzahl Triebwerke -> Breite
+var _engine_inside: float = 1.0     # 1 = Innenraum (Wummen/Lowpass), 0 = Flug (klar)
+var _engine_l: AudioStreamPlayer = null
+var _engine_r: AudioStreamPlayer = null
+var _engine_sub: AudioStreamPlayer = null
+var _ambient: AudioStreamPlayer = null
+var _ambient_level: float = 0.0     # 0..1 Raum-Ambience (rausgezoomt = 1)
+var _engine_bus_idx: int = -1       # ModEngine-Bus (Innenraum-Lowpass)
+# --- Pitchbare Instrumenten-Bank (aus dem Soundtrack geerntet) ---
+var _instrument_streams: Dictionary = {} # instrument_id -> AudioStreamWAV
+var _instrument_report: Dictionary = {}  # instrument_id -> Dictionary(source, mod_file, sample_name, score, bytes)
+var _motif_queue: Array = []             # [{t, id, semitone, vol}] — Zeit in _motif_clock
+var _motif_clock: float = 0.0
 
 
 func _ready() -> void:
@@ -50,15 +111,11 @@ func _ready() -> void:
 			p.bus = SFX_BUS_NAME
 			add_child(p)
 			_pool.append(p)
-		_engine_player = AudioStreamPlayer.new()
-		_engine_player.name = "EngineHumLoop"
-		_engine_player.bus = SFX_BUS_NAME
-		_engine_player.volume_db = -40.0
-		add_child(_engine_player)
-		_sync_engine_stream()
+		_setup_engine_audio()
 
 
 func _process(delta: float) -> void:
+	_advance_motifs(delta)
 	if not _enabled:
 		return
 	if _rcs_cooldown > 0.0:
@@ -66,6 +123,7 @@ func _process(delta: float) -> void:
 	if _rcs_active and _rcs_cooldown <= 0.0:
 		play_sfx("rcs_puff", randf_range(0.92, 1.12), -8.0)
 		_rcs_cooldown = 0.14
+	_update_engine_audio(delta)
 
 
 func _ensure_sfx_bus() -> int:
@@ -88,6 +146,12 @@ func get_harvest_report() -> Dictionary:
 	return _harvest_report.duplicate(true)
 
 
+## QA/Diagnose: welche Instrumente aus welchem MOD geerntet wurden
+## (source=mod => echtes Soundtrack-Sample, sonst leer = nicht gefunden).
+func get_instrument_report() -> Dictionary:
+	return _instrument_report.duplicate(true)
+
+
 func get_stream(sfx_id: String) -> AudioStreamWAV:
 	return _streams.get(sfx_id, null) as AudioStreamWAV
 
@@ -98,6 +162,50 @@ func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> 
 	var stream: AudioStreamWAV = _streams.get(sfx_id, null) as AudioStreamWAV
 	if stream == null:
 		return
+	_play_stream(stream, pitch_scale, vol_db)
+
+
+## Pitchbare Instrumenten-Wiedergabe (linearer pitch_scale; 1.0 = Original-Höhe).
+## Quellen: INSTRUMENT_SLOTS, geerntet aus dem Soundtrack (s. oben).
+func play_instrument(instrument_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> void:
+	if not _enabled or _pool.is_empty():
+		return
+	var stream: AudioStreamWAV = _instrument_streams.get(instrument_id, null) as AudioStreamWAV
+	if stream == null:
+		return
+	_play_stream(stream, pitch_scale, vol_db)
+
+
+## Musikalische Schnittstelle: Tonhöhen-Versatz in Halbtönen relativ zur
+## Original-Novale des Samples (-12 = eine Oktave tiefer, +7 = Quinte höher).
+func play_note(instrument_id: String, semitone: int = 0, vol_db: float = 0.0) -> void:
+	play_instrument(instrument_id, pow(2.0, float(semitone) / 12.0), vol_db)
+
+
+## Kleiner Motif-Player: plant eine Tonhöhen-Folge ohne Timer (läuft über
+## _process/_advance_motifs — headless-sicher, keine Scene-Abhängigkeit).
+func play_motif(instrument_id: String, semitones: Array, step_s: float = 0.13, vol_db: float = -10.0) -> void:
+	var step := maxf(step_s, 0.02)
+	for i in semitones.size():
+		_motif_queue.append({
+			"t": _motif_clock + float(i) * step,
+			"id": instrument_id,
+			"semitone": int(semitones[i]),
+			"vol": vol_db,
+		})
+	_motif_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["t"]) < float(b["t"])
+	)
+
+
+func _advance_motifs(delta: float) -> void:
+	_motif_clock += delta
+	while not _motif_queue.is_empty() and float(_motif_queue[0]["t"]) <= _motif_clock:
+		var note: Dictionary = _motif_queue.pop_front()
+		play_note(String(note["id"]), int(note["semitone"]), float(note["vol"]))
+
+
+func _play_stream(stream: AudioStreamWAV, pitch_scale: float, vol_db: float) -> void:
 	var player := _pool[_pool_cursor]
 	_pool_cursor = (_pool_cursor + 1) % _pool.size()
 	player.stream = stream
@@ -109,24 +217,147 @@ func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> 
 func set_engine_thrust(thrust_0_1: float, rcs_active: bool) -> void:
 	_engine_thrust = clampf(thrust_0_1, 0.0, 1.0)
 	_rcs_active = rcs_active
-	if not _enabled or _engine_player == null:
-		return
-	if _engine_player.stream == null:
-		_sync_engine_stream()
-	if _engine_thrust <= 0.01:
-		if _engine_player.playing:
-			_engine_player.volume_db = -42.0
-			_engine_player.stop()
-		return
-	_engine_player.pitch_scale = lerpf(0.78, 1.65, _engine_thrust)
-	_engine_player.volume_db = lerpf(-24.0, -7.0, _engine_thrust)
-	if not _engine_player.playing:
-		_engine_player.play()
 
 
-func _sync_engine_stream() -> void:
-	if _engine_player != null and _streams.has("engine_hum"):
-		_engine_player.stream = _streams["engine_hum"]
+## Triebwerk-Layout: Wie viele Triebwerke haben wir links (port) und rechts (starboard)?
+## -> bestimmt das statische Stereo-Balance & die Gesamtbreite des Drums.
+func set_engine_layout(left_count: int, right_count: int) -> void:
+	var l := maxi(0, int(left_count))
+	var r := maxi(0, int(right_count))
+	if l + r > 0:
+		_engine_balance = clampf((float(r) - float(l)) / float(l + r), -1.0, 1.0)
+	_engine_count = clampi(l + r, 1, 12)
+
+
+## Seitlicher Schub (QE / Joystick): schert das Triebwerk-Panel dynamisch in die Kurve.
+func set_engine_strafe(strafe_0_1: float) -> void:
+	_engine_strafe = clampf(strafe_0_1, -1.0, 1.0)
+
+
+## Innenraum- vs. Flug-Kontext: innen hören wir nur das Wummen (starker Lowpass),
+## außen dröhnt der volle Triebwerk-Block (Playtest: "drinnen nur wummern").
+func set_engine_inside(fraction_0_1: float) -> void:
+	_engine_inside = clampf(fraction_0_1, 0.0, 1.0)
+
+
+## Raum-Ambience: rausgezoomt (Strategic View) => tiefes Hall/Atmo-Bett.
+func set_ambient_level(level_0_1: float) -> void:
+	_ambient_level = clampf(level_0_1, 0.0, 1.0)
+
+
+func _setup_engine_audio() -> void:
+	# Bass-Gitarren-Drone: links + rechts + Sub auf einem eigenen ModEngine-Bus
+	# (der Bus trägt den Innenraum-Lowpass — AudioStreamPlayer haben in Godot 4.7
+	# KEINE per-Player-Effekte & kein pan!). Streams: engine_hum (Bass-Drone),
+	# engine_sub (tiefe 32-Hz-Grundwelle), space_hum (Atmo/Hall-Bett auf ModSfx).
+	_ensure_engine_bus()
+	_engine_l = _make_engine_player("EngineL", ENGINE_BUS_NAME)
+	_engine_r = _make_engine_player("EngineR", ENGINE_BUS_NAME)
+	_engine_sub = _make_engine_player("EngineSub", ENGINE_BUS_NAME)
+	_ambient = _make_engine_player("SpaceAmbience", SFX_BUS_NAME)
+
+
+## Eigener Bus für die Triebwerk-Layer mit Lowpass (Innenraum-Wummen).
+## Godot-4.7-Fakt: Effekte hängen an BUSSEN, nicht an AudioStreamPlayern.
+func _ensure_engine_bus() -> int:
+	if _engine_bus_idx >= 0:
+		return _engine_bus_idx
+	var idx := AudioServer.get_bus_index(ENGINE_BUS_NAME)
+	if idx < 0:
+		AudioServer.add_bus()
+		idx = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, ENGINE_BUS_NAME)
+		AudioServer.set_bus_send(idx, &"Master")
+		var lpf := AudioEffectLowPassFilter.new()
+		lpf.cutoff_hz = 3400.0
+		AudioServer.add_bus_effect(idx, lpf, 0)
+		AudioServer.set_bus_effect_enabled(idx, 0, true)
+	_engine_bus_idx = idx
+	return idx
+
+
+func _make_engine_player(p_name: String, bus_name: StringName) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.name = p_name
+	p.bus = bus_name
+	p.volume_db = -48.0
+	add_child(p)
+	return p
+
+
+func _update_engine_audio(delta: float) -> void:
+	if not _enabled or _engine_l == null:
+		return
+	# Streams lazily sichern (MOD-Harvest kann erst nach _ready nachladen).
+	# L/R = Bass-Drone (ggf. MOD-Sample), Sub = 32-Hz-Grundwelle, Atmo = Raum-Hall.
+	if _engine_l.stream == null:
+		_engine_l.stream = _streams.get("engine_hum", null)
+		_engine_r.stream = _streams.get("engine_hum", null)
+	if _engine_sub.stream == null:
+		_engine_sub.stream = _streams.get("engine_sub", null)
+	if _ambient.stream == null:
+		_ambient.stream = _streams.get("space_hum", null)
+	# Sustain: je länger das Gas gehalten wird, desto tiefer/breiter/höher wird's.
+	if _engine_thrust > 0.03:
+		_engine_sustain = clampf(_engine_sustain + delta * 0.35, 0.0, 1.0)
+	else:
+		_engine_sustain = maxf(0.0, _engine_sustain - delta * 0.9)
+
+	# Innenraum-Wummen: Lowpass AUF DEM ENGINE-BUS (per-Player-Effekte gibt's in
+	# Godot 4.7 nicht), offen im Flug (Playtest: "drinnen nur wummern").
+	var cut := lerpf(3400.0, 210.0, _engine_inside)
+	var eidx := _ensure_engine_bus()
+	if eidx >= 0:
+		var lf := AudioServer.get_bus_effect(eidx, 0) as AudioEffectLowPassFilter
+		if lf != null:
+			lf.cutoff_hz = cut
+	# Atmo/Hall-Bett: rausgezoomt => stärker, innen => fast aus.
+	if _ambient.stream != null:
+		_ambient.volume_db = lerpf(-48.0, -16.0, _ambient_level * (1.0 - _engine_inside * 0.6))
+		_ambient.pitch_scale = 0.8
+		if _ambient_level > 0.02 and not _ambient.playing:
+			_ambient.play()
+		elif _ambient_level <= 0.02 and _ambient.playing:
+			_ambient.stop()
+
+	var thrust := _engine_thrust
+	var active := thrust > 0.03
+	# Pitching: Grundpitch steigt mit Gas UND mit Sustain (Build-up-Effekt).
+	var pitch := lerpf(0.55, 1.0, thrust) * lerpf(1.0, 1.45, _engine_sustain)
+	# Breite: mehr Triebwerke + Sustain => stärkerer Detune-Spread & Stereo-Breite.
+	var base_pan := _engine_balance * 0.45
+	var spread := clampf(0.15 + 0.25 * _engine_count / 8.0 + 0.35 * _engine_sustain, 0.0, 0.8)
+	var strafe_pan := _engine_strafe * 0.4
+	# Amplituden-Pan (L/R-Lautstärke-Balance): AudioStreamPlayer können in
+	# Godot 4.7 nicht pannen — konstante Leistung über cos/sin, zentriert = 0 dB.
+	var pan_pos := clampf(base_pan + strafe_pan, -1.0, 1.0)
+	var theta := (pan_pos + 1.0) * 0.25 * PI
+	var gain_l := sqrt(2.0) * cos(theta)
+	var gain_r := sqrt(2.0) * sin(theta)
+	var det := 0.01 + 0.05 * spread
+	_engine_l.pitch_scale = pitch * (1.0 - det)
+	_engine_r.pitch_scale = pitch * (1.0 + det)
+	# Lautstärke: Grundpegel aus Schub & Sustain-Build-up.
+	var vol := lerpf(-30.0, -4.0, thrust) + lerpf(0.0, -10.0, _engine_sustain * thrust)
+	var lvol := vol + linear_to_db(maxf(gain_l, 0.001))
+	var rvol := vol + linear_to_db(maxf(gain_r, 0.001))
+	if active:
+		_engine_l.volume_db = lvol
+		_engine_r.volume_db = rvol
+		_engine_sub.volume_db = lerpf(-36.0, -6.0, thrust) + 4.0
+		_engine_sub.pitch_scale = lerpf(0.4, 0.9, thrust)
+		if not _engine_l.playing:
+			_engine_l.play()
+			_engine_r.play()
+			_engine_sub.play()
+	else:
+		_engine_l.volume_db = -48.0
+		_engine_r.volume_db = -48.0
+		_engine_sub.volume_db = -48.0
+		if _engine_l.playing:
+			_engine_l.stop()
+			_engine_r.stop()
+			_engine_sub.stop()
 
 
 # ---------------------------------------------------------------------------
@@ -135,9 +366,14 @@ func _sync_engine_stream() -> void:
 
 func harvest_from_paths(paths: Array) -> Dictionary:
 	_build_procedural_defaults()
+	_instrument_streams = {}
+	_instrument_report = {}
 	var best_scores: Dictionary = {}
 	for slot in SFX_SLOTS:
 		best_scores[slot] = 0.0
+	var best_instrument_scores: Dictionary = {}
+	for islot in INSTRUMENT_SLOTS:
+		best_instrument_scores[islot] = 0.0
 
 	for raw_path in paths:
 		var path := String(raw_path)
@@ -168,9 +404,79 @@ func harvest_from_paths(paths: Array) -> Dictionary:
 							"sample_name": String(s.get("name", "")),
 							"score": snappedf(score, 0.01),
 						}
+			for islot in INSTRUMENT_SLOTS:
+				var iscore := _score_sample_for_instrument(islot, s, traits, mod.file_name)
+				if iscore > float(best_instrument_scores[islot]) and iscore >= INSTRUMENT_MIN_SCORE:
+					best_instrument_scores[islot] = iscore
+					var iwav := _build_wav_from_instrument_sample(islot, s, pcm)
+					if iwav != null:
+						_instrument_streams[islot] = iwav
+						_instrument_report[islot] = {
+							"source": "mod",
+							"mod_file": mod.file_name,
+							"sample_name": String(s.get("name", "")),
+							"score": snappedf(iscore, 0.01),
+							"bytes": iwav.data.size(),
+						}
 
-	_sync_engine_stream()
 	return get_harvest_report()
+
+
+## Scoret ein Sample als pitchbares Instrument: Präferenz-Quelle (+3.0),
+## Original-Namen-Hint (+2.5), akustische Traits (+1.5..+2.3). "avoid"-Namen
+## (z. B. Bass-DRUM) werden sofort aussortiert.
+func _score_sample_for_instrument(slot: String, s: Dictionary, traits: Dictionary, file_name: String) -> float:
+	var cfg: Dictionary = INSTRUMENT_SOURCES[slot]
+	var name_low := String(s.get("name", "")).to_lower()
+	for a in cfg.get("avoid", []):
+		if name_low.contains(String(a)):
+			return 0.0
+	var length := int(traits["length"])
+	var zcr := float(traits["zcr"])
+	var attack := float(traits["attack"])
+	var max_bytes := int(cfg["max_bytes"])
+	var score := 0.0
+	for pf in cfg["prefer"]:
+		if file_name.to_lower() == String(pf).to_lower():
+			score += 3.0
+			break
+	for h in cfg["hints"]:
+		if name_low.contains(String(h)):
+			score += 2.5
+			break
+	match slot:
+		"guitar_stab":
+			# Saubere, mittige, perkussive Gitarren-Note — kein noisy Cymbal/Vocal!
+			if length >= 3000 and length <= max_bytes and attack > 0.5 and zcr >= 0.03 and zcr <= 0.20:
+				score += 1.8
+				if zcr < 0.09:
+					score += 0.5  # noch sauberere Harmonik => gitarrenhafter
+		"bass_pluck":
+			if length >= 700 and length <= max_bytes and attack > 0.4 and zcr < 0.15:
+				score += 1.8
+		"synth_lead":
+			if length >= 1500 and length <= max_bytes and attack > 0.45 and zcr >= 0.03 and zcr <= 0.22:
+				score += 1.5
+	return score
+
+
+## Baut das 8-bit-One-Shot-WAV für ein Instrument (Pitching läuft über
+## pitch_scale bei Wiedergabe — klassische Tracker-Semantik).
+func _build_wav_from_instrument_sample(slot: String, s: Dictionary, pcm: PackedByteArray) -> AudioStreamWAV:
+	var cfg: Dictionary = INSTRUMENT_SOURCES[slot]
+	var data := pcm
+	var max_bytes := int(cfg["max_bytes"])
+	if data.size() > max_bytes:
+		data = data.slice(0, max_bytes)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.mix_rate = int(cfg["rate"])
+	wav.stereo = false
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	wav.loop_begin = 0
+	wav.loop_end = data.size()
+	return wav
 
 
 func _analyze_sample(s: Dictionary) -> Dictionary:
@@ -419,6 +725,12 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 			dur = 0.22
 		"comms_blip":
 			dur = 0.09
+		"engine_sub":
+			dur = 0.25
+			loop_mode = AudioStreamWAV.LOOP_FORWARD
+		"space_hum":
+			dur = 1.0
+			loop_mode = AudioStreamWAV.LOOP_FORWARD
 
 	var n := maxi(64, int(round(float(rate) * dur)))
 	var pcm := PackedByteArray()
@@ -432,8 +744,10 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 		var v := 0.0
 		match slot:
 			"engine_hum":
-				# Seamless periodic low drone (integer cycles over 0.25 s)
-				v = 0.48 * sin(TAU * 64.0 * t) + 0.28 * sin(TAU * 128.0 * t) + 0.14 * sin(TAU * 192.0 * t)
+				# Bass-Gitarren-Drone: leicht gesättigte 40/80/120-Hz-Harmonikreihe
+				# (seamless: Ganzzahl-Zyklen über 0.25 s) — klingt nach tiefem Bass,
+				# kein flaches Summen mehr (Playtest v0.0.1.2).
+				v = 0.45 * tanh(2.4 * sin(TAU * 40.0 * t)) + 0.30 * sin(TAU * 80.0 * t) + 0.16 * sin(TAU * 120.0 * t) + 0.08 * sin(TAU * 160.0 * t)
 			"rcs_puff":
 				var env := pow(1.0 - u, 1.8)
 				v = noise * env * 0.72
@@ -478,6 +792,16 @@ static func _synth_paula_wav(slot: String) -> AudioStreamWAV:
 				var env := sin(PI * minf(1.0, u * 1.4))
 				var freq := 880.0 if u < 0.5 else 1318.0
 				v = (1.0 if sin(TAU * freq * t) >= 0.0 else -1.0) * env * 0.5
+			"engine_sub":
+				# Tiefe 32-Hz-Grundwelle + gesättigte 64-Hz-Obertöne (Bass-Schwund).
+				# Ganzzahl-Zyklen über 0.25 s (32*0.25=8, 64*0.25=16) => nahtlos.
+				v = 0.6 * sin(TAU * 32.0 * t) + 0.25 * tanh(3.0 * sin(TAU * 64.0 * t)) + 0.06 * noise
+			"space_hum":
+				# Raum-Ambience: tiefe, sehr langsame Sinus-Modulationen (1-2 Hz) +
+				# 23/41-Hz-Schwankung. Rein sinusförmig = nahtloser 1-s-Loop (kein Klick).
+				var mod_a := 0.5 + 0.5 * sin(TAU * 2.0 * t)
+				var mod_b := 0.5 + 0.5 * sin(TAU * 1.0 * t + 1.3)
+				v = sin(TAU * 41.0 * t) * 0.16 * mod_a + sin(TAU * 23.0 * t) * 0.18 * mod_b + sin(TAU * 11.0 * t) * 0.12
 		var q := clampi(int(round(v * 127.0)), -128, 127)
 		pcm[i] = q & 0xFF
 

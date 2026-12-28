@@ -15,6 +15,12 @@ const BUFFER_LENGTH: float = 0.12
 const PAULA_CLOCK: float = 3546894.6
 const BUS_NAME: StringName = &"ModMusic"
 const PAULA_LPF_HZ: float = 5200.0
+## v0.0.1.2 Playtest: dynamischer "Fern-Hall" — rausgezoomt (Strategic View) wird die
+## Musik tiefer (LPF) & halliger, reingezoomt klar. Effektslot 1 = Zoom-LPF, 2 = Reverb.
+const ZOOM_LPF_NEAR_HZ: float = 18000.0
+const ZOOM_LPF_FAR_HZ: float = 820.0
+const ZOOM_REVERB_WET_NEAR_DB: float = -60.0
+const ZOOM_REVERB_WET_FAR_DB: float = -7.0
 const PAN_NEAR: float = 0.70
 const PAN_FAR: float = 0.30
 const MAX_BLOCK: int = 4096
@@ -184,7 +190,43 @@ static func ensure_bus(bus_name: StringName) -> int:
 	lpf.cutoff_hz = PAULA_LPF_HZ
 	AudioServer.add_bus_effect(idx, lpf, 0)
 	AudioServer.set_bus_effect_enabled(idx, 0, true)
+	# v0.0.1.2: Zoom-Atmosphäre (dynamisch über set_zoom_atmosphere gesteuert).
+	var zoom_lpf := AudioEffectLowPassFilter.new()
+	zoom_lpf.cutoff_hz = ZOOM_LPF_NEAR_HZ
+	AudioServer.add_bus_effect(idx, zoom_lpf, 1)
+	AudioServer.set_bus_effect_enabled(idx, 1, true)
+	# ACHTUNG: In Godot 4.7.2 heißt die Klasse AudioEffectReverb (NICHT EffectReverb —
+	# das ist ein Parse-Error, der den kompletten AudioManager-Autoload getötet hat!).
+	var rev := AudioEffectReverb.new()
+	rev.room_size = 0.88
+	# ACHTUNG Godot-4.7-API: Reverb-Props heißen room_size/damping/spread/dry/wet
+	# (wet/dry in dB!) — NICHT dampening/wet_level_db/dry_level_db (Runtime-Fehler!).
+	rev.damping = 0.55
+	rev.wet = ZOOM_REVERB_WET_NEAR_DB
+	rev.dry = 0.0
+	AudioServer.add_bus_effect(idx, rev, 2)
+	AudioServer.set_bus_effect_enabled(idx, 2, true)
 	return idx
+
+
+## v0.0.1.2 Playtest: fern/warm bei rausgezoomter Strategic View, klar bei Innenraum.
+## fraction 0.0 = reingezoomt (Innenraum), 1.0 = maximal rausgezoomt (Strategic View).
+func set_zoom_atmosphere(fraction_0_1: float) -> void:
+	if not _enabled:
+		return
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx < 0:
+		return
+	var f := clampf(fraction_0_1, 0.0, 1.0)
+	# LPF: bei rausgezoomt tief (Fern-Hall), bei reingezoomt so gut wie offen.
+	var zoom_lpf := AudioServer.get_bus_effect(idx, 1) as AudioEffectLowPassFilter
+	if zoom_lpf != null:
+		zoom_lpf.cutoff_hz = lerpf(ZOOM_LPF_NEAR_HZ, ZOOM_LPF_FAR_HZ, pow(f, 1.4))
+	# Reverb: rausgezoomt mehr Nass (großer Raum), reingezoomt trocken.
+	var rev := AudioServer.get_bus_effect(idx, 2) as AudioEffectReverb
+	if rev != null:
+		rev.wet = lerpf(ZOOM_REVERB_WET_NEAR_DB, ZOOM_REVERB_WET_FAR_DB, pow(f, 1.6))
+		rev.room_size = lerpf(0.62, 0.94, f)
 
 
 func set_paula_filter(enabled: bool) -> void:

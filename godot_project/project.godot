@@ -17,6 +17,7 @@ DataRegistry="*res://autoload/DataRegistry.gd"
 GameState="*res://autoload/GameState.gd"
 QaCapture="*res://autoload/QaCapture.gd"
 AudioManager="*res://autoload/AudioManager.gd"
+RetroFx="*res://autoload/RetroFx.gd"
 
 [display]
 
@@ -26,9 +27,9 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-; v0.0.1.2: Godot-Boot-Splash durch eigene FREEPORT-VECTOR-Card ersetzt
-; (tools/make_splash.py) — Godot-Engine-Credit steht in der Card & in den Intro-Credits.
-splash/visible=true
+; v0.0.1.3: Kein Boot-Splash mehr (weder Godot-Logo noch eigene Card) — das Spiel
+; startet direkt mit dem Tretboot-Intro. Splash-Datei bleibt für später nutzbar.
+splash/visible=false
 splash/idle_time=1.2
 splash/image="res://assets/ui/splash.png"
 splash/bg_color=Color(0.0117647, 0.0196078, 0.054902, 1)

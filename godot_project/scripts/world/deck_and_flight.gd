@@ -68,6 +68,9 @@ var _nearby_dock_name: String = ""
 var _drawer_panel: PanelContainer
 var _drawer_toggle_btn: Button
 var _controls_modal: PanelContainer
+var _gfx_modal: PanelContainer
+var _gfx_cycle_buttons: Array = []
+var _gfx_open_btn: Button = null
 var _bot_slot_box: VBoxContainer
 var _hover_tooltip_panel: PanelContainer
 var _hover_tooltip_lbl: Label
@@ -100,6 +103,9 @@ func _ready() -> void:
 
 	ship = ShipEntity.new()
 	add_child(ship)
+
+	# v0.0.1.2: Triebwerk-Sound-Layout (links/rechts je nach THRUSTER-Tiles) ans Audio.
+	_setup_engine_audio_layout()
 
 	# M3: Sector-Docking- & Security-Core (Patrouillen, Andock-Manöver, Jettison-Pods, Docking-HUD).
 	docking = DockingController.new()
@@ -176,6 +182,10 @@ func _ready() -> void:
 		if not idef.is_empty():
 			var gp := ship.grid.find_tile_of_type(str(idef["tile_type"]))
 			_tactile_overlay.open_tactile_panel(gp, idef)
+	if QaCapture.cli_open_gfx:
+		# QA: GRAFIK-&-RETRO-FX-Modal direkt beim Boot öffnen (Screenshot-Regression).
+		_refresh_gfx_modal()
+		_gfx_modal.visible = true
 
 
 func _setup_world_lighting_and_bloom() -> void:
@@ -298,6 +308,43 @@ func _is_flight_mode() -> bool:
 	return current_zoom <= 0.95
 
 
+func _setup_engine_audio_layout() -> void:
+	# Triebwerke links/rechts (THRUSTER-Tiles + Aux-Booster) -> Stereo-Balance & Breite.
+	var am := get_node_or_null("/root/AudioManager")
+	if am == null or ship == null:
+		return
+	var el := ship.get_engine_layout()
+	am.set_engine_layout(int(el.get("left", 1)), int(el.get("right", 1)))
+
+
+var _last_audio_zoom_fraction: float = -1.0
+var _last_audio_inside_fraction: float = -1.0
+
+
+## v0.0.1.2 Playtest: dynamischer Sound je nach Zoom & Innenraum-Kontext:
+## rausgezoomt => Fern-Hall (LPF + Reverb auf der Musik) + Raum-Ambience,
+## reingezoomt (Innenraum) => Triebwerke nur noch tiefes Wummen (Lowpass).
+func _update_audio_atmosphere() -> void:
+	if ship == null:
+		return
+	# 0.0 = maximal reingezoomt (Innenraum), 1.0 = maximal rausgezoomt (Strategic View).
+	var zoom_fraction := 1.0 - (current_zoom - 0.22) / (2.8 - 0.22)
+	# 1.0 = Innenraum, 0.0 = Flug/Außen (Übergang 0.95x .. 1.15x).
+	var inside_fraction := clampf((current_zoom - 0.95) / (1.15 - 0.95), 0.0, 1.0)
+	# Nicht jeden Frame ins Audio reizen — erst bei spürbarer Änderung.
+	if absf(zoom_fraction - _last_audio_zoom_fraction) < 0.01 \
+			and absf(inside_fraction - _last_audio_inside_fraction) < 0.01:
+		return
+	_last_audio_zoom_fraction = zoom_fraction
+	_last_audio_inside_fraction = inside_fraction
+	var am := get_node_or_null("/root/AudioManager")
+	if am == null:
+		return
+	am.set_zoom_atmosphere(zoom_fraction)
+	am.set_ambient_level(zoom_fraction * (1.0 - inside_fraction * 0.85))
+	am.set_engine_inside(inside_fraction)
+
+
 func _process(delta: float) -> void:
 	# M3: Patrouillen-Routen, Andock-Zustandsmaschine, Jettison-Pods & Zonen laufen
 	# jetzt komplett im DockingController (Daten aus locations.json / factions.json).
@@ -312,6 +359,7 @@ func _process(delta: float) -> void:
 	current_zoom = lerpf(current_zoom, target_zoom, clampf(delta * 10.0, 0.0, 1.0))
 	cam.zoom = Vector2(current_zoom, current_zoom)
 	ship.set_roof_alpha_from_zoom(current_zoom)
+	_update_audio_atmosphere()
 
 	var align_inside := bool(GameState.controls_config.get("auto_align_interior_camera", true))
 	var desired_rot := ship.rotation if (align_inside and current_zoom >= 1.15) else 0.0
@@ -362,7 +410,7 @@ func _process(delta: float) -> void:
 
 func _update_hover_feedback() -> void:
 	## Playtest UX Fix #1: Clear Mouseover Highlights + Floating Tooltips on ALL interactive objects!
-	if _tactile_overlay.visible or _controls_modal.visible or _is_flight_mode():
+	if _tactile_overlay.visible or _controls_modal.visible or _gfx_modal.visible or _is_flight_mode():
 		_clear_hover()
 		return
 
@@ -478,7 +526,10 @@ func _show_tooltip(text: String, screen_pos: Vector2, accent_hex: String) -> voi
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F1:
-			_controls_modal.visible = not _controls_modal.visible
+			if _gfx_modal.visible:
+				_gfx_modal.visible = false
+			else:
+				_controls_modal.visible = not _controls_modal.visible
 			return
 		if event.keycode == KEY_B:
 			_toggle_build_bar()
@@ -512,6 +563,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_build_bar()
 			elif _tactile_overlay.visible:
 				_tactile_overlay.close_panel()
+			elif _gfx_modal.visible:
+				_gfx_modal.visible = false
 			elif _controls_modal.visible:
 				_controls_modal.visible = false
 			elif _drawer_panel.visible:
@@ -1233,6 +1286,11 @@ func _build_hud() -> void:
 	_controls_modal.visible = false
 	root.add_child(_controls_modal)
 
+	# --- GFX & RETRO-FX MODAL (80er/90er-Look; wird aus dem F1-Modal geöffnet) ---
+	_gfx_modal = _build_gfx_modal()
+	_gfx_modal.visible = false
+	root.add_child(_gfx_modal)
+
 	# --- FREEPORT FM RADIO WIDGET (M3: AudioManager-Verdrahtung über /root/AudioManager) ---
 	var radio := RadioWidget.new()
 	radio.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -1283,6 +1341,17 @@ func _build_controls_modal() -> PanelContainer:
 	)
 	vb.add_child(wasd_btn)
 
+	# GFX & Retro-FX (Downscale, Scanlines, Farbtiefe, …) — eigenes Modal.
+	_gfx_open_btn = Button.new()
+	_gfx_open_btn.text = "GRAFİK & RETRO-FX: %s  [Öffnet Bildschirmeinstellungen — 80er/90er-Look]" % _gfx_preset_label()
+	UiThemeFactory.style_button(_gfx_open_btn, true, "#F2B134")
+	_gfx_open_btn.pressed.connect(func():
+		_refresh_gfx_modal()
+		_controls_modal.visible = false
+		_gfx_modal.visible = true
+	)
+	vb.add_child(_gfx_open_btn)
+
 	var gp_info := Label.new()
 	gp_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UiThemeFactory.style_mono_label(gp_info, 12, "#EAF2FA")
@@ -1312,6 +1381,148 @@ MAUS & TASTATUR (M2 INTERAKTION):
 	close_b.pressed.connect(func(): modal.visible = false)
 	vb.add_child(close_b)
 	return modal
+
+
+# ---------------------------------------------------------------------------
+# GFX & RETRO-FX MODAL (80er/90er-Look) — gesteuert über GameState.gfx_config
+# & den RetroFx-Autoload (Vollbild-Shader über allen Szenen).
+# ---------------------------------------------------------------------------
+
+const GFX_PRESET_LABELS: Dictionary = {
+	"clean": "CLEAN (HD)",
+	"amiga": "AMIGA 500",
+	"crt": "CRT 80S",
+	"pixel90s": "PIXEL 90S",
+}
+
+## Zyklische Werte je Config-Key (Reihenfolge == Label-Index in GFX_CYCLE_LABELS).
+const GFX_CYCLE_VALUES: Dictionary = {
+	"pixel_downscale": [1.0, 2.0, 3.0, 4.0],
+	"scanlines": [0.0, 0.2, 0.45],
+	"color_steps": [0.0, 5.0, 7.0],
+	"dither": [0.0, 0.35, 0.7],
+	"vignette": [0.0, 0.3],
+	"aberration": [0.0, 0.7, 1.5],
+	"curvature": [0.0, 0.02, 0.05],
+}
+
+const GFX_CYCLE_LABELS: Dictionary = {
+	"pixel_downscale": ["DOWNSCALE: AUS", "DOWNSCALE: 2x PIXEL", "DOWNSCALE: 3x PIXEL", "DOWNSCALE: 4x PIXEL"],
+	"scanlines": ["SCANLINES: AUS", "SCANLINES: SANFT", "SCANLINES: STRK"],
+	"color_steps": ["FARBTIEFE: AUS (32 BIT)", "FARBTIEFE: 8-BIT-LIKE", "FARBTIEFE: 16-BIT-LIKE"],
+	"dither": ["DITHERING: AUS", "DITHERING: SANFT", "DITHERING: STARK"],
+	"vignette": ["VIGNETTE: AUS", "VIGNETTE: AN"],
+	"aberration": ["CHROMA-VERSATZ: AUS", "CHROMA-VERSATZ: SANFT", "CHROMA-VERSATZ: STARK"],
+	"curvature": ["CRT-KRÜMMUNG: AUS", "CRT-KRÜMMUNG: SUBTIL", "CRT-KRÜMMUNG: STARK"],
+}
+
+const GFX_CYCLE_ORDER: Array = ["pixel_downscale", "scanlines", "color_steps", "dither", "vignette", "aberration", "curvature"]
+
+
+func _build_gfx_modal() -> PanelContainer:
+	var modal := PanelContainer.new()
+	modal.set_anchors_preset(Control.PRESET_CENTER)
+	modal.offset_left = -330
+	modal.offset_right = 330
+	modal.offset_top = -252
+	modal.offset_bottom = 252
+	modal.add_theme_stylebox_override("panel", UiThemeFactory.make_panel_style("#0B1426", "#F2B134", 2, 7, 0.97, "#F2B134"))
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 7)
+	modal.add_child(vb)
+
+	var h := Label.new()
+	h.text = "GRAFİK & RETRO-FX — 80ER/90ER LOOK"
+	UiThemeFactory.style_header_label(h, 15, "#F2B134")
+	vb.add_child(h)
+
+	var info := Label.new()
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UiThemeFactory.style_mono_label(info, 11, "#EAF2FA")
+	info.text = "Fertige Looks oder Feinschliff: Downscale (Pixel-Look), Scanlines, Farbtiefe + geordnetes Dithering (Amiga/DOS-Style), Vignette, Chroma-Versatz & CRT-Krümmung. Wirkt in ALLEN Szenen (Intro, CharGen, Welt). Default CLEAN = unangetasteter HD-Look."
+	vb.add_child(info)
+
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 6)
+	vb.add_child(prow)
+	for pid in ["clean", "amiga", "crt", "pixel90s"]:
+		prow.add_child(_make_gfx_preset_button(String(pid)))
+
+	for key in GFX_CYCLE_ORDER:
+		vb.add_child(_make_gfx_cycle_button(String(key)))
+
+	var close_b := Button.new()
+	close_b.text = "SCHLIESSEN"
+	UiThemeFactory.style_cta_button(close_b)
+	close_b.pressed.connect(func(): modal.visible = false)
+	vb.add_child(close_b)
+	return modal
+
+
+func _make_gfx_preset_button(pid: String) -> Button:
+	var b := Button.new()
+	b.name = "preset_" + pid
+	b.text = String(GFX_PRESET_LABELS.get(pid, pid.to_upper()))
+	UiThemeFactory.style_button(b, false, "#F2B134")
+	b.pressed.connect(func():
+		GameState.apply_gfx_preset(pid)
+		_refresh_gfx_modal()
+	)
+	return b
+
+
+func _make_gfx_cycle_button(key: String) -> Button:
+	var b := Button.new()
+	b.set_meta("gfx_key", key)
+	UiThemeFactory.style_button(b, false, "#22E3FF")
+	b.add_theme_font_size_override("font_size", 12)
+	b.pressed.connect(func(): _cycle_gfx_value(key, GFX_CYCLE_VALUES[key]))
+	_gfx_cycle_buttons.append(b)
+	return b
+
+
+func _cycle_gfx_value(key: String, values: Array) -> void:
+	var cur := float(GameState.gfx_config.get(key, values[0]))
+	var idx := values.size() - 1
+	for i in values.size():
+		if is_equal_approx(float(values[i]), cur):
+			idx = i
+			break
+	# Feinschliff außerhalb eines Presets => Preset-Tag auf "custom".
+	GameState.gfx_config["preset"] = "custom"
+	GameState.update_gfx_config(key, float(values[(idx + 1) % values.size()]))
+	_refresh_gfx_modal()
+
+
+func _refresh_gfx_modal() -> void:
+	var cur_preset := str(GameState.gfx_config.get("preset", "clean"))
+	if _gfx_modal != null:
+		for pid in ["clean", "amiga", "crt", "pixel90s"]:
+			var pb := _gfx_modal.find_child("preset_" + pid, true, false) as Button
+			if pb != null:
+				UiThemeFactory.style_button(pb, cur_preset == pid, "#F2B134")
+	for b in _gfx_cycle_buttons:
+		var key := String(b.get_meta("gfx_key"))
+		var values: Array = GFX_CYCLE_VALUES[key]
+		var labels: Array = GFX_CYCLE_LABELS[key]
+		var cur := float(GameState.gfx_config.get(key, values[0]))
+		var idx := 0
+		for i in values.size():
+			if is_equal_approx(float(values[i]), cur):
+				idx = i
+				break
+		b.text = String(labels[idx])
+		UiThemeFactory.style_button(b, idx > 0, "#22E3FF")
+	if _gfx_open_btn != null:
+		_gfx_open_btn.text = "GRAFİK & RETRO-FX: %s  [Öffnet Bildschirmeinstellungen — 80er/90er-Look]" % _gfx_preset_label()
+
+
+func _gfx_preset_label() -> String:
+	var pid := str(GameState.gfx_config.get("preset", "clean"))
+	if pid == "custom":
+		return "EIGENE EINSTELLUNGEN"
+	return String(GFX_PRESET_LABELS.get(pid, pid.to_upper()))
 
 
 func _on_inspection_started(insp_name: String, void_warning: bool) -> void:

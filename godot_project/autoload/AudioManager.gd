@@ -79,6 +79,24 @@ const BUNDLED_TRACK_FILES := [
 	"freeport_fm_sector_07.mod",
 ]
 
+## Die 11 eigenkomponierten FREEPORT-FM-Originals (deterministisch generiert).
+## Playtest-Feedback v0.0.1.2: diese rotieren im Radio erst NACH den 26 autorisierten
+## Demoszene-Titeln (die klingen "richtiger") — also nicht bevorzugt, sondern hinten.
+## Identisch zur ORIGINAL_FILES-Liste in tools/generate_mod_credits.py.
+const ORIGINAL_TRACK_FILES := [
+	"freeport_sector_original.mod",
+	"freeport_sector_drift.mod",
+	"freeport_lane_wander.mod",
+	"freeport_nebula_hum.mod",
+	"freeport_patrol.mod",
+	"freeport_customs_sweep.mod",
+	"freeport_alert_original.mod",
+	"freeport_red_alert_one.mod",
+	"freeport_kobal_hunt.mod",
+	"freeport_dock_lounge.mod",
+	"freeport_fm_nights.mod",
+]
+
 var mode: String = MODE_AUTO
 var current_mood: String = MOOD_SECTOR
 var master_volume: float = 0.80
@@ -125,6 +143,9 @@ func _ready() -> void:
 	sfx = ModSampleSfx.new()
 	sfx.name = "ModSampleSfx"
 	add_child(sfx)
+	# FREEPORT-FM-Ident-Jingle: jedes echte Track-Laden spielt ein weiches
+	# Gitarren-Sting (Instrumente werden bei discover_mods() aus dem Soundtrack geerntet).
+	synth.mod_started.connect(_on_mod_started)
 
 	discover_mods()
 	_connect_event_bus()
@@ -168,6 +189,7 @@ func discover_mods() -> Array[Dictionary]:
 				"title": title,
 				"mood": mood,
 				"source_root": root_tag,
+				"original": fname in ORIGINAL_TRACK_FILES,
 			}
 			_playlist.append(entry)
 			(_mood_buckets[mood] as Array).append(_playlist.size() - 1)
@@ -329,6 +351,21 @@ func play_sfx(sfx_id: String, pitch_scale: float = 1.0, vol_db: float = 0.0) -> 
 	sfx.play_sfx(sfx_id, pitch_scale, vol_db)
 
 
+## Pitchbare Instrumente aus dem Soundtrack (guitar_stab / bass_pluck / synth_lead).
+## semitone = Tonhöhen-Versatz in Halbtönen (0 = Original-Novale des Samples).
+func play_note(instrument_id: String, semitone: int = 0, vol_db: float = -8.0) -> void:
+	if mode == MODE_MUTE or sfx == null:
+		return
+	sfx.play_note(instrument_id, semitone, vol_db)
+
+
+## Kleines musikalisches Motiv (Tonhöhen-Folge) auf einem Instrument.
+func play_motif(instrument_id: String, semitones: Array, step_s: float = 0.13, vol_db: float = -10.0) -> void:
+	if mode == MODE_MUTE or sfx == null:
+		return
+	sfx.play_motif(instrument_id, semitones, step_s, vol_db)
+
+
 func set_engine_thrust(thrust_0_1: float, rcs_active: bool) -> void:
 	if sfx == null:
 		return
@@ -336,6 +373,36 @@ func set_engine_thrust(thrust_0_1: float, rcs_active: bool) -> void:
 		sfx.set_engine_thrust(0.0, false)
 	else:
 		sfx.set_engine_thrust(thrust_0_1, rcs_active)
+
+
+## Triebwerk-Layout links/rechts (bestimmt Stereo-Balance & Breite).
+func set_engine_layout(left_count: int, right_count: int) -> void:
+	if sfx != null:
+		sfx.set_engine_layout(left_count, right_count)
+
+
+## Seitlicher Schub (QE/Stick) => Triebwerk-Scheren-Pan.
+func set_engine_strafe(strafe_0_1: float) -> void:
+	if sfx != null:
+		sfx.set_engine_strafe(strafe_0_1)
+
+
+## 1.0 = Innenraum (Wummen via Lowpass), 0.0 = Flug (klare Triebwerke).
+func set_engine_inside(fraction_0_1: float) -> void:
+	if sfx != null:
+		sfx.set_engine_inside(fraction_0_1)
+
+
+## 0.0..1.0 Raum-Hall/Atmo (rausgezoomt = 1).
+func set_ambient_level(level_0_1: float) -> void:
+	if sfx != null:
+		sfx.set_ambient_level(level_0_1)
+
+
+## 0.0 = reingezoomt (klar), 1.0 = Strategic View (Fern-Hall: LPF + Reverb auf der Musik).
+func set_zoom_atmosphere(fraction_0_1: float) -> void:
+	if synth != null:
+		synth.set_zoom_atmosphere(fraction_0_1)
 
 
 func get_channel_levels() -> PackedFloat32Array:
@@ -360,7 +427,14 @@ func get_audio_diagnostics() -> Dictionary:
 	}
 	if synth != null:
 		d["synth"] = synth.get_diagnostics()
+	d["instruments"] = get_instrument_report()
 	return d
+
+
+## Welche Instrumente wurden aus welchem Soundtrack-MOD geerntet?
+## (source="mod" => echtes Sample; leer => Slot noch nicht befüllt)
+func get_instrument_report() -> Dictionary:
+	return sfx.get_instrument_report() if sfx != null else {}
 
 
 func get_playlist() -> Array[Dictionary]:
@@ -407,8 +481,7 @@ func _play_mood(mood: String, force_restart: bool) -> void:
 		if bucket.is_empty():
 			bucket = _mood_buckets.get(MOOD_SECTOR, [])
 		
-		_current_queue = bucket.duplicate()
-		_current_queue.shuffle()
+		_current_queue = _build_priority_queue(bucket)
 		
 	if _current_queue.is_empty():
 		_play_index(0, true)
@@ -416,6 +489,23 @@ func _play_mood(mood: String, force_restart: bool) -> void:
 		
 	var pick_idx := int(_current_queue.pop_front())
 	_play_index(pick_idx, true if force_restart else false)
+
+## Shuffle-Queue für eine Stimmung: erst die Nicht-Original-Tracks (Demoszene),
+## dann die eigenen FREEPORT-FM-Originals (Playtest: die rotieren nach hinten).
+func _build_priority_queue(bucket: Array) -> Array:
+	var front: Array = []
+	var back: Array = []
+	for idx in bucket:
+		var entry: Dictionary = _playlist[int(idx)]
+		if bool(entry.get("original", false)):
+			back.append(idx)
+		else:
+			front.append(idx)
+	front.shuffle()
+	back.shuffle()
+	front.append_array(back)
+	return front
+
 
 
 
@@ -487,6 +577,7 @@ func _connect_event_bus() -> void:
 	_bind(bus, &"docking_clamp_locked", _on_docking_clamp_locked)
 	_bind(bus, &"docking_impact", _on_docking_impact)
 	_bind(bus, &"thruster_state_changed", _on_thruster_state_changed)
+	_bind(bus, &"thruster_strafe_changed", _on_thruster_strafe_changed)
 	_bind(bus, &"weapon_fired", _on_weapon_fired)
 	_bind(bus, &"patrol_pursuit_changed", _on_patrol_pursuit_changed)
 	_bind(bus, &"sector_zone_changed", _on_sector_zone_changed)
@@ -509,6 +600,12 @@ func _on_inspection_started(_inspector_name: String, _void_warning: bool) -> voi
 
 func _on_inspection_finished(_passed: bool, _summary: String) -> void:
 	_play_mood(MOOD_SECTOR, false)
+	# Musikalisches Feedback auf dem geernteten Synth-Lead (aus dem Soundtrack):
+	# bestanden = aufsteigende Dur-Arpeggio-Sting, gescheitert = tiefer Bass-Stampfer.
+	if _passed:
+		play_motif("synth_lead", [0, 4, 7], 0.13, -12.0)
+	else:
+		play_note("bass_pluck", -12, -12.0)
 
 
 func _on_emergency_window(_reason: String, _seconds_left: float, _bribe_cost: int, _bribe_chance: float) -> void:
@@ -544,12 +641,16 @@ func _on_docking_state_changed(state_name: String, _location_id: String = "") ->
 		_play_mood(MOOD_DOCKED, false)
 	elif low.contains("undock") or low.contains("flight") or low.contains("sector"):
 		play_sfx("airlock_hiss", 1.15, -8.0)
+		# Aufsteigendes Gitarren-Sting (Machine-Head-Gitarre aus dem Soundtrack): "Ab geht's!"
+		play_motif("guitar_stab", [0, 7], 0.12, -13.0)
 		_play_mood(MOOD_SECTOR, false)
 
 
 func _on_docking_clamp_locked(_location_id: String = "") -> void:
 	play_sfx("dock_clamp", 1.0, -4.0)
 	play_sfx("airlock_hiss", 1.0, -7.0)
+	# Tiefer Bass-Stampfer (geernteter franbass-Sample-Bass) als physische Landung.
+	play_note("bass_pluck", -7, -13.0)
 	_play_mood(MOOD_DOCKED, false)
 
 
@@ -559,6 +660,20 @@ func _on_docking_impact(intensity: float = 0.5) -> void:
 
 func _on_thruster_state_changed(thrust_0_1: float, rcs_active: bool = false) -> void:
 	set_engine_thrust(thrust_0_1, rcs_active)
+
+
+func _on_thruster_strafe_changed(strafe_0_1: float) -> void:
+	set_engine_strafe(strafe_0_1)
+
+
+## FREEPORT-FM-Ident-Jingle: jedes echte Track-Laden (Mood-Wechsel, Next/Prev,
+## Fade-Ende) bekommt ein weiches, zufällig übersetztes Gitarren-Sting — wie
+## ein Radiosender, der sich vor dem nächsten Titel meldet.
+func _on_mod_started(_title: String) -> void:
+	if sfx == null or mode == MODE_MUTE:
+		return
+	var root_semi: int = int([0, 3, 5, 7, 10][randi() % 5])
+	sfx.play_motif("guitar_stab", [root_semi, root_semi + 7], 0.11, -16.0)
 
 
 func _on_weapon_fired(_weapon_id: String = "") -> void:
