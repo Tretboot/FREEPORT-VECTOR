@@ -57,3 +57,51 @@ Baseline purpose: the movie pipeline ("Found on Vespera-IV" intro film) must be 
 - [03:07:59] render sc_dart_viper_v2_top.png 640x640 14spp: 27.4s
 - [03:08:00] build mv_leviathan_hauler_v2: 101 objects in 1.5s
 - [03:08:01] glb export mv_leviathan_hauler_v2.glb: 222 KB in 0.6s
+- [03:08:40] render mv_leviathan_hauler_v2_front34.png 640x640 14spp: 38.6s
+- [03:09:08] render mv_leviathan_hauler_v2_side.png 640x640 14spp: 28.5s
+- [03:09:40] render mv_leviathan_hauler_v2_rear34.png 640x640 14spp: 31.9s
+- [03:10:06] render mv_leviathan_hauler_v2_top.png 640x640 14spp: 25.6s
+- [03:10:07] build fg_bulk_hauler: 98 objects in 1.4s
+- [03:10:08] glb export fg_bulk_hauler.glb: 215 KB in 0.6s
+- [03:10:40] render fg_bulk_hauler_front34.png 640x640 14spp: 32.7s
+- [03:11:07] render fg_bulk_hauler_side.png 640x640 14spp: 27.2s
+- [03:11:40] render fg_bulk_hauler_rear34.png 640x640 14spp: 32.5s
+- [03:12:11] render fg_bulk_hauler_top.png 640x640 14spp: 30.8s
+- [03:12:11] ALL 8 jobs finished in 1249.1s total
+- [03:12:11] === model_lab_v2 ship builds DONE, interiors START ===
+- [03:12:12] build sc_wren_1_v2_interior: 85 objects in 1.2s
+- [03:12:13] glb export sc_wren_1_v2_interior.glb: 140 KB in 0.6s
+- [03:12:45] render sc_wren_1_v2_interior_front34.png 640x640 14spp: 32.0s
+- [03:13:12] render sc_wren_1_v2_interior_side.png 640x640 14spp: 27.7s
+- [03:13:41] render sc_wren_1_v2_interior_rear34.png 640x640 14spp: 29.1s
+- [03:14:10] render sc_wren_1_v2_interior_top.png 640x640 14spp: 28.2s
+- [03:14:10] build sc_dart_viper_v2_interior: 70 objects in 0.8s
+- [03:14:11] glb export sc_dart_viper_v2_interior.glb: 118 KB in 0.4s
+- [03:14:44] render sc_dart_viper_v2_interior_front34.png 640x640 14spp: 33.5s
+- [03:15:14] render sc_dart_viper_v2_interior_side.png 640x640 14spp: 29.9s
+- [03:15:48] render sc_dart_viper_v2_interior_rear34.png 640x640 14spp: 33.7s
+- [03:16:18] render sc_dart_viper_v2_interior_top.png 640x640 14spp: 30.0s
+- [03:16:19] build mv_kestrel_7_v2_interior: 70 objects in 0.9s
+- [03:16:19] glb export mv_kestrel_7_v2_interior.glb: 118 KB in 0.4s
+- [03:16:56] render mv_kestrel_7_v2_interior_front34.png 640x640 14spp: 36.4s
+- [03:17:35] render mv_kestrel_7_v2_interior_side.png 640x640 14spp: 39.4s
+- [03:18:03] render mv_kestrel_7_v2_interior_rear34.png 640x640 14spp: 27.7s
+- [03:18:35] render mv_kestrel_7_v2_interior_top.png 640x640 14spp: 32.4s
+- [03:18:35] ALL 3 jobs finished in 384.5s total
+- [03:18:35] === model_lab_v2 ALL DONE ===
+- [03:20:54] add_anchors.py all ships: 1.8s
+- [03:21:22] glb export fg_bulk_hauler.glb: 215 KB in 2.7s
+- [03:21:23] glb export fv_albatross_heavy_v2.glb: 247 KB in 0.9s
+- [03:21:24] glb export mv_kestrel_7_v2.glb: 267 KB in 0.7s
+- [03:21:24] glb export mv_leviathan_hauler_v2.glb: 222 KB in 0.6s
+- [03:21:25] glb export npc_cpc_patrol.glb: 228 KB in 0.6s
+- [03:21:26] glb export sc_dart_viper_v2.glb: 174 KB in 0.5s
+- [03:21:26] glb export sc_wren_1_v2.glb: 255 KB in 0.7s
+- [03:21:27] glb export sv_vanguard_gunship_v2.glb: 216 KB in 0.6s
+
+---- Summary (passiv aus den obigen Logs, keine Sonderläufe) ----
+- Kompletter Model-Lab-v2-Durchlauf (8 Schiffe + 3 Interieurs: Bau, GLB, je 4 Turntable-Renders 640x640/14spp): **1637 s wandzeit** (Schiffe 1249 s, Interieurs 385 s).
+- Modellbau pro Schiff: 0.8–1.5 s; GLB-Export: 0.4–2.7 s (173–273 KB).
+- Render pro Ansicht 640x640/14spp Cycles CPU: ~25–60 s (Median ~33 s); Props 560x560/12spp: ~17–22 s.
+- Anker-Pass (8 .blend, Empties einfügen+speichern): 1.8 s; Re-Export 8 GLBs: ~7 s.
+- Takeaway: Engpass ist ausschließlich Cycles-CPU-Rendering; Modellierung/Export ist auf dieser Non-AVX-Maschine praktisch gratis. Für Films: Renderzeit × Schusszahl einplanen (~30 s/Ansicht als Budget).

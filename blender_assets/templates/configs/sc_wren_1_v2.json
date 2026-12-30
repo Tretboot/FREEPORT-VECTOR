@@ -1,0 +1,11 @@
+{
+  "ship": "sc_wren_1_v2",
+  "mass_class": "S",
+  "engine_anchors": ["anchor_engine_1", "anchor_engine_2", "anchor_engine_3"],
+  "gear_anchors": [],
+  "gear_up_delay_s": 0.0,
+  "burn_ramp_s": {"idle": 0.0, "cruise": 1.5, "max": 3.0},
+  "planet": {"radius_km": 6200, "atmo_alt_km": 80, "gravity": 0.9},
+  "comms_anchors": ["anchor_comms_1"],
+  "faction_lights": "cyan"
+}
