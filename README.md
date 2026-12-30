@@ -2,8 +2,34 @@
 
 **Genre:** 2D/2.5D Retro-Sci-Fi Smuggling Sim, Wusel-Crew-Management & Space-GTA  
 **Look & Feel:** Low-End Tactical Cyberpunk × 90er-Sci-Fi-Anime (*Cowboy Bebop* / *Ghost in the Shell* / *Cyberpunk 2077* UI-DNA) – „Form Follows Function“ für hohen Wuselfaktor  
-**Engine:** Godot Engine 4.7.2 (GDScript, native 1080p–4K via `canvas_items` + 3-Stufen Semantic Zoom & Nearest-Neighbor-Sprites)  
-**Asset-Pipeline:** Nano Banana (Portraits, Planeten, Texturen, Mockups) + Blender 5.3.1 (Offizielles Blender Lab MCP v1.0.3 + CLI → `.glb`)
+**Engine:** Godot Engine 4.7.2 (GDScript, native 1080p–4K via `canvas_items` + 3-Stufen Semantic Zoom) · **Blood (`0.0.23`) / Bloodshot** (Offline-3D-Path-Tracing-Intros, Shared `.glb`-Hero-Assets & laufender Blood-Port-Prototyp)  
+**Asset-Pipeline:** Lokale ComfyUI-Toolchain (`FLUX.2 Klein 4B` / `Illustrious FP16` / `BiRefNet` / `ComfyUI-PBR-Material-Generator`) + Blender 5.3.1 (Blender Lab MCP + CLI → `.glb`) + Bloodshot (`--export-glb`)
+
+---
+
+## 🎬 Bloodshot 3D Cinema Intro Showcase & Roadmap-Update (Dezember 2026)
+
+Parallel zum spielbaren Godot-4.7.2-Release (**v0.1.2**) entsteht unser deterministisches, in **Blood (`0.0.23`)** programmiertes **46,4-Sekunden-3D-Path-Tracing-Intro** in unserem Fork **[`Tretboot/bloodshot`](https://github.com/Tretboot/bloodshot)** — komplett auf lokaler Hardware gerendert (Xeon X5670 pre-AVX + NVIDIA GTX 1080), inklusive wiederverwendbarer `--export-glb`-Raumschiffe für Godot & Blender:
+
+- 🎥 **46,4-s Hero-MP4 + Storyboard + `.glb`-Schiffsmodelle herunterladen:** **[Bloodshot Fork Release `v0.1.2-win-legacy.1`](https://github.com/Tretboot/bloodshot/releases/tag/v0.1.2-win-legacy.1)**
+- 🧠 **Neue Architektur- & Gameloop-Specs (nächste Ausbaustufe):**
+  - **[Lokale ComfyUI-PBR-Toolchain, Bloodshot↔Godot-GLB-Brücke & Voll-3D-LOD-Schiffe](docs/architecture/LOCAL_COMFYUI_BLOODSHOT_3D_LOD_PIPELINE.md)** (`LOD0/LOD1/LOD2` Innenraum-Culling, einheitlicher Fast-Render-Path + dynamischer Super-Zeitlupen-Hero-Boost, `src/sim/fluid/`-Hangar-Dampf)
+  - **[Neuer Kern-Gameloop „Cargo Barricade“ (GDD & Blood-Port)](docs/gdd/CARGO_TD_BLOOD_PROTOTYPE_SPEC.md)** (3-hoch-Merge-Stacking × `CoM`-Schiffsbalance × Indoor-Tower-Defense mit Plasma-Fass-Kettenreaktionen, freier Reaktor-Platzierung, mobiler Skill-Crew, Side-by-Side-Docking mit Hüllen-Durchschweißen & Dekompression sowie stufenlosem Universal-Zoom mit Beobachtungs-Lounge-Fenstern!)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_hero_sheet.png" alt="FREEPORT VECTOR Bloodshot 6-Shot Hero Sheet" width="420"/><br/><sub><b>46,4 s Director's Cut</b> · 6-Shot Hero Sheet (Path Tracing auf GTX 1080)</sub></td>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_storyboard.png" alt="FREEPORT VECTOR 30-Frame Storyboard" width="420"/><br/><sub><b>6-Akt Storyboard</b> · 30 Beats von Blockade bis Re-Entry</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_cockpit_hud.png" alt="Regulus Cockpit HUD Face Projection" width="420"/><br/><sub><b>FV Regulus-1 Cockpit</b> · <code>split_glass</code>, HD-2D Nova &amp; Sci-Fi-HUD-Projektion</sub></td>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_cpc_fleet_pom.png" alt="CPC Blockade Fleet POM Armor" width="420"/><br/><sub><b>CPC-Blockadeflotte</b> · Tiefes POM/Normal/AO-Relief, Bloom-Laser &amp; Flak</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_wren_tinkerer.png" alt="Wren Curved Canopy & Waving Tinkerer" width="420"/><br/><sub><b>SS Zaunkönig-1 (Wren)</b> · Gerundetes Coaming, Leitungen &amp; winkender Tinkerer</sub></td>
+    <td align="center"><img src="docs/screenshots/intro_bloodshot_reentry_nova.png" alt="Regulus Atmospheric Re-Entry Side Profile" width="420"/><br/><sub><b>Atmosphären-Eintritt</b> · Gerundeter Rücken-Spine, Plasma-Rim &amp; 90°-Seitenprofil</sub></td>
+  </tr>
+</table>
 
 ---
 
@@ -45,7 +71,9 @@ FREEPORT VECTOR/
 * **Research-Wiki & Balancing-Datenbank:** [docs/research_wiki/INDEX.md](docs/research_wiki/INDEX.md)
 * **Art Direction & Mockup Decision Log:** [docs/references/ART_DECISION_LOG.md](docs/references/ART_DECISION_LOG.md)
 * **Referenzen, Stilanker & Visions-Mockups:** [docs/references/README.md](docs/references/README.md)
-* **Art-, Zoom- & Asset-Pipeline (Rev. 2):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
+* **Art-, Zoom- & Asset-Pipeline (Rev. 2 + Rev. 3 Addendum):** [docs/architecture/art_and_asset_pipeline.md](docs/architecture/art_and_asset_pipeline.md)
+* **Lokale ComfyUI-Toolchain, Bloodshot-GLB-Brücke & Voll-3D-LOD-Schiffe:** [docs/architecture/LOCAL_COMFYUI_BLOODSHOT_3D_LOD_PIPELINE.md](docs/architecture/LOCAL_COMFYUI_BLOODSHOT_3D_LOD_PIPELINE.md)
+* **Neuer Gameloop „Cargo Barricade“ (Stacking × CoM × Tower Defense & Blood-Port):** [docs/gdd/CARGO_TD_BLOOD_PROTOTYPE_SPEC.md](docs/gdd/CARGO_TD_BLOOD_PROTOTYPE_SPEC.md)
 * **Automatisches Selbst-Testing (QA):** [docs/architecture/qa_and_self_testing.md](docs/architecture/qa_and_self_testing.md)
 * **Agenten-Erweiterungs-Guide (Quests, Galaxie, Module, 3D & Audio):** [docs/architecture/AGENT_EXTENSION_GUIDE.md](docs/architecture/AGENT_EXTENSION_GUIDE.md)
 * **Piloten-Handbuch (4-Seiten A4 PDF):** [docs/FREEPORT_VECTOR_Handbuch_v0.1.2.pdf](docs/FREEPORT_VECTOR_Handbuch_v0.1.2.pdf)

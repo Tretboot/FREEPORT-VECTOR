@@ -47,3 +47,17 @@ Die bisherigen 16-Bit-Referenzen in `docs/references/style_anchors/` bleiben uns
 4. **Blender 5.3.1 (Offizielles Blender Lab MCP v1.0.3 + CLI Batch):**
    * **Interaktiv über Blender Lab MCP (26 Tools):** Low-Poly-3D-Schiffe, Stationen, Container und kurze 3D-Anflug-/Abfang-Sequenzen (Meilenstein 6) – oder optional konsistente Top-Down-Render-Sprites.
    * **Batch-Export via CLI (`blender_assets/scripts/`):** Deterministischer `.glb`-Export nach `godot_project/assets/models_3d/`.
+
+---
+
+## 4. Rev. 3 Pipeline-Update (2026-12-30): Lokale ComfyUI-Toolchain, Bloodshot-GLB-Brücke & Voll-3D-LOD-Schiffe
+
+> **Vollständige Spezifikation:** **[LOCAL_COMFYUI_BLOODSHOT_3D_LOD_PIPELINE.md](LOCAL_COMFYUI_BLOODSHOT_3D_LOD_PIPELINE.md)**
+
+* **Nano Banana abgelöst als Primär-Dependency:** Lokaler Ersatz auf GTX 1080 (8 GB VRAM, Pascal, kein FP8) & Xeon X5670 (kein AVX2) über **ComfyUI (`--lowvram`) + leejet `ComfyUI-GGUF`**:
+  * **FLUX.2 [klein] 4B** (GGUF `Q4_K_M`/`Q8_0`, Apache 2.0) für Planeten, Texturen, Trim-Sheets, UI-Mockups & Multi-Ref-Edits;
+  * **Z-Image-Turbo (6B)** (GGUF, Apache 2.0) für schnelle Decals & Logos;
+  * **SDXL / Illustrious / NoobAI (FP16)** nativ im VRAM für 90er-Sci-Fi-Anime-Portraits & Cockpit-Expressions;
+  * **BiRefNet / RMBG-2.0** (Alpha-Freistellung, kommerziell frei) + **`ComfyUI-PBR-Material-Generator`** (Normal, Roughness, Metalness, AO, Height, De-Lit Albedo in Echtzeit per GPU-Shader). *(Qwen-Image 2.1 7B streng nur intern/non-commercial.)*
+* **Bloodshot ↔ Godot 4.7.2 Shared-Asset-Brücke:** Gameplay bleibt in Godot 4.7.2; Offline-Intros/Cutscenes laufen in Bloodshot (`Tretboot/bloodshot`, Branch `dev`). Beide nutzen dieselben `.glb`-Hero-Assets (`--export-glb`, z. B. `regulus_pom_glass_cockpit.glb`, `wren_curved_canopy_toolbelt_tinkerer.glb`).
+* **Zielbild Voll-3D-Schiffe mit LOD-Culling:** Innen- & Außenraum als **ein kohärentes 3D-Modell** (`LOD0` = Voll-Innenraum + Cutaway-Dach, `LOD1` = geschlossene Hülle + Cockpit, `LOD2` = reine Low-Poly-Außenhülle ohne Innenraum-Geometrie beim Herauszoomen in den Sektor).
