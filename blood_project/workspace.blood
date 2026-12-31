@@ -1,0 +1,21 @@
+/// FREEPORT VECTOR — Pure-Blood 0.0.23 Native Game Workspace (`blood_project/`).
+/// Strict downward DAG: `fv_sim` (100% deterministic, zero UI/FFI) < `fv_app` (native D3D12 `pkg/ui`).
+Workspace {
+    toolchain: "0.0.23"
+    members: [
+        "pkg/abi",
+        "pkg/ui/authority",
+        "pkg/ui/doc",
+        "pkg/ui/handoff",
+        "pkg/ui/render_plan",
+        "pkg/ui/tokens",
+        "pkg/ui",
+        "pkg/audio",
+        "pkg/audio/sfx",
+        "pkg/noise",
+        "pkg/math",
+        "pkg/motion",
+        "sim",
+        "app",
+    ]
+}

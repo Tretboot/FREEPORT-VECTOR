@@ -1,0 +1,7 @@
+/// Deterministic 60 Hz Pure-Blood simulation kernel for FREEPORT VECTOR — Cargo Barricade.
+/// Zero UI, zero GPU, zero C FFI: 100% headless testable and replayable.
+Package {
+    name: "fv_sim"
+    caps: [.Fs]
+    test_caps: [.Fs]
+}

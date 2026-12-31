@@ -1,0 +1,58 @@
+/// Headless `ui.Scene` + `ui.FakeShell`, exe-relative 3D PBR asset resolution, PNG decoder,
+/// and Hi-Fi ProTracker `.mod` synthesizer verification tests for `fv_app` V4.
+namespace fv_app
+
+test "fv_app: exe-relative asset resolver finds V4 3D PBR textures (albedo+nrm+orm) from target/" {
+    provide { std.sys.SystemFs } {
+        let r1 = resolve_asset_root_from("G:\\AgentHome\\FREEPORT-VECTOR\\blood_project\\target\\freeport_vector.exe")
+        assert std.sys.Fs.exists("${r1}/textures3d/deck_dirty_albedo.png") ?? false
+        let .Some(deck) = load_png_file("${r1}/textures3d/deck_dirty_albedo.png") else { assert false; return }
+        assert deck.w == 512u32 && deck.h == 512u32
+        let .Some(nrm) = load_png_file("${r1}/textures3d/deck_dirty_nrm.png") else { assert false; return }
+        assert nrm.w == 512u32 && nrm.h == 512u32
+    }
+}
+
+test "fv_app: Hi-Fi ProTracker MOD synth preloads tracks and renders clean non-clipping stereo PCM" {
+    provide { std.sys.SystemFs } {
+        let eng = new_offline_audio_engine()
+        let root = resolve_asset_root_from("G:\\AgentHome\\FREEPORT-VECTOR\\blood_project\\target\\freeport_vector.exe")
+        let count = preload_all_tracks_from(mut eng, root)
+        assert count >= 11u32
+        assert eng.loaded && eng.num_patterns > 0u64 && eng.pcm_bytes.len() > 1000u64
+        let pcm = mix_stereo_block(mut eng, 4096u64)
+        assert pcm.len() == 8192u64
+        let peak: i32 = 0
+        for s in pcm {
+            let v = s.to_i32()
+            let a = if v < 0 { -v } else { v }
+            if a > peak { peak = a }
+        }
+        assert peak > 500 && peak <= 31000
+        assert step_track_in_memory(mut eng, 1)
+        assert eng.track_idx == 1u64 && eng.loaded
+    }
+}
+
+test "fv_app: V4 minimalist HUD switches cleanly across Intro and all 4 Zoom Levels (Ship->Space->System->Galaxy)" {
+    let s = new_app_state(empty_assets(), move new_offline_renderer3d())
+    let w = ui.Scene.open<AppMsg>(2048u64, WIN_W, WIN_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+
+    // Intro mode -> Skip -> Thrust impulse
+    let c0 = ui.Cmds.new<AppMsg>()
+    let _ = update_app(mut s, .ReplayIntro, move c0)
+    assert s.world.intro.active
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+    let c1 = ui.Cmds.new<AppMsg>()
+    let _ = update_app(mut s, .SkipIntro, move c1)
+    assert !s.world.intro.active
+
+    // All 4 Zoom Levels: Ship (160) -> Space (820) -> System (1360) -> Galaxy (1850)
+    for zm in [160i32, 820, 1360, 1850] {
+        let cz = ui.Cmds.new<AppMsg>()
+        let _ = update_app(mut s, .SetZoomBand { z_milli: zm }, move cz)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+    }
+}

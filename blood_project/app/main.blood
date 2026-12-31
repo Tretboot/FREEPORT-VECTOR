@@ -1,0 +1,580 @@
+/// Main entry point for FREEPORT VECTOR V4 — Real-Time 3D PBR Pure-Blood Desktop Game!
+/// - Cross-platform `wgpu-native v29` 3D PBR GPU renderer (Cook-Torrance GGX, Normal Maps,
+///   1024x1024 Shadow Maps, 16 Real-Time Dynamic Lights, Nebula+Stars Skybox, Additive VFX)
+/// - Full 7-shot Real-Time 3D Director's Cut Intro transitioning seamlessly into Mission 1
+/// - True 3D rigid-body tumbling crates, near-top-down (~15° pitch) sculpted MV Kestrel-7 interior
+/// - Exact 4-level continuous 3D Universal Zoom: SCHIFF -> RAUM -> SYSTEM -> STERNENKARTE!
+/// - Bulletproof exe-relative asset discovery & 11-track Hi-Fi ProTracker `.mod` audio engine.
+namespace fv_app
+
+pub const WIN_W: f32 = 1180.0
+pub const WIN_H: f32 = 700.0
+pub const VP_W: f32 = 1160.0
+pub const VP_H: f32 = 604.0
+
+@derive(Copy, Eq)
+pub enum ToolMode {
+    MoveMerge
+    Build { kind: fv_sim.CargoKind }
+}
+
+@derive(Copy, Eq)
+pub enum AppMsg {
+    Tick
+    ViewportDown { nx: f32, ny: f32, clicks: u32 }
+    ViewportMove { nx: f32, ny: f32 }
+    ViewportUp { nx: f32, ny: f32 }
+    ViewportLeave
+    ZoomWheel { dy: f32 }
+    SetZoomBand { z_milli: i32 }
+    FlightImpulse { throttle: i32, turn: i32, brake: bool }
+    TryStationDock
+    SalvageWreck
+    ToggleTransponder
+    StationContract { contraband: bool }
+    StationRepair
+    StationRumor
+    ExecuteHyperjump
+    ResolveHail { choice: u8 }
+    ReplayIntro
+    SkipIntro
+    TogglePause
+    CycleSpeed
+    StartWave
+    TriggerThrust
+    SelectBuild { kind: fv_sim.CargoKind }
+    ToggleBulkhead { idx: u64 }
+    ResetMission
+    SwitchTrack { delta: i32 }
+    ToggleMute
+    CancelTool
+    QuitAfterRender
+    Quit
+}
+
+pub struct AppState {
+    pub world: fv_sim.CargoWorld
+    pub assets: GameAssets
+    pub r3d: Renderer3D
+    pub audio: AudioEngine
+    pub tool: ToolMode
+    pub selected_tile: Option<fv_sim.TilePos>
+    pub hover_tile: Option<fv_sim.TilePos>
+    pub drag_from: Option<fv_sim.TilePos>
+    pub ticker_armed: bool
+    pub status_msg: str
+}
+
+pub fn new_app_state(assets: GameAssets, move r3d: Renderer3D) -> AppState {
+    AppState {
+        world: fv_sim.setup_post_crash_mission(.Freighter12x8)
+        assets
+        r3d: move r3d
+        audio: new_offline_audio_engine()
+        tool: .MoveMerge
+        selected_tile: .None
+        hover_tile: .None
+        drag_from: .None
+        ticker_armed: false
+        status_msg: "Kisten ziehen · Fass doppelklicken · [G] 3D-Schub · Mausrad: Schiff→Raum→System→Karte".clone()
+    }
+}
+
+pub fn handle_viewport_input(move ev: ui.InputEvent) -> ui.Reply<AppMsg> {
+    let nx = if ev.x < 0.0 { 0.0 } else if ev.x > VP_W { 1.0 } else { ev.x / VP_W }
+    let ny = if ev.y < 0.0 { 0.0 } else if ev.y > VP_H { 1.0 } else { ev.y / VP_H }
+    match ev.kind {
+        .Wheel { dy, .. } => .Send(.ZoomWheel { dy })
+        .Down { button: .Left, clicks } => .Send(.ViewportDown { nx, ny, clicks })
+        .Move => .Send(.ViewportMove { nx, ny })
+        .Up { button: .Left } => .Send(.ViewportUp { nx, ny })
+        .Leave | .Cancel => .Send(.ViewportLeave)
+        _ => .Pass
+    }
+}
+
+/// Converts normalized screen coords `(nx, ny)` into a `TilePos` on the 3D deck using exact GPU raycast!
+priv fn pick_deck_tile(nx: f32, ny: f32, r3d_ready: bool) -> Option<fv_sim.TilePos> needs { Render3DHost } {
+    if !r3d_ready { return .None }
+    let .Some((wx, wz)) = r3d_pick_plane_y(nx, ny, 0.20) else { return .None }
+    let ci = wx_to_col(wx)
+    let ri = wz_to_row(wz)
+    if ci < 0 || ri < 0 || ci >= fv_sim.DECK_COLS.to_i64() || ri >= fv_sim.DECK_ROWS.to_i64() { return .None }
+    let p = fv_sim.tile(ci.to_u64(), ri.to_u64())
+    if fv_sim.tile_in_hull(p) { .Some(p) } else { .None }
+}
+
+/// Picks the nearest unlocked 3D star system on the Galaxy Map via 3D plane raycast!
+priv fn pick_galaxy_system(w: fv_sim.CargoWorld, nx: f32, ny: f32, r3d_ready: bool) -> Option<u8> needs { Render3DHost } {
+    if !r3d_ready { return .None }
+    let .Some((wx, wz)) = r3d_pick_plane_y(nx, ny, 0.0) else { return .None }
+    let best: Option<u8> = .None
+    let best_d: f32 = 2.6
+    for s in w.systems {
+        if !s.unlocked { continue }
+        let dx = s.gx - wx
+        let dz = s.gz - wz
+        let d = std.f64.sqrt((dx * dx + dz * dz).to_f64()).to_f32()
+        if d < best_d {
+            best_d = d
+            best = .Some(s.id)
+        }
+    }
+    best
+}
+
+/// Renders the active 3D scene (Intro / LOD0 Ship / LOD1 Space / LOD2 System / LOD3 Galaxy) onto the GPU!
+pub fn render_current_3d_frame(mut s: AppState) needs { Render3DHost, ui.WindowHost } {
+    if !s.r3d.ready { return }
+    if s.world.intro.active {
+        render_intro_3d(s.world)
+    } else {
+        let lod = fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log)
+        match lod.band {
+            .InteriorLod0 => render_ship_interior_3d(s.world, s.selected_tile, s.hover_tile, false, 1.0)
+            .SectorFlightLod1 => render_sector_space_3d(s.world)
+            .StarSystemLod2 => render_star_system_3d(s.world)
+            .GalaxyMapLod3 => render_galaxy_map_3d(s.world)
+        }
+    }
+    let _ = r3d_present(mut s.r3d)
+}
+
+/// Pure deterministic state update (works offline in headless tests AND live with GPU 3D raycast!).
+pub fn update_app_core(mut s: AppState, move msg: AppMsg, move cmds: ui.Cmds<AppMsg>, picked_tile: Option<fv_sim.TilePos>, picked_sys: Option<u8>) -> ui.Cmds<AppMsg> {
+    if !s.ticker_armed {
+        s.ticker_armed = true
+        cmds.after(std.time.millis(16), .Tick)
+    }
+    let lod = fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log)
+
+    match msg {
+        .Tick => {
+            fv_sim.step_world(mut s.world, fv_sim.FIXED_DT_S)
+            let sfx = fv_sim.drain_sfx_events(mut s.world)
+            for ev in sfx { trigger_sfx(mut s.audio, ev) }
+            cmds.after(std.time.millis(16), .Tick)
+        }
+        .ReplayIntro => {
+            fv_sim.start_realtime_intro(mut s.world)
+            s.status_msg = "Echtzeit-3D-Intro gestartet ([SPACE] zum Überspringen).".clone()
+        }
+        .SkipIntro => {
+            if s.world.intro.active {
+                fv_sim.skip_realtime_intro(mut s.world)
+                s.status_msg = "Willkommen an Bord der MV Kestrel-7! Kisten purzeln — balanciere den CoM!".clone()
+            }
+        }
+        .CancelTool => {
+            if s.world.intro.active {
+                fv_sim.skip_realtime_intro(mut s.world)
+            } else {
+                s.tool = .MoveMerge
+                s.selected_tile = .None
+                s.drag_from = .None
+            }
+        }
+        .TogglePause => {
+            if s.world.intro.active {
+                fv_sim.skip_realtime_intro(mut s.world)
+                s.status_msg = "Intro übersprungen — Mission 1 aktiv!".clone()
+            } else {
+                let p = fv_sim.toggle_pause(mut s.world)
+                s.status_msg = if p { "PAUSE — Frachtdeck in Ruhe planen!".clone() } else { "Simulation läuft.".clone() }
+            }
+        }
+        .CycleSpeed => {
+            let sp = fv_sim.cycle_sim_speed(mut s.world)
+            s.status_msg = "Tempo: ${sp}×".clone()
+        }
+        .StartWave => {
+            fv_sim.spawn_boarding_wave(mut s.world, s.world.airlock)
+            s.status_msg = "ALARM! Enter-Welle ${s.world.wave}/${s.world.max_waves} durchbricht die Luftschleuse!".clone()
+        }
+        .TriggerThrust => {
+            let n = fv_sim.trigger_thrust_impulse(mut s.world)
+            if n > 0u32 {
+                s.status_msg = "3D-SCHUB-STOSS! ${n} Kiste(n) purzeln durch den Laderaum — Tinkerer eilt!".clone()
+            } else {
+                s.status_msg = "SAUBERER SCHUB! Fracht stabil (+10 Cr Bonus bei ausgeglichenem CoM).".clone()
+            }
+        }
+        .SelectBuild { kind } => {
+            let target = ToolMode.Build { kind }
+            s.tool = if s.tool == target { .MoveMerge } else { target }
+            s.selected_tile = .None
+            s.drag_from = .None
+            s.status_msg = match s.tool {
+                .Build { kind: .Alloy } => "KISTE (8 Cr): Klicke freies Feld im 3D-Laderaum!".clone()
+                .Build { kind: .TurretPod } => "TURRET (20 Cr): Auf freies Feld oder auf 1-2er Kiste setzen!".clone()
+                .Build { kind: .PlasmaBarrel } => "PLASMA-FASS (10 Cr): Doppelklick zündet 3D-Explosion!".clone()
+                _ => "Kisten ziehen · Fass doppelklicken · Schott-Türen anklicken".clone()
+            }
+        }
+        .ViewportDown { nx, ny, clicks } => {
+            if s.world.intro.active {
+                fv_sim.skip_realtime_intro(mut s.world)
+                return move cmds
+            }
+            match lod.band {
+                .InteriorLod0 => {
+                    let .Some(pos) = picked_tile else { return move cmds }
+                    s.hover_tile = .Some(pos)
+                    if s.tool is .Build { kind } {
+                        if fv_sim.place_structure_at(mut s.world, kind, pos) {
+                            s.status_msg = "Platziert bei (${pos.col},${pos.row})!".clone()
+                        } else {
+                            s.status_msg = "Blockiert oder zu wenig Credits (Korridor muss offen bleiben!).".clone()
+                        }
+                        return move cmds
+                    }
+                    if clicks >= 2u32 {
+                        if s.world.cells[fv_sim.tile_index(pos)] is .Some(cell) {
+                            if cell.kind is .PlasmaBarrel {
+                                let booms = fv_sim.detonate_barrel(mut s.world, pos)
+                                if booms > 0u32 {
+                                    s.status_msg = "PLASMA-DETONATION! ${booms} Fass gezündet — 3D-Kisten fliegen!".clone()
+                                    s.selected_tile = .None
+                                    s.drag_from = .None
+                                    return move cmds
+                                }
+                            } else if cell.has_turret && fv_sim.upgrade_turret_at(mut s.world, pos) {
+                                s.status_msg = "Geschütz verstärkt auf Stufe ${cell.tier + 1u8}!".clone()
+                                return move cmds
+                            }
+                        }
+                    }
+                    if s.selected_tile is .None && s.world.cells[fv_sim.tile_index(pos)] is .None {
+                        if fv_sim.try_toggle_door_near(mut s.world, pos.col, pos.row) is .Some(bi) {
+                            let sealed = s.world.bulkheads[bi].sealed
+                            s.status_msg = "Schott-Tür ${bi + 1u64}: ${if sealed { "VERSIEGELT" } else { "GEÖFFNET" }}".clone()
+                            return move cmds
+                        }
+                    }
+                    if s.world.cells[fv_sim.tile_index(pos)] is .Some(_) {
+                        let idx = fv_sim.tile_index(pos)
+                        if s.world.phys[idx].toppled && s.selected_tile is .None {
+                            let _ = fv_sim.move_or_merge_stack(mut s.world, pos, pos)
+                            s.status_msg = "Umgepurzelte 3D-Kiste wieder aufgerichtet!".clone()
+                            s.drag_from = .Some(pos)
+                            s.selected_tile = .Some(pos)
+                        } else if s.selected_tile is .Some(prev) && !fv_sim.tile_eq(prev, pos) {
+                            if fv_sim.move_or_merge_stack(mut s.world, prev, pos) {
+                                s.status_msg = "Fracht gestapelt/bewegt!".clone()
+                            } else {
+                                s.status_msg = "Blockiert — Korridor zur Schleuse muss offen bleiben!".clone()
+                            }
+                            s.selected_tile = .None
+                            s.drag_from = .None
+                        } else {
+                            s.drag_from = .Some(pos)
+                            s.selected_tile = .Some(pos)
+                        }
+                    } else if s.selected_tile is .Some(prev) {
+                        if fv_sim.move_or_merge_stack(mut s.world, prev, pos) {
+                            s.status_msg = "Fracht verschoben!".clone()
+                        } else {
+                            s.status_msg = "Blockiert — Korridor offen halten!".clone()
+                        }
+                        s.selected_tile = .None
+                        s.drag_from = .None
+                    }
+                }
+                .StarSystemLod2 => {
+                    let au = fv_sim.clamp_f64(nx.to_f64() * 2.2, 0.1, 2.15)
+                    let _ = ny
+                    if fv_sim.command_system_cruise(mut s.world, au, 0.25) {
+                        s.status_msg = "Autopilot aktiv — du kannst während des Flugs ins Schiff zoomen!".clone()
+                    } else {
+                        s.status_msg = "Schwerpunkt (CoM) erst im Laderaum ausbalancieren!".clone()
+                    }
+                }
+                .GalaxyMapLod3 => {
+                    if picked_sys is .Some(sid) {
+                        let _ = fv_sim.select_galaxy_system(mut s.world, sid)
+                        if clicks >= 2u32 {
+                            s.status_msg = fv_sim.execute_hyperjump(mut s.world, sid)
+                        } else {
+                            let sn = s.world.systems[sid.to_u64()].name.clone()
+                            s.status_msg = "Zielsystem gewählt: ${sn} — Doppelklick oder [ENTER] für Hyperraumsprung!".clone()
+                        }
+                    }
+                }
+                .SectorFlightLod1 => {
+                    let _ = (nx, ny)
+                }
+            }
+        }
+        .ViewportMove { .. } => {
+            if lod.band is .InteriorLod0 {
+                s.hover_tile = picked_tile
+            }
+        }
+        .ViewportUp { .. } => {
+            if (lod.band is .InteriorLod0) && (s.drag_from is .Some(src)) && (picked_tile is .Some(dst)) {
+                if !fv_sim.tile_eq(src, dst) {
+                    if fv_sim.move_or_merge_stack(mut s.world, src, dst) {
+                        s.status_msg = "Fracht platziert!".clone()
+                    } else {
+                        s.status_msg = "Blockiert — Korridor offen halten!".clone()
+                    }
+                    s.selected_tile = .None
+                }
+            }
+            s.drag_from = .None
+        }
+        .ViewportLeave => {
+            s.hover_tile = .None
+            s.drag_from = .None
+        }
+        .ZoomWheel { dy } => {
+            if s.world.intro.active { return move cmds }
+            let step: f64 = if dy > 0.0 { 0.16 } else if dy < 0.0 { -0.16 } else { 0.0 }
+            let _ = fv_sim.adjust_universal_zoom(mut s.world, step)
+        }
+        .SetZoomBand { z_milli } => {
+            s.world.intro.active = false
+            let _ = fv_sim.set_universal_zoom(mut s.world, z_milli.to_f64() / 1000.0)
+        }
+        .FlightImpulse { throttle, turn, brake } => {
+            fv_sim.apply_flight_pulse(mut s.world, throttle.to_f32() / 10.0, turn.to_f32() / 10.0, brake)
+        }
+        .TryStationDock => {
+            if fv_sim.try_station_dock(mut s.world) {
+                s.status_msg = if s.world.sector.docked { "ANGEDOCKT! Wähle Auftrag, Reparatur oder Bar-Gerücht.".clone() } else { "Abgedockt — Freiflug im 3D-Sektor!".clone() }
+            } else {
+                s.status_msg = "In den grünen Stations-Kragen fliegen & mit [F] RCS-bremsen!".clone()
+            }
+        }
+        .SalvageWreck => {
+            s.status_msg = fv_sim.try_salvage_wreck(mut s.world)
+        }
+        .ToggleTransponder => {
+            let on = fv_sim.toggle_transponder(mut s.world)
+            s.status_msg = if on { "Transponder AN (reguläre Kennung).".clone() } else { "Transponder AUS — Schleichflug aktiv!".clone() }
+        }
+        .StationContract { contraband } => {
+            s.status_msg = fv_sim.station_deliver_or_new_contract(mut s.world, contraband)
+        }
+        .StationRepair => {
+            s.status_msg = fv_sim.station_repair_and_refuel(mut s.world)
+        }
+        .StationRumor => {
+            s.status_msg = fv_sim.station_buy_bar_rumor(mut s.world)
+        }
+        .ExecuteHyperjump => {
+            let tgt = s.world.flight.selected_system
+            s.status_msg = fv_sim.execute_hyperjump(mut s.world, tgt)
+        }
+        .ResolveHail { choice } => {
+            s.status_msg = fv_sim.resolve_comms_hail(mut s.world, choice)
+        }
+        .ToggleBulkhead { idx } => {
+            if idx < s.world.bulkheads.len() {
+                let next_s = !s.world.bulkheads[idx].sealed
+                let _ = fv_sim.set_bulkhead_sealed(mut s.world, idx, next_s)
+                s.status_msg = "Schott-Tür ${idx + 1u64}: ${if next_s { "VERSIEGELT" } else { "OFFEN" }}".clone()
+            }
+        }
+        .ResetMission => {
+            s.world = fv_sim.setup_post_crash_mission(.Freighter12x8)
+            s.tool = .MoveMerge
+            s.selected_tile = .None
+            s.drag_from = .None
+            s.status_msg = "MV Kestrel-7 zurückgesetzt!".clone()
+        }
+        .SwitchTrack { delta } => {
+            let _ = step_track_in_memory(mut s.audio, delta)
+            s.status_msg = "FREEPORT-FM: ${current_track_title(s.audio)}".clone()
+        }
+        .ToggleMute => {
+            s.audio.muted = !s.audio.muted
+            s.status_msg = if s.audio.muted { "Ton stumm.".clone() } else { "FREEPORT-FM Ton an.".clone() }
+        }
+        .QuitAfterRender => {
+            s.ticker_armed = true
+            cmds.quit()
+        }
+        .Quit => cmds.quit()
+    }
+    move cmds
+}
+
+/// Pure offline update wrapper for headless UI unit tests (`ui_tests.blood`).
+pub fn update_app(mut s: AppState, move msg: AppMsg, move cmds: ui.Cmds<AppMsg>) -> ui.Cmds<AppMsg> {
+    update_app_core(mut s, move msg, move cmds, .None, .None)
+}
+
+pub fn draw_app(s: AppState, mut v: ui.View<AppMsg>) {
+    let lod = fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log)
+    let root_st = v.style(ui.Style { bg: .Some(c_bg()), pad: ui.Insets.all(6.0) })
+
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: root_st }) { mut v =>
+        v.key(ui.KeyIn.Space, ui.Mods {}, .TogglePause)
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .CancelTool)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, .ExecuteHyperjump)
+        v.key(ui.KeyIn.Char { ch: 'q' }, ui.Mods {}, .CycleSpeed)
+        v.key(ui.KeyIn.Char { ch: 'n' }, ui.Mods {}, .StartWave)
+        v.key(ui.KeyIn.Char { ch: 'g' }, ui.Mods {}, .TriggerThrust)
+        v.key(ui.KeyIn.Char { ch: 'm' }, ui.Mods {}, .ToggleMute)
+        v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods {}, .SetZoomBand {
+            z_milli: match lod.band {
+                .InteriorLod0 => 820
+                .SectorFlightLod1 => 1360
+                .StarSystemLod2 => 1850
+                .GalaxyMapLod3 => 160
+            }
+        })
+
+        if lod.band is .SectorFlightLod1 {
+            v.key(ui.KeyIn.Char { ch: 'w' }, ui.Mods {}, .FlightImpulse { throttle: 10, turn: 0, brake: false })
+            v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods {}, .FlightImpulse { throttle: -6, turn: 0, brake: false })
+            v.key(ui.KeyIn.Char { ch: 'a' }, ui.Mods {}, .FlightImpulse { throttle: 0, turn: -10, brake: false })
+            v.key(ui.KeyIn.Char { ch: 'd' }, ui.Mods {}, .FlightImpulse { throttle: 0, turn: 10, brake: false })
+            v.key(ui.KeyIn.Char { ch: 'f' }, ui.Mods {}, .FlightImpulse { throttle: 0, turn: 0, brake: true })
+            v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods {}, .TryStationDock)
+            v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods {}, .SalvageWreck)
+            v.key(ui.KeyIn.Char { ch: 't' }, ui.Mods {}, .ToggleTransponder)
+        } else {
+            v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods {}, .SelectBuild { kind: .Alloy })
+            v.key(ui.KeyIn.Char { ch: '2' }, ui.Mods {}, .SelectBuild { kind: .TurretPod })
+            v.key(ui.KeyIn.Char { ch: '3' }, ui.Mods {}, .SelectBuild { kind: .PlasmaBarrel })
+            v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods {}, .ToggleBulkhead { idx: 0u64 })
+            v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods {}, .ToggleBulkhead { idx: 1u64 })
+        }
+
+        draw_top_bar(mut v, s)
+        draw_3d_stage(mut v, s)
+        draw_bottom_bar(mut v, s)
+    }
+}
+
+priv fn capture_headless_screenshot(asset_root: str, out_path: str, view_name: str) -> u8 needs { ui.WindowHost, Render3DHost, std.sys.Fs, std.sys.Stdio } {
+    let sh = ui.Window.open(WIN_W, WIN_H, "FREEPORT VECTOR 3D", ui.tokens.Theme.Dark, ui.SurfaceMode.Headless)
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    let assets = load_game_assets_from(mut sh, asset_root)
+    let r3d = init_renderer3d(mut sh, asset_root)
+    let state = new_app_state(assets, move r3d)
+    defer shutdown_renderer3d(mut state.r3d)
+    let mod_n = preload_all_tracks_from(mut state.audio, asset_root)
+
+    if view_name == "intro" {
+        fv_sim.start_realtime_intro(mut state.world)
+        for _ in 0..255 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) } // Shot 1: CPC Armada & Kestrel Station!
+    } else if view_name == "intro_battle" {
+        fv_sim.start_realtime_intro(mut state.world)
+        for _ in 0..885 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) } // Shot 4: CPC-Aegis Splitting in Half!
+    } else if view_name == "topple" {
+        let _ = fv_sim.trigger_thrust_impulse(mut state.world)
+        for _ in 0..16 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) } // Mid-air 3D tumbling crates!
+    } else if view_name == "wave" {
+        let _ = fv_sim.set_bulkhead_sealed(mut state.world, 0u64, true)
+        fv_sim.spawn_boarding_wave(mut state.world, state.world.airlock)
+        for _ in 0..145 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) }
+        let _ = fv_sim.detonate_barrel(mut state.world, fv_sim.tile(6u64, 2u64))
+        for _ in 0..8 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) }
+    } else if view_name == "space" || view_name == "flight" {
+        let _ = fv_sim.set_universal_zoom(mut state.world, 0.82)
+        fv_sim.apply_flight_pulse(mut state.world, 1.0, 0.0, false)
+        for _ in 0..20 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) }
+    } else if view_name == "system" {
+        let _ = fv_sim.command_system_cruise(mut state.world, 1.45, 0.25)
+        fv_sim.step_world(mut state.world, 1.4)
+        let _ = fv_sim.set_universal_zoom(mut state.world, 1.36)
+    } else if view_name == "galaxy" {
+        let _ = fv_sim.unlock_next_secret_sector(mut state.world)
+        let _ = fv_sim.set_universal_zoom(mut state.world, 1.85)
+    } else {
+        for _ in 0..70 { fv_sim.step_world(mut state.world, fv_sim.FIXED_DT_S) }
+    }
+
+    render_current_3d_frame(mut state)
+    let scene = ui.Scene.open<AppMsg>(2048u64, WIN_W, WIN_H)
+    ui.dispatch_with(mut scene, mut state, .QuitAfterRender, draw_app, update_app)
+    ui.Window.run_with(mut sh, mut scene, mut state, 4u64, draw_app, update_app)
+    let ok = sh.screenshot(out_path)
+    let ms_10 = state.r3d.last_us / 100u64
+    std.sys.Stdio.write_out("screenshot3d(${view_name}, mats=${state.r3d.materials_loaded}, frame=${ms_10 / 10u64}.${ms_10 % 10u64}ms, mod=${mod_n}) -> ${out_path} ok=${ok}\n") ?? ()
+    if ok { 0u8 } else { 1u8 }
+}
+
+priv fn run_desktop_game(asset_root: str) -> u8 needs { ui.WindowHost, Render3DHost, AudioHost, std.sys.Fs } {
+    let sh = ui.Window.open(WIN_W, WIN_H, "FREEPORT VECTOR // Real-Time 3D (Pure Blood 0.0.23)", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    let assets = load_game_assets_from(mut sh, asset_root)
+    let r3d = init_renderer3d(mut sh, asset_root)
+    let state = new_app_state(assets, move r3d)
+    defer shutdown_renderer3d(mut state.r3d)
+    // Start directly into our Real-Time 3D Director's Cut Intro (skippable anytime with [SPACE]!)
+    fv_sim.start_realtime_intro(mut state.world)
+    let _ = preload_all_tracks_from(mut state.audio, asset_root)
+    let _ = open_live_audio_device(mut state.audio)
+    defer close_live_audio_device(mut state.audio)
+
+    render_current_3d_frame(mut state)
+    let scene = ui.Scene.open<AppMsg>(2048u64, WIN_W, WIN_H)
+    ui.dispatch_with(mut scene, mut state, .Tick, draw_app, update_app)
+    let _ = ui.Window.run_with(mut sh, mut scene, mut state, 16u64, draw_app, { mut st, move msg, move cmds =>
+        let is_tick = msg is .Tick
+        let picked_tile: Option<fv_sim.TilePos> = match msg {
+            .ViewportDown { nx, ny, .. } | .ViewportMove { nx, ny } | .ViewportUp { nx, ny } => {
+                pick_deck_tile(nx, ny, st.r3d.ready)
+            }
+            _ => .None
+        }
+        let picked_sys: Option<u8> = match msg {
+            .ViewportDown { nx, ny, .. } => pick_galaxy_system(st.world, nx, ny, st.r3d.ready)
+            _ => .None
+        }
+        let out_cmds = update_app_core(mut st, move msg, move cmds, picked_tile, picked_sys)
+        if is_tick {
+            pump_live_audio(mut st.audio)
+            render_current_3d_frame(mut st)
+        }
+        move out_cmds
+    })
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, Render3DHost, AudioHost } {
+        let args = std.os.args()
+        let exe_path = query_exe_path()
+        let asset_root = resolve_asset_root_from(exe_path)
+        let screenshot_path = "".clone()
+        let wav_path = "".clone()
+        let view_name = "deck".clone()
+        let i: u64 = 0u64
+        while i < args.len() {
+            let a = args[i]
+            if a == "--screenshot" && i + 1u64 < args.len() {
+                screenshot_path = args[i + 1u64].clone()
+                i = i + 2u64
+            } else if a == "--export-wav" && i + 1u64 < args.len() {
+                wav_path = args[i + 1u64].clone()
+                i = i + 2u64
+            } else if a == "--view" && i + 1u64 < args.len() {
+                view_name = args[i + 1u64].clone()
+                i = i + 2u64
+            } else if a == "--help" || a == "-h" {
+                std.sys.Stdio.write_out("FREEPORT VECTOR V4 — Real-Time 3D Pure-Blood Game\n  --screenshot <out.png> --view intro|intro_battle|deck|topple|wave|space|system|galaxy\n  --export-wav <out.wav>     render 5s stereo ProTracker MOD QA WAV\n") ?? ()
+                return 0u8
+            } else {
+                i = i + 1u64
+            }
+        }
+        if wav_path != "" {
+            let eng = new_offline_audio_engine()
+            let n = preload_all_tracks_from(mut eng, asset_root)
+            let ok = export_audio_wav(mut eng, wav_path, AUDIO_SR.to_u64() * 5u64)
+            std.sys.Stdio.write_out("export_wav(mod_tracks=${n}) -> ${wav_path} ok=${ok}\n") ?? ()
+            return if ok { 0u8 } else { 1u8 }
+        }
+        if screenshot_path != "" {
+            return capture_headless_screenshot(asset_root, screenshot_path, view_name)
+        }
+        return run_desktop_game(asset_root)
+    }
+}

@@ -1,0 +1,107 @@
+/// Hermetic deterministic test suite for `fv_sim` V4 (True 3D rigid-body crate tumbling,
+/// 7-shot real-time 3D Intro, exact 4-level zoom `Ship -> Space -> System -> Galaxy`,
+/// procedural seed Galaxy hyperjumps, wreck salvage, contracts, patrols & lively Wusel-crew).
+namespace fv_sim
+
+test "fv_sim: sculpted MV Kestrel-7 hull masks bow/stern corners and enforces bulkhead doors" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    assert !tile_in_hull(tile(0u64, 0u64))
+    assert !tile_in_hull(tile(13u64, 0u64))
+    assert tile_in_hull(tile(13u64, 3u64))
+    assert tile_in_hull(tile(6u64, 4u64))
+    assert crosses_bulkhead_wall(w, tile(3u64, 1u64), tile(4u64, 1u64), false)
+    assert !crosses_bulkhead_wall(w, tile(3u64, 3u64), tile(4u64, 3u64), false)
+    let .Some(path) = find_boarding_path(w, .None, .None) else { assert false; return }
+    assert path.len() >= 10u64
+}
+
+test "fv_sim: true 3D rigid-body thrust impulse launches crates into 3D tumbling quaternions" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    assert count_toppled_crates(w) == 1u32
+    let newly = trigger_thrust_impulse(mut w)
+    // Right after impulse, crates must lift off the deck (oz > 0) and spin in 3D!
+    let airborne: u32 = 0u32
+    for _ in 0..10 {
+        step_world(mut w, FIXED_DT_S)
+        for i in 0..DECK_CELLS {
+            if w.phys[i].oz > 0.05 { airborne = airborne + 1u32 }
+        }
+    }
+    for _ in 0..60 { step_world(mut w, FIXED_DT_S) }
+    assert airborne >= 1u32
+    assert newly >= 1u32 || w.toppled_events >= 1u32
+}
+
+test "fv_sim: lively Wusel-Crew walks autonomously, Tinkerer rights toppled crates, and shoots boarders" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    let nova_x0 = w.crew[0].x
+    for _ in 0..240 { step_world(mut w, FIXED_DT_S) }
+    assert (w.crew[0].x - nova_x0).abs() > 0.4
+    assert w.righted_events >= 1u32
+    assert !w.phys[tile_index(tile(5u64, 5u64))].toppled
+
+    let tx = w.crew[1].x
+    let ty = w.crew[1].y
+    w.boarders.push(BoarderUnit {
+        id: 77u32, kind: .Breacher, pressurized_suit: false,
+        x: tx - 1.2, y: ty, hp: 60.0, max_hp: 60.0,
+        speed_tps: 0.4, path_idx: 0u32, fire_cd_s: 1.0, bounty_cr: 8,
+    })
+    for _ in 0..40 { step_world(mut w, FIXED_DT_S) }
+    assert w.boarders.len() == 0u64 || w.boarders[0].hp < 60.0
+}
+
+test "fv_sim: 3-high merge stacking, elevated turret mount, and plasma barrel chain reaction" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    assert move_or_merge_stack(mut w, tile(5u64, 1u64), tile(4u64, 1u64))
+    let .Some(s3) = w.cells[tile_index(tile(4u64, 1u64))] else { assert false; return }
+    assert s3.count == 3u8
+    assert move_or_merge_stack(mut w, tile(7u64, 4u64), tile(7u64, 2u64))
+    let .Some(elev) = w.cells[tile_index(tile(7u64, 2u64))] else { assert false; return }
+    assert elev.has_turret && elev.count == 2u8
+    assert upgrade_turret_at(mut w, tile(7u64, 2u64))
+    assert detonate_barrel(mut w, tile(6u64, 2u64)) == 1u32
+    assert w.blasts.len() == 1u64 && w.debris.len() > 8u64
+}
+
+test "fv_sim: exact 4-level zoom hierarchy (Ship -> Space -> System -> Galaxy) and seeded Hyperjumps" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    assert evaluate_lod_visibility(0.20).band is .InteriorLod0
+    assert evaluate_lod_visibility(0.85).band is .SectorFlightLod1
+    assert evaluate_lod_visibility(1.35).band is .StarSystemLod2
+    assert evaluate_lod_visibility(1.85).band is .GalaxyMapLod3
+    assert w.systems.len() == 11u64
+    assert w.jump_lanes.len() >= 12u64
+    // Unlock secret sector via bar rumor while docked
+    w.sector.ship_x = -40.0
+    w.sector.ship_y = 10.0
+    assert try_station_dock(mut w)
+    let _ = station_buy_bar_rumor(mut w)
+    assert w.systems[8].unlocked
+    // Execute hyperjump to connected Valkyr-Gürtel (id=1)!
+    let _ = execute_hyperjump(mut w, 1u8)
+    assert w.flight.current_system == 1u8
+    assert w.flight.fuel < 100
+}
+
+test "fv_sim: real-time 3D Intro transitions cleanly into live Shot 7 tumbling cargo chaos" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    start_realtime_intro(mut w)
+    assert w.intro.active && w.intro.shot == 1u8
+    for _ in 0..1450 { step_world(mut w, FIXED_DT_S) }
+    assert !w.intro.active
+    assert w.intro.crash_triggered
+    assert w.toppled_events >= 1u32
+}
+
+test "fv_sim: wreck salvage rescues crew and arms emergent story encounter" {
+    let w = setup_post_crash_mission(.Freighter12x8)
+    w.sector.ship_x = 190.0
+    w.sector.ship_y = -110.0
+    let cr0 = w.credits
+    let _ = try_salvage_wreck(mut w)
+    assert w.sector.wreck_salvaged
+    assert w.credits == cr0 + 45
+    assert w.rescued_crew_count == 1u8
+    assert w.pending_story_sys == 1u8
+}

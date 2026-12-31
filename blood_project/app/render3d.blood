@@ -1,0 +1,271 @@
+/// Pure-Blood FFI bridge & ergonomic scene submission API for `native/render3d_wgpu.c`.
+/// Handles GPU initialization, 19-material PBR triplet (Albedo + Normal + ORM) texture array loading,
+/// camera/light setup, instanced 3D mesh & additive VFX emission, and pixel-accurate 3D screen-ray picking.
+namespace fv_app
+
+// Built-in procedural GPU meshes (`meshes_3d.h`)
+pub const MESH_BOX: u32 = 0u32
+pub const MESH_CYLINDER: u32 = 1u32
+pub const MESH_SPHERE: u32 = 2u32
+pub const MESH_TORUS: u32 = 3u32
+pub const MESH_KESTREL: u32 = 4u32
+pub const MESH_CPC_AEGIS: u32 = 5u32
+pub const MESH_CPC_VANGUARD: u32 = 6u32
+pub const MESH_STATION: u32 = 7u32
+pub const MESH_CREW: u32 = 8u32
+pub const MESH_BOT: u32 = 9u32
+pub const MESH_TURRET: u32 = 10u32
+pub const MESH_PLANE: u32 = 11u32
+pub const MESH_WEDGE: u32 = 12u32
+pub const MESH_CONE: u32 = 13u32
+pub const MESH_THIN_RING: u32 = 14u32
+
+// Cohesive ComfyUI 3D PBR Material Slots (`assets/textures3d/*_{albedo,nrm,orm}.png`)
+pub const MAT_DECK_DIRTY: u32 = 0u32
+pub const MAT_DECK_CORRIDOR: u32 = 1u32
+pub const MAT_HULL_WALL: u32 = 2u32
+pub const MAT_BULKHEAD_DOOR: u32 = 3u32
+pub const MAT_CRATE_ALLOY: u32 = 4u32
+pub const MAT_CRATE_SMUGGLE: u32 = 5u32
+pub const MAT_PLASMA_BARREL: u32 = 6u32
+pub const MAT_TURRET_ARMOR: u32 = 7u32
+pub const MAT_REACTOR_CORE: u32 = 8u32
+pub const MAT_KESTREL_HULL: u32 = 9u32
+pub const MAT_CPC_WARSHIP: u32 = 10u32
+pub const MAT_STATION_HULL: u32 = 11u32
+pub const MAT_WRECK_RUST: u32 = 12u32
+pub const MAT_PLANET_VESPERA: u32 = 13u32
+pub const MAT_PLANET_FERRUM: u32 = 14u32
+pub const MAT_PLANET_NYX: u32 = 15u32
+pub const MAT_BRIDGE_CONSOLE: u32 = 16u32
+pub const MAT_CREW_SUIT: u32 = 17u32
+pub const MAT_NEBULA_SKY: u32 = 18u32
+
+// Render flags
+pub const R3D_OPAQUE: u32 = 0u32
+pub const R3D_NO_SHADOW_CAST: u32 = 1u32
+pub const R3D_NO_SHADOW_RECV: u32 = 2u32
+pub const R3D_VFX_RADIAL: u32 = 20u32 // ADDITIVE(16) | VOLUMETRIC_SOFT_SPHERE(4)
+pub const R3D_VFX_SOLID: u32 = 16u32  // ADDITIVE(16)
+pub const R3D_VFX_PLUME: u32 = 48u32  // ADDITIVE(16) | VOLUMETRIC_PLUME(32)
+
+// Offscreen 3D viewport pixel resolution (crisp 16:9 widescreen, fast ~3 ms GPU render+readback!)
+pub const R3D_W: u32 = 1160u32
+pub const R3D_H: u32 = 604u32
+
+pub extern service Render3DHost {
+    fn init(w: u32, h: u32) -> u32 = "fv_r3d_init"
+    fn shutdown() = "fv_r3d_shutdown"
+    fn upload_material(slot: u32, alb: [u8], nrm: [u8], orm: [u8], w: u32, h: u32) -> u32 = "fv_r3d_upload_material"
+    fn begin_frame(cam: [f32]) = "fv_r3d_begin_frame"
+    fn add_light(p: [f32]) = "fv_r3d_add_light"
+    fn push_inst(mesh_id: u32, mat_id: u32, flags: u32, p: [f32]) = "fv_r3d_push_inst"
+    fn push_beam(p: [f32]) = "fv_r3d_push_beam"
+    fn screen_ray(nx: f32, ny: f32, mut out_ray: [f32]) -> u32 = "fv_r3d_screen_ray"
+    fn render(mut out_rgba: [u8]) -> u32 = "fv_r3d_render"
+    fn last_frame_us() -> u64 = "fv_r3d_last_frame_us"
+}
+
+@derive(Copy)
+pub struct Quat3D {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub w: f32
+}
+
+pub fn q_id() -> Quat3D { Quat3D { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } }
+
+pub fn q_axis_angle(ax: f32, ay: f32, az: f32, rad: f32) -> Quat3D {
+    let half = rad * 0.5
+    let s = std.f32.sin(half)
+    let c = std.f32.cos(half)
+    let l = std.f32.sqrt(ax * ax + ay * ay + az * az)
+    if l < 1.0e-5 { return q_id() }
+    Quat3D { x: ax / l * s, y: ay / l * s, z: az / l * s, w: c }
+}
+
+pub fn q_mul(a: Quat3D, b: Quat3D) -> Quat3D {
+    Quat3D {
+        x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y
+        y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x
+        z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    }
+}
+
+pub fn q_euler(yaw_y: f32, pitch_x: f32, roll_z: f32) -> Quat3D {
+    q_mul(q_axis_angle(0.0, 1.0, 0.0, yaw_y), q_mul(q_axis_angle(1.0, 0.0, 0.0, pitch_x), q_axis_angle(0.0, 0.0, 1.0, roll_z)))
+}
+
+pub struct Renderer3D {
+    pub ready: bool
+    pub width: u32
+    pub height: u32
+    pub win_host: u64
+    pub viewport_img: ui.ImageId
+    pub materials_loaded: u32
+    pub frame_buf: Vec<u8>
+    pub last_us: u64
+}
+
+pub fn new_offline_renderer3d() -> Renderer3D {
+    Renderer3D {
+        ready: false
+        width: R3D_W
+        height: R3D_H
+        win_host: 0u64
+        viewport_img: ui.ImageId.none()
+        materials_loaded: 0u32
+        frame_buf: []
+        last_us: 0u64
+    }
+}
+
+priv fn load_material_slot(slot: u32, root: str, name: str, mut loaded: u32) needs { Render3DHost, std.sys.Fs } {
+    let p_alb = "${root}/textures3d/${name}_albedo.png"
+    let p_nrm = "${root}/textures3d/${name}_nrm.png"
+    let p_orm = "${root}/textures3d/${name}_orm.png"
+    let .Some(alb) = load_png_file(p_alb) else { return }
+    let .Some(nrm) = load_png_file(p_nrm) else {
+        let empty: [u8] = []
+        let ok = Render3DHost.upload_material(slot, alb.rgba.view_of(), empty, empty, alb.w, alb.h)
+        if ok == 1u32 { loaded = loaded + 1u32 }
+        return
+    }
+    let .Some(orm) = load_png_file(p_orm) else {
+        let empty: [u8] = []
+        let ok = Render3DHost.upload_material(slot, alb.rgba.view_of(), nrm.rgba.view_of(), empty, alb.w, alb.h)
+        if ok == 1u32 { loaded = loaded + 1u32 }
+        return
+    }
+    let ok = Render3DHost.upload_material(slot, alb.rgba.view_of(), nrm.rgba.view_of(), orm.rgba.view_of(), alb.w, alb.h)
+    if ok == 1u32 { loaded = loaded + 1u32 }
+}
+
+pub fn init_renderer3d(mut sh: ui.Window, asset_root: str) -> Renderer3D needs { Render3DHost, ui.WindowHost, std.sys.Fs } {
+    let r = new_offline_renderer3d()
+    let ok = Render3DHost.init(R3D_W, R3D_H)
+    if ok == 0u32 { return move r }
+    r.ready = true
+    r.win_host = sh.host_handle()
+
+    let nbytes = R3D_W.to_u64() * R3D_H.to_u64() * 4u64
+    r.frame_buf = Vec.with_capacity<u8>(nbytes)
+    for _ in 0..nbytes { r.frame_buf.push(0u8) }
+    r.viewport_img = sh.upload_image(r.frame_buf.view_of(), R3D_W.to_u64(), R3D_H.to_u64())
+
+    let cnt: u32 = 0u32
+    load_material_slot(MAT_DECK_DIRTY, asset_root, "deck_dirty", mut cnt)
+    load_material_slot(MAT_DECK_CORRIDOR, asset_root, "deck_corridor", mut cnt)
+    load_material_slot(MAT_HULL_WALL, asset_root, "hull_wall", mut cnt)
+    load_material_slot(MAT_BULKHEAD_DOOR, asset_root, "bulkhead_door", mut cnt)
+    load_material_slot(MAT_CRATE_ALLOY, asset_root, "crate_alloy", mut cnt)
+    load_material_slot(MAT_CRATE_SMUGGLE, asset_root, "crate_smuggle", mut cnt)
+    load_material_slot(MAT_PLASMA_BARREL, asset_root, "plasma_barrel", mut cnt)
+    load_material_slot(MAT_TURRET_ARMOR, asset_root, "turret_armor", mut cnt)
+    load_material_slot(MAT_REACTOR_CORE, asset_root, "reactor_core", mut cnt)
+    load_material_slot(MAT_KESTREL_HULL, asset_root, "kestrel_hull", mut cnt)
+    load_material_slot(MAT_CPC_WARSHIP, asset_root, "cpc_warship", mut cnt)
+    load_material_slot(MAT_STATION_HULL, asset_root, "station_hull", mut cnt)
+    load_material_slot(MAT_WRECK_RUST, asset_root, "wreck_rust", mut cnt)
+    load_material_slot(MAT_PLANET_VESPERA, asset_root, "planet_vespera", mut cnt)
+    load_material_slot(MAT_PLANET_FERRUM, asset_root, "planet_ferrum", mut cnt)
+    load_material_slot(MAT_PLANET_NYX, asset_root, "planet_nyx", mut cnt)
+    load_material_slot(MAT_BRIDGE_CONSOLE, asset_root, "bridge_console", mut cnt)
+    load_material_slot(MAT_CREW_SUIT, asset_root, "crew_suit", mut cnt)
+    load_material_slot(MAT_NEBULA_SKY, asset_root, "nebula_sky", mut cnt)
+    r.materials_loaded = cnt
+    move r
+}
+
+pub fn shutdown_renderer3d(mut r: Renderer3D) needs { Render3DHost } {
+    if r.ready {
+        Render3DHost.shutdown()
+        r.ready = false
+    }
+}
+
+pub fn r3d_begin(
+    eye_x: f32, eye_y: f32, eye_z: f32,
+    tgt_x: f32, tgt_y: f32, tgt_z: f32,
+    fov_deg: f32, time_s: f32, sky_mode: f32,
+    sdx: f32, sdy: f32, sdz: f32,
+    sr: f32, sg: f32, sb: f32,
+    ar: f32, ag: f32, ab: f32,
+    shadow_span: f32,
+) needs { Render3DHost } {
+    let cam = [
+        eye_x, eye_y, eye_z, tgt_x, tgt_y, tgt_z, fov_deg, time_s, sky_mode,
+        sdx, sdy, sdz, sr, sg, sb, ar, ag, ab, shadow_span
+    ]
+    Render3DHost.begin_frame(cam)
+}
+
+pub fn r3d_light(x: f32, y: f32, z: f32, rad: f32, r: f32, g: f32, b: f32, intensity: f32) needs { Render3DHost } {
+    let p = [x, y, z, rad, r, g, b, intensity]
+    Render3DHost.add_light(p)
+}
+
+pub fn r3d_mesh(
+    mesh_id: u32, mat_id: u32, flags: u32,
+    px: f32, py: f32, pz: f32,
+    q: Quat3D,
+    sx: f32, sy: f32, sz: f32,
+    cr: f32, cg: f32, cb: f32, ca: f32,
+    er: f32, eg: f32, eb: f32, es: f32,
+    uvx: f32, uvy: f32,
+    rough_m: f32, metal_m: f32, rim: f32, tex_em: f32,
+) needs { Render3DHost } {
+    let p = [
+        px, py, pz, q.x, q.y, q.z, q.w, sx, sy, sz,
+        cr, cg, cb, ca, er, eg, eb, es,
+        uvx, uvy, rough_m, metal_m, rim, tex_em
+    ]
+    Render3DHost.push_inst(mesh_id, mat_id, flags, p)
+}
+
+pub fn r3d_box(
+    mat_id: u32, px: f32, py: f32, pz: f32, sx: f32, sy: f32, sz: f32,
+    cr: f32, cg: f32, cb: f32, uvx: f32, uvy: f32,
+) needs { Render3DHost } {
+    r3d_mesh(MESH_BOX, mat_id, R3D_OPAQUE, px, py, pz, q_id(), sx, sy, sz, cr, cg, cb, 1.0, 0.0, 0.0, 0.0, 0.0, uvx, uvy, 1.0, 1.0, 0.12, 0.85)
+}
+
+pub fn r3d_beam(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, w: f32, r: f32, g: f32, b: f32, a: f32) needs { Render3DHost } {
+    let p = [x0, y0, z0, x1, y1, z1, w, r, g, b, a]
+    Render3DHost.push_beam(p)
+}
+
+pub fn r3d_glow_orb(px: f32, py: f32, pz: f32, rad: f32, r: f32, g: f32, b: f32, a: f32) needs { Render3DHost } {
+    r3d_mesh(MESH_SPHERE, 0u32, R3D_VFX_RADIAL, px, py, pz, q_id(), rad, rad, rad, r, g, b, a, r, g, b, 0.6, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+}
+
+pub fn r3d_pick_plane_y(nx: f32, ny: f32, plane_y: f32) -> Option<(f32, f32)> needs { Render3DHost } {
+    provide { std.mem.Arena } {
+        let ray: [f32] = std.slice.new<f32>(6u64, 0.0)
+        if Render3DHost.screen_ray(nx, ny, mut ray) == 0u32 { return .None }
+        let dy = ray[4]
+        if dy > -1.0e-4 && dy < 1.0e-4 { return .None }
+        let t = (plane_y - ray[1]) / dy
+        if t <= 0.0 { return .None }
+        .Some((ray[0] + ray[3] * t, ray[2] + ray[5] * t))
+    }
+}
+
+pub fn r3d_present(mut r: Renderer3D) -> bool needs { Render3DHost, ui.WindowHost } {
+    if !r.ready || r.win_host == 0u64 { return false }
+    let nbytes = r.width.to_u64() * r.height.to_u64() * 4u64
+    provide { std.mem.Arena } {
+        let tmp: [u8] = std.slice.new<u8>(nbytes, 0u8)
+        let ok = Render3DHost.render(mut tmp)
+        if ok == 0u32 { return false }
+        r.last_us = Render3DHost.last_frame_us()
+        let raw_id = ui.WindowHost.image(r.win_host, r.viewport_img.raw.to_u64(), tmp, r.width.to_u64(), r.height.to_u64())
+        if raw_id != 0u64 {
+            r.viewport_img = ui.ImageId { raw: raw_id.to_u32() }
+            return true
+        }
+    }
+    false
+}

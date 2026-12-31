@@ -70,3 +70,9 @@ freeport-vector-(4.7)/
 
 # --- Release-Artefakte (EXE/TARZ/Screenshots werden nur per GitHub-Release ausgeliefert) ---
 release/
+
+# --- Pure-Blood-Port (blood_project/) ---
+blood_project/pkg/
+blood_project/target/
+blood_project/.blood/
+

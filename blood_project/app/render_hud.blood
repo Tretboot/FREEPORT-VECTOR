@@ -1,0 +1,231 @@
+/// Minimalist, uncluttered V4 Avionics HUD (`86%+` live real-time 3D GPU viewport!).
+/// - Single 36 px Top Bar: Telemetry + Exact 4-Level Zoom (`SCHIFF | RAUM | SYSTEM | KARTE`) + Intro + FREEPORT-FM
+/// - Full 1160x604 Live 3D GPU PBR Viewport + Contextual Floating Overlays ONLY when active
+///   (Intro Subtitles, Station Dock Card, or Comms Hail Card!)
+/// - Single 40 px Context-Sensitive Bottom Strip (minimal controls strictly matching the active zoom level!).
+namespace fv_app
+
+priv fn txt(mut v: ui.View<AppMsg>, key: str, label: str, w: ui.Sizing, font: ui.Font, fg: ui.Color, align: ui.TextAlign) {
+    let st = v.style(ui.Style { color: .Some(fg), font, text_align: .Some(align) })
+    v.text_box(key, label, w, .Hug, st)
+}
+
+priv fn pill(mut v: ui.View<AppMsg>, key: str, label: str, w: f32, fg: ui.Color, bg: ui.Color, border: ui.Color) {
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        border: .Some(border)
+        border_w: 1.0
+        radius: 5.0
+        pad: ui.Insets.xy(5.0, 4.0)
+    })
+    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        txt(mut v, "${key}_t", label, .Fixed { pt: w - 10.0 }, f_mono(10.5), fg, .Center)
+    }
+}
+
+priv fn btn(mut v: ui.View<AppMsg>, key: str, label: str, w: f32, active: bool, accent: ui.Color, move msg: AppMsg) {
+    let bg = if active { ui.Color.srgb(24u8, 48u8, 72u8, 1.0) } else { c_bevel() }
+    let bd = if active { accent } else { c_line_hi() }
+    let fg = if active { accent } else { c_text() }
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        hover_bg: .Some(ui.Color.srgb(30u8, 56u8, 86u8, 1.0))
+        border: .Some(bd)
+        border_w: if active { 1.5 } else { 1.0 }
+        radius: 5.0
+        color: .Some(fg)
+        font: f_mono(10.2)
+        text_align: .Some(.Center)
+        pad: ui.Insets.xy(4.0, 4.0)
+    })
+    v.button_box(key, label, .Fixed { pt: w }, .Fixed { pt: 26.0 }, st, move msg)
+}
+
+pub fn draw_top_bar(mut v: ui.View<AppMsg>, s: AppState) {
+    let com = fv_sim.compute_com(s.world)
+    let lod = fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log)
+    let bar_st = v.style(ui.Style {
+        bg: .Some(c_panel())
+        border: .Some(c_line())
+        border_w: 1.0
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 4.0)
+    })
+    v.row("top_bar", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 5.0, align: .Center, style: bar_st }) { mut v =>
+        txt(mut v, "brand", "FREEPORT VECTOR", .Fixed { pt: 150.0 }, f_title(14.5), c_cyan(), .Left)
+
+        let com_ok = com.safe_launch
+        pill(mut v, "p_com", if com_ok { "CoM OK" } else { "CoM WARN" }, 76.0,
+            if com_ok { c_green() } else { c_crimson() },
+            if com_ok { c_green_dim() } else { c_crimson_dim() },
+            if com_ok { c_green() } else { c_crimson() })
+        pill(mut v, "p_r", "REAK ${s.world.reactor_hp.to_i32()}%", 82.0, c_cyan(), c_cyan_dim(), c_cyan())
+        pill(mut v, "p_cr", "${s.world.credits} Cr", 66.0, c_green(), c_green_dim(), c_green())
+        pill(mut v, "p_fl", "FUEL ${s.world.flight.fuel}", 74.0, c_amber(), c_amber_dim(), c_amber())
+        if s.world.wanted_stars > 0u8 {
+            pill(mut v, "p_w", "★${s.world.wanted_stars}", 42.0, c_crimson(), c_crimson_dim(), c_crimson())
+        }
+
+        // Exact 4-Level Continuous 3D Universal Zoom Pills!
+        btn(mut v, "z_ship", "SCHIFF", 60.0, !s.world.intro.active && (lod.band is .InteriorLod0), c_cyan(), .SetZoomBand { z_milli: 160 })
+        btn(mut v, "z_spc", "RAUM", 52.0, !s.world.intro.active && (lod.band is .SectorFlightLod1), c_cyan(), .SetZoomBand { z_milli: 820 })
+        btn(mut v, "z_sys", "SYSTEM", 62.0, !s.world.intro.active && (lod.band is .StarSystemLod2), c_amber(), .SetZoomBand { z_milli: 1360 })
+        btn(mut v, "z_gal", "KARTE", 56.0, !s.world.intro.active && (lod.band is .GalaxyMapLod3), c_violet(), .SetZoomBand { z_milli: 1850 })
+
+        btn(mut v, "b_intro", "INTRO", 54.0, s.world.intro.active, c_amber(), .ReplayIntro)
+
+        // Compact FREEPORT-FM Radio controls
+        btn(mut v, "fm_p", "◀", 26.0, false, c_cyan(), .SwitchTrack { delta: -1 })
+        btn(mut v, "fm_n", "▶", 26.0, false, c_cyan(), .SwitchTrack { delta: 1 })
+        btn(mut v, "fm_m", if s.audio.muted { "STUMM" } else { "FM AN" }, 58.0, !s.audio.muted, if s.audio.muted { c_crimson() } else { c_green() }, .ToggleMute)
+    }
+}
+
+pub fn draw_3d_stage(mut v: ui.View<AppMsg>, s: AppState) {
+    let stage_st = v.style(ui.Style {
+        bg: .Some(c_bg())
+        border: .Some(c_line())
+        border_w: 1.0
+        radius: 6.0
+    })
+    v.stack("stage_3d", ui.Box { w: .Fill, h: .Fill, style: stage_st }) { mut v =>
+        // 1. Live 60 FPS GPU 3D PBR Framebuffer (`wgpu-native` -> `pkg/ui` texture!)
+        if !s.r3d.viewport_img.is_none() {
+            v.image("vp_img", ui.Size { w: VP_W, h: VP_H }, s.r3d.viewport_img)
+            v.on_input(handle_viewport_input)
+        } else {
+            v.col("vp_fb", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                txt(mut v, "vp_fbt", "3D-GPU INITIALISIERT...", .Fixed { pt: 320.0 }, f_title(16.0), c_cyan(), .Center)
+            }
+            v.on_input(handle_viewport_input)
+        }
+
+        // 2. Contextual Minimal Overlays (ONLY visible when actually active!)
+        if s.world.intro.active {
+            let cap_st = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(6u8, 12u8, 22u8, 0.84))
+                border: .Some(c_cyan())
+                border_w: 1.0
+                radius: 6.0
+                pad: ui.Insets.xy(14.0, 8.0)
+            })
+            let wrap_st = v.style(ui.Style { pad: ui.Insets.all(14.0) })
+            v.col("intro_ov", ui.Box { w: .Fill, h: .Fill, justify: .End, align: .Center, style: wrap_st }) { mut v =>
+                v.row("intro_bar", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center, style: cap_st }) { mut v =>
+                    let cap = fv_sim.intro_caption(s.world.intro.shot)
+                    txt(mut v, "ic_txt", cap, .Fixed { pt: 640.0 }, f_title(13.0), c_text(), .Left)
+                    btn(mut v, "ic_skip", "[SPACE] SPIELEN ▶", 142.0, true, c_amber(), .SkipIntro)
+                }
+            }
+        } else if !(s.world.hail.kind is .None) {
+            // Crisp Retro 3-Choice Comms Hail / Patrol Encounter Card!
+            let card_st = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(10u8, 16u8, 28u8, 0.94))
+                border: .Some(c_crimson())
+                border_w: 2.0
+                radius: 8.0
+                pad: ui.Insets.all(14.0)
+            })
+            v.col("hail_wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center, align: .Center }) { mut v =>
+                v.col("hail_card", ui.Box { w: .Fixed { pt: 560.0 }, h: .Hug, gap: 8.0, style: card_st }) { mut v =>
+                    txt(mut v, "h_sp", s.world.hail.speaker, .Fixed { pt: 530.0 }, f_title(14.0), c_crimson(), .Left)
+                    txt(mut v, "h_bd", s.world.hail.body, .Fixed { pt: 530.0 }, f_mono(11.5), c_text(), .Left)
+                    v.row("h_btns", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                        match s.world.hail.kind {
+                            .CustomsPatrol => {
+                                btn(mut v, "hc0", "[1] DÄMPFER-AUSREDE", 172.0, true, c_amber(), .ResolveHail { choice: 0u8 })
+                                btn(mut v, "hc1", "[2] BESTECHEN (25 Cr)", 172.0, false, c_cyan(), .ResolveHail { choice: 1u8 })
+                                btn(mut v, "hc2", "[3] FLUCHT (+1 ★)", 168.0, false, c_crimson(), .ResolveHail { choice: 2u8 })
+                            }
+                            .CrewReunion => {
+                                btn(mut v, "hc0", "PRÄMIE & GEHEIM-KOORDINATEN ANNEHMEN", 340.0, true, c_green(), .ResolveHail { choice: 0u8 })
+                            }
+                            .CrewBetrayal => {
+                                btn(mut v, "hc0", "ENTER-SHOWDOWN AN BORD (+55 Cr)", 260.0, true, c_crimson(), .ResolveHail { choice: 0u8 })
+                                btn(mut v, "hc1", "STÖRSENDER & ABHAUEN (-20 Cr)", 250.0, false, c_amber(), .ResolveHail { choice: 1u8 })
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        } else if s.world.sector.docked && (fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log).band is .SectorFlightLod1) {
+            // Compact Contextual Station Dock Card!
+            let dock_st = v.style(ui.Style {
+                bg: .Some(ui.Color.srgb(8u8, 16u8, 28u8, 0.90))
+                border: .Some(c_green())
+                border_w: 1.5
+                radius: 8.0
+                pad: ui.Insets.all(10.0)
+            })
+            let dw_st = v.style(ui.Style { pad: ui.Insets.all(12.0) })
+            let cur = s.world.systems[s.world.flight.current_system.to_u64()]
+            v.col("dock_wrap", ui.Box { w: .Fill, h: .Fill, justify: .Start, align: .End, style: dw_st }) { mut v =>
+                v.col("dock_card", ui.Box { w: .Fixed { pt: 300.0 }, h: .Hug, gap: 6.0, style: dock_st }) { mut v =>
+                    txt(mut v, "dk_t", "STATION // ${cur.name}", .Fixed { pt: 276.0 }, f_title(13.0), c_green(), .Left)
+                    let c_txt = if s.world.contract.active { s.world.contract.title } else { "Kein aktiver Auftrag" }
+                    txt(mut v, "dk_c", c_txt, .Fixed { pt: 276.0 }, f_mono(10.5), c_amber(), .Left)
+                    btn(mut v, "dk_del", "AUFTRAG LIEFERN / FRACHT", 276.0, true, c_green(), .StationContract { contraband: false })
+                    btn(mut v, "dk_smg", "SCHMUGGEL-AUFTRAG (+115 Cr)", 276.0, false, c_violet(), .StationContract { contraband: true })
+                    btn(mut v, "dk_rep", "REPARATUR & TANKEN (18 Cr)", 276.0, false, c_cyan(), .StationRepair)
+                    btn(mut v, "dk_bar", "BAR-GERÜCHT: GEHEIMSEKTOR (20 Cr)", 276.0, false, c_amber(), .StationRumor)
+                    btn(mut v, "dk_und", "ABDOCKEN [E]", 276.0, false, c_muted(), .TryStationDock)
+                }
+            }
+        }
+    }
+}
+
+pub fn draw_bottom_bar(mut v: ui.View<AppMsg>, s: AppState) {
+    let lod = fv_sim.evaluate_lod_visibility(s.world.flight.zoom_log)
+    let bar_st = v.style(ui.Style {
+        bg: .Some(c_panel())
+        border: .Some(c_line())
+        border_w: 1.0
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 5.0)
+    })
+    v.row("bot_bar", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 6.0, align: .Center, style: bar_st }) { mut v =>
+        if s.world.intro.active {
+            let trk = current_track_title(s.audio)
+            txt(mut v, "st_in", "ECHTZEIT-3D-INTRO (${s.world.intro.t_s.to_i32()}s/24s) · FREEPORT-FM: ${trk}", .Fixed { pt: 880.0 }, f_mono(11.0), c_cyan(), .Left)
+            btn(mut v, "in_sk", "ÜBERSPRINGEN", 112.0, true, c_amber(), .SkipIntro)
+            return
+        }
+
+        match lod.band {
+            .InteriorLod0 => {
+                btn(mut v, "b_al", "[1] KISTE 8", 92.0, s.tool == .Build { kind: .Alloy }, c_cyan(), .SelectBuild { kind: .Alloy })
+                btn(mut v, "b_tu", "[2] TURRET 20", 104.0, s.tool == .Build { kind: .TurretPod }, c_cyan(), .SelectBuild { kind: .TurretPod })
+                btn(mut v, "b_pl", "[3] FASS 10", 92.0, s.tool == .Build { kind: .PlasmaBarrel }, c_amber(), .SelectBuild { kind: .PlasmaBarrel })
+                btn(mut v, "b_wv", "[N] WELLE", 80.0, s.world.boarders.len() > 0u64, c_crimson(), .StartWave)
+                btn(mut v, "b_th", "[G] SCHUB!", 86.0, s.world.engine_burn_s > 0.05, c_amber(), .TriggerThrust)
+                let d0 = s.world.bulkheads[0].sealed
+                let d1 = s.world.bulkheads[1].sealed
+                btn(mut v, "b_d0", if d0 { "S1 ZU" } else { "S1 AUF" }, 62.0, d0, c_crimson(), .ToggleBulkhead { idx: 0u64 })
+                btn(mut v, "b_d1", if d1 { "S2 ZU" } else { "S2 AUF" }, 62.0, d1, c_crimson(), .ToggleBulkhead { idx: 1u64 })
+                btn(mut v, "b_sp", "${s.world.sim_speed}×", 36.0, s.world.sim_speed > 1u8, c_amber(), .CycleSpeed)
+                btn(mut v, "b_pa", if s.world.paused { "▶" } else { "❚❚" }, 34.0, s.world.paused, c_amber(), .TogglePause)
+            }
+            .SectorFlightLod1 => {
+                btn(mut v, "f_tr", if s.world.sector.transponder_on { "[T] TRANSP AN" } else { "[T] STEALTH" }, 112.0, !s.world.sector.transponder_on, c_violet(), .ToggleTransponder)
+                btn(mut v, "f_br", "[F] RCS-BREMSE", 108.0, s.world.sector.rcs_brake, c_amber(), .FlightImpulse { throttle: 0, turn: 0, brake: true })
+                btn(mut v, "f_dk", if s.world.sector.docked { "[E] ABDOCKEN" } else { "[E] DOCKEN" }, 96.0, s.world.sector.docked, c_green(), .TryStationDock)
+                btn(mut v, "f_sv", "[V] WRACK BERGEN", 122.0, !s.world.sector.wreck_salvaged, c_amber(), .SalvageWreck)
+            }
+            .StarSystemLod2 => {
+                let cur = s.world.systems[s.world.flight.current_system.to_u64()]
+                pill(mut v, "sys_nm", "${cur.name} · ${cur.planet_name}", 210.0, c_amber(), c_amber_dim(), c_amber())
+                btn(mut v, "sys_in", "INS SCHIFF", 92.0, false, c_cyan(), .SetZoomBand { z_milli: 160 })
+                btn(mut v, "sys_gl", "STERNENKARTE", 110.0, true, c_violet(), .SetZoomBand { z_milli: 1850 })
+            }
+            .GalaxyMapLod3 => {
+                let sel = s.world.systems[s.world.flight.selected_system.to_u64()]
+                pill(mut v, "g_sel", "${sel.name} · ${sel.faction} · FUEL ${sel.fuel_cost}", 310.0, c_amber(), c_amber_dim(), c_amber())
+                btn(mut v, "g_jmp", "HYPERRAUMSPRUNG! [ENTER]", 186.0, true, c_green(), .ExecuteHyperjump)
+            }
+        }
+
+        txt(mut v, "st_msg", s.status_msg, .Fill, f_mono(10.5), c_muted(), .Left)
+    }
+}

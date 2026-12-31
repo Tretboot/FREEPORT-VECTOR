@@ -1,0 +1,579 @@
+/// Fixed-tick deterministic 60 Hz simulation for FREEPORT VECTOR V3:
+/// - Lively autonomous Wusel-Crew (patrolling, righting toppled crates with welding sparks,
+///   repairing damaged crates & reactor, AND shooting nearby hostile boarders!)
+/// - Armored sliding bulkhead doors (`door_anim`, slows breaching boarders when sealed)
+/// - Elevated & floor auto-turrets, plasma barrel chain-reactions & crate toppling physics
+/// - Seamless Newtonian sector flight & star-system autopilot.
+namespace fv_sim
+
+pub const FIXED_DT_S: f64 = 1.0 / 60.0
+
+pub fn detect_intro_mode(base_dir: str) -> IntroMode needs { std.sys.Fs } {
+    let p1 = if base_dir == "." || base_dir == "" { "freeport_intro.mp4" } else { "${base_dir}/freeport_intro.mp4" }
+    let p2 = if base_dir == "." || base_dir == "" { "media/freeport_intro.mp4" } else { "${base_dir}/media/freeport_intro.mp4" }
+    if (std.sys.Fs.exists(p1) ?? false) || (std.sys.Fs.exists(p2) ?? false) {
+        return .DropInHeroMp4
+    }
+    .TinyKbCodeIntro
+}
+
+pub fn toggle_pause(mut w: CargoWorld) -> bool {
+    w.paused = !w.paused
+    emit_sfx(mut w, .UiClick)
+    w.paused
+}
+
+pub fn cycle_sim_speed(mut w: CargoWorld) -> u8 {
+    w.sim_speed = if w.sim_speed == 1u8 { 2u8 } else { 1u8 }
+    emit_sfx(mut w, .UiClick)
+    w.sim_speed
+}
+
+/// Detonates a plasma barrel at `origin`, blasting boarders, launching glowing embers,
+/// toppling nearby crates, and chaining into adjacent barrels!
+pub fn detonate_barrel(mut w: CargoWorld, origin: TilePos) -> u32 {
+    if !tile_in_hull(origin) { return 0u32 }
+    let queue: Vec<TilePos> = [origin]
+    let head: u64 = 0u64
+    let booms: u32 = 0u32
+
+    while head < queue.len() {
+        let p = queue[head]
+        head = head + 1u64
+        let idx = tile_index(p)
+        let .Some(cell) = w.cells[idx] else { continue }
+        if !(cell.kind is .PlasmaBarrel) { continue }
+        w.cells[idx] = .None
+        w.phys[idx] = rest_crate_physics()
+        booms = booms + 1u32
+        w.detonations = w.detonations + 1u32
+
+        let bx = p.col.to_f32() + 0.5
+        let by = p.row.to_f32() + 0.5
+        w.blasts.push(BlastWave {
+            x: bx, y: by, radius: 2.55, ttl_s: 0.48, max_ttl_s: 0.48,
+        })
+        spawn_debris_burst(mut w, bx, by, 16u32, 4.8, 3u8)
+        apply_blast_jolt(mut w, bx, by, 3.3, 2.8)
+        emit_sfx(mut w, .PlasmaBoom)
+
+        for i in 0..w.boarders.len() {
+            let b = w.boarders[i]
+            if b.hp <= 0.0 { continue }
+            let dx = b.x - bx
+            let dy = b.y - by
+            let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+            if d < 2.55 {
+                let dmg = 135.0 * (1.0 - d / 2.8)
+                w.boarders[i] = BoarderUnit { hp: b.hp - dmg, ..b }
+            }
+        }
+        let r0 = if p.row > 0 { p.row - 1 } else { 0u64 }
+        let r1 = if p.row + 1 < DECK_ROWS { p.row + 1 } else { DECK_ROWS - 1 }
+        let c0 = if p.col > 0 { p.col - 1 } else { 0u64 }
+        let c1 = if p.col + 1 < DECK_COLS { p.col + 1 } else { DECK_COLS - 1 }
+        for rr in r0..(r1 + 1) {
+            for cc in c0..(c1 + 1) {
+                if cc == p.col && rr == p.row { continue }
+                let np = tile(cc, rr)
+                let ni = tile_index(np)
+                let .Some(nb) = w.cells[ni] else { continue }
+                if nb.kind is .PlasmaBarrel {
+                    queue.push(np)
+                } else {
+                    let rem_hp = nb.hp - 24.0
+                    if rem_hp <= 0.0 {
+                        w.cells[ni] = .None
+                        w.phys[ni] = rest_crate_physics()
+                    } else {
+                        w.cells[ni] = .Some(CargoStack { hp: rem_hp, ..nb })
+                    }
+                }
+            }
+        }
+    }
+    booms
+}
+
+/// Spawns a boarding wave of Enforcers entering through the Stern Airlock!
+pub fn spawn_boarding_wave(mut w: CargoWorld, entry: TilePos) {
+    if !(w.outcome is .Active) { return }
+    w.wave = w.wave + 1u32
+    w.alert_flash = 1.0
+    emit_sfx(mut w, .WaveAlarm)
+    let count: u64 = 4u64 + w.wave.to_u64() * 2u64
+    for i in 0..count {
+        let kind: BoarderKind = if (i % 4u64) == 3u64 {
+            .HeavyGunner
+        } else if (i % 3u64) == 2u64 {
+            .Hacker
+        } else {
+            .Breacher
+        }
+        let max_hp: f32 = match kind {
+            .HeavyGunner => 105.0 + w.wave.to_f32() * 22.0
+            .Hacker => 56.0 + w.wave.to_f32() * 12.0
+            .Breacher => 48.0 + w.wave.to_f32() * 12.0
+        }
+        let speed: f32 = match kind {
+            .HeavyGunner => 0.72
+            .Hacker => 1.18
+            .Breacher => 1.02 + w.wave.to_f32() * 0.05
+        }
+        let bounty = match kind { .HeavyGunner => 14, .Hacker => 10, .Breacher => 8 }
+        w.boarders.push(BoarderUnit {
+            id: w.wave * 100u32 + i.to_u32()
+            kind
+            pressurized_suit: kind is .HeavyGunner
+            x: entry.col.to_f32() + 0.5 - i.to_f32() * 0.42
+            y: entry.row.to_f32() + 0.5
+            hp: max_hp
+            max_hp
+            speed_tps: speed
+            path_idx: 0u32
+            fire_cd_s: 1.0
+            bounty_cr: bounty
+        })
+    }
+}
+
+priv fn nearest_boarder_in_range(w: CargoWorld, tx: f32, ty: f32, range: f32) -> Option<u64> {
+    let best_i: Option<u64> = .None
+    let best_d: f32 = range
+    for i in 0..w.boarders.len() {
+        let b = w.boarders[i]
+        if b.hp <= 0.0 { continue }
+        let dx = b.x - tx
+        let dy = b.y - ty
+        let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+        if d < best_d {
+            best_d = d
+            best_i = .Some(i)
+        }
+    }
+    best_i
+}
+
+/// Finds the nearest toppled crate tile for Tiny Tinkerer to run over & right!
+priv fn nearest_toppled_tile(w: CargoWorld, ux: f32, uy: f32) -> Option<TilePos> {
+    let best: Option<TilePos> = .None
+    let best_d: f32 = 999.0
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let p = tile(c, r)
+            let idx = tile_index(p)
+            if w.cells[idx] is .Some(_) && w.phys[idx].toppled {
+                let dx = (c.to_f32() + 0.5) - ux
+                let dy = (r.to_f32() + 0.5) - uy
+                let d = dx * dx + dy * dy
+                if d < best_d {
+                    best_d = d
+                    best = .Some(p)
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Finds the nearest damaged cargo/turret tile for Tinkerer/RepairDrone to weld!
+priv fn nearest_damaged_tile(w: CargoWorld, ux: f32, uy: f32) -> Option<TilePos> {
+    let best: Option<TilePos> = .None
+    let best_d: f32 = 999.0
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let p = tile(c, r)
+            let idx = tile_index(p)
+            let .Some(cell) = w.cells[idx] else { continue }
+            if cell.hp + 1.0 < cell.max_hp {
+                let dx = (c.to_f32() + 0.5) - ux
+                let dy = (r.to_f32() + 0.5) - uy
+                let d = dx * dx + dy * dy
+                if d < best_d {
+                    best_d = d
+                    best = .Some(p)
+                }
+            }
+        }
+    }
+    best
+}
+
+priv fn patrol_waypoint(role: CrewRole, wp: u8) -> (f32, f32) {
+    let idx = wp % 4u8
+    match role {
+        .CaptainNova => match idx {
+            0u8 => (11.2, 3.5)
+            1u8 => (8.4, 3.5)
+            2u8 => (5.2, 3.5)
+            _ => (8.8, 4.4)
+        }
+        .TinyTinkerer => match idx {
+            0u8 => (5.5, 4.5)
+            1u8 => (8.5, 4.2)
+            2u8 => (8.2, 2.5)
+            _ => (5.2, 2.6)
+        }
+        .RepairDrone => match idx {
+            0u8 => (10.8, 4.5)
+            1u8 => (8.6, 5.2)
+            2u8 => (6.4, 4.5)
+            _ => (10.4, 2.8)
+        }
+        .DefenseDrone => match idx {
+            0u8 => (2.4, 3.5)
+            1u8 => (4.5, 3.5)
+            2u8 => (4.8, 4.4)
+            _ => (2.6, 4.4)
+        }
+    }
+}
+
+/// Moves a crew unit smoothly toward `(gx, gy)`, advancing `walk_phase` for lively bobbing!
+priv fn move_crew_toward(u: CrewUnit, gx: f32, gy: f32, dtf: f32) -> (CrewUnit, bool) {
+    let dx = gx - u.x
+    let dy = gy - u.y
+    let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+    if d <= 0.16 {
+        return (u, true)
+    }
+    let step = u.speed_tps * dtf
+    let frac = if step < d { step / d } else { 1.0 }
+    let nx = u.x + dx * frac
+    let ny = u.y + dy * frac
+    let moved = CrewUnit {
+        x: nx
+        y: ny
+        walk_phase: u.walk_phase + dtf * 11.0
+        ..u
+    }
+    (moved, d <= step + 0.14)
+}
+
+/// Autonomous lively Wusel-Crew AI: everyone visibly walks rounds, Tinkerer runs to right
+/// toppled crates & weld repairs with blue sparks, AND everyone shoots if boarders get close!
+priv fn step_crew_ai(mut w: CargoWorld, dtf: f32) {
+    for i in 0..w.crew.len() {
+        let u = w.crew[i]
+        let cd = if u.cooldown_s > dtf { u.cooldown_s - dtf } else { 0.0 }
+        let fl = if u.flash_s > dtf { u.flash_s - dtf } else { 0.0 }
+        let u = CrewUnit { cooldown_s: cd, flash_s: fl, ..u }
+
+        // 1. Self-defense & combat shooting whenever a boarder gets close!
+        let shoot_range: f32 = match u.role {
+            .CaptainNova => 4.4
+            .DefenseDrone => 4.8
+            .TinyTinkerer => 2.9 // Tinkerer pulls sidearm when a boarder gets close!
+            .RepairDrone => 2.0
+        }
+        if nearest_boarder_in_range(w, u.x, u.y, shoot_range) is .Some(bi) {
+            let b = w.boarders[bi]
+            if cd <= 0.0 {
+                let dmg: f32 = match u.role {
+                    .CaptainNova => 18.0
+                    .DefenseDrone => 16.0
+                    .TinyTinkerer => 12.0
+                    .RepairDrone => 8.0
+                }
+                let next_cd: f32 = match u.role {
+                    .CaptainNova => 0.45
+                    .DefenseDrone => 0.40
+                    .TinyTinkerer => 0.58
+                    .RepairDrone => 0.70
+                }
+                let bkind: u8 = match u.role {
+                    .TinyTinkerer => 2u8
+                    .DefenseDrone | .CaptainNova => 1u8
+                    .RepairDrone => 3u8
+                }
+                w.boarders[bi] = BoarderUnit { hp: b.hp - dmg, ..b }
+                w.beams.push(LaserBeam {
+                    x0: u.x, y0: u.y, x1: b.x, y1: b.y,
+                    ttl_s: 0.13, max_ttl_s: 0.13, beam_kind: bkind,
+                })
+                spawn_debris_burst(mut w, b.x, b.y, 2u32, 2.0, 2u8)
+                emit_sfx(mut w, .Laser)
+                w.crew[i] = CrewUnit {
+                    activity: .Shooting, cooldown_s: next_cd, flash_s: 0.16,
+                    work_x: b.x, work_y: b.y, ..u
+                }
+            } else {
+                w.crew[i] = CrewUnit { activity: .Shooting, work_x: b.x, work_y: b.y, ..u }
+            }
+            continue
+        }
+
+        // 2. Tiny Tinkerer: runs to right TOPPLED crates or weld-repair damaged crates/reactor!
+        if u.role is .TinyTinkerer {
+            if nearest_toppled_tile(w, u.x, u.y) is .Some(tp) {
+                let gx = tp.col.to_f32() + 0.5
+                let gy = tp.row.to_f32() + 0.5
+                let dx = gx - u.x
+                let dy = gy - u.y
+                let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+                if d <= 0.95 {
+                    // Actively righting & welding the toppled crate with blue sparks!
+                    let tidx = tile_index(tp)
+                    let ph = w.phys[tidx]
+                    let next_prog = ph.righting_prog + dtf * 0.62
+                    if cd <= 0.0 {
+                        spawn_debris_burst(mut w, gx, gy, 4u32, 2.2, 0u8)
+                        emit_sfx(mut w, .Weld)
+                        w.beams.push(LaserBeam {
+                            x0: u.x, y0: u.y, x1: gx, y1: gy,
+                            ttl_s: 0.16, max_ttl_s: 0.16, beam_kind: 3u8,
+                        })
+                    }
+                    if next_prog >= 1.0 {
+                        w.phys[tidx] = rest_crate_physics()
+                        if w.cells[tidx] is .Some(cell) {
+                            let heal = cell.hp + 20.0
+                            w.cells[tidx] = .Some(CargoStack { hp: if heal > cell.max_hp { cell.max_hp } else { heal }, ..cell })
+                        }
+                        w.righted_events = w.righted_events + 1u32
+                        emit_sfx(mut w, .CrateClank)
+                    } else {
+                        w.phys[tidx] = CratePhysics { righting_prog: next_prog, ..ph }
+                    }
+                    w.crew[i] = CrewUnit {
+                        activity: .RightingCrate
+                        cooldown_s: if cd <= 0.0 { 0.28 } else { cd }
+                        flash_s: 0.14
+                        work_x: gx, work_y: gy
+                        ..u
+                    }
+                } else {
+                    let (nu, _) = move_crew_toward(u, gx, gy, dtf)
+                    w.crew[i] = CrewUnit { activity: .MovingToWork, work_x: gx, work_y: gy, ..nu }
+                }
+                continue
+            }
+        }
+
+        // 3. Tinkerer & RepairDrone: weld-repair damaged crates or reactor!
+        if u.role is .TinyTinkerer || u.role is .RepairDrone {
+            if w.reactor_hp < 100.0 {
+                let rx = w.reactor.col.to_f32() + 0.5
+                let ry = w.reactor.row.to_f32() + 0.5
+                let dx = rx - u.x
+                let dy = ry - u.y
+                let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+                if d <= 1.25 {
+                    if cd <= 0.0 {
+                        let healed = w.reactor_hp + 7.0
+                        w.reactor_hp = if healed > 100.0 { 100.0 } else { healed }
+                        spawn_debris_burst(mut w, rx, ry, 4u32, 2.0, 0u8)
+                        w.beams.push(LaserBeam {
+                            x0: u.x, y0: u.y, x1: rx, y1: ry,
+                            ttl_s: 0.20, max_ttl_s: 0.20, beam_kind: 3u8,
+                        })
+                        emit_sfx(mut w, .Weld)
+                        w.crew[i] = CrewUnit { activity: .Repairing, cooldown_s: 0.55, flash_s: 0.18, work_x: rx, work_y: ry, ..u }
+                    } else {
+                        w.crew[i] = CrewUnit { activity: .Repairing, work_x: rx, work_y: ry, ..u }
+                    }
+                } else {
+                    let (nu, _) = move_crew_toward(u, rx, ry, dtf)
+                    w.crew[i] = CrewUnit { activity: .MovingToWork, work_x: rx, work_y: ry, ..nu }
+                }
+                continue
+            }
+            if nearest_damaged_tile(w, u.x, u.y) is .Some(dp) {
+                let gx = dp.col.to_f32() + 0.5
+                let gy = dp.row.to_f32() + 0.5
+                let dx = gx - u.x
+                let dy = gy - u.y
+                let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+                if d <= 1.05 {
+                    if cd <= 0.0 {
+                        let di = tile_index(dp)
+                        if w.cells[di] is .Some(cell) {
+                            let healed = cell.hp + 18.0
+                            w.cells[di] = .Some(CargoStack { hp: if healed > cell.max_hp { cell.max_hp } else { healed }, ..cell })
+                        }
+                        spawn_debris_burst(mut w, gx, gy, 3u32, 1.8, 0u8)
+                        w.beams.push(LaserBeam {
+                            x0: u.x, y0: u.y, x1: gx, y1: gy,
+                            ttl_s: 0.18, max_ttl_s: 0.18, beam_kind: 3u8,
+                        })
+                        emit_sfx(mut w, .Weld)
+                        w.crew[i] = CrewUnit { activity: .Repairing, cooldown_s: 0.45, flash_s: 0.15, work_x: gx, work_y: gy, ..u }
+                    } else {
+                        w.crew[i] = CrewUnit { activity: .Repairing, work_x: gx, work_y: gy, ..u }
+                    }
+                } else {
+                    let (nu, _) = move_crew_toward(u, gx, gy, dtf)
+                    w.crew[i] = CrewUnit { activity: .MovingToWork, work_x: gx, work_y: gy, ..nu }
+                }
+                continue
+            }
+        }
+
+        // 4. Lively autonomous patrol loop so everyone walks smoothly around the ship!
+        let (wx, wy) = patrol_waypoint(u.role, u.wp_idx)
+        let (nu, arrived) = move_crew_toward(u, wx, wy, dtf)
+        let next_wp = if arrived { (u.wp_idx + 1u8) % 4u8 } else { u.wp_idx }
+        w.crew[i] = CrewUnit { activity: .Patrol, wp_idx: next_wp, ..nu }
+    }
+}
+
+priv fn step_world_single(mut w: CargoWorld, dt_s: f64) {
+    w.sim_time_s = w.sim_time_s + dt_s
+    let dtf = dt_s.to_f32()
+
+    if w.engine_burn_s > dtf { w.engine_burn_s = w.engine_burn_s - dtf } else { w.engine_burn_s = 0.0 }
+    if w.alert_flash > dtf * 0.6 { w.alert_flash = w.alert_flash - dtf * 0.6 } else { w.alert_flash = 0.0 }
+
+    // Smooth sliding bulkhead door animation (`0.0 = open`, `1.0 = sealed`)
+    for i in 0..w.bulkheads.len() {
+        let bh = w.bulkheads[i]
+        let tgt: f32 = if bh.sealed { 1.0 } else { 0.0 }
+        let next_a = bh.door_anim + (tgt - bh.door_anim) * (dtf * 8.0)
+        w.bulkheads[i] = BulkheadDoor { door_anim: next_a, ..bh }
+    }
+
+    // Decay lasers & plasma blast shockwaves
+    let next_beams: Vec<LaserBeam> = []
+    for bm in w.beams {
+        if bm.ttl_s > dtf {
+            next_beams.push(LaserBeam { ttl_s: bm.ttl_s - dtf, ..bm })
+        }
+    }
+    w.beams = move next_beams
+
+    let next_blasts: Vec<BlastWave> = []
+    for bl in w.blasts {
+        if bl.ttl_s > dtf {
+            next_blasts.push(BlastWave { ttl_s: bl.ttl_s - dtf, ..bl })
+        }
+    }
+    w.blasts = move next_blasts
+
+    step_deck_physics(mut w, dt_s)
+    step_sector_flight(mut w, dt_s)
+
+    if !(w.outcome is .Active) { return }
+
+    // Autopilot star-system cruise continues even while zoomed into Interior LOD0!
+    if w.flight.autopilot_cruising {
+        let delta = w.flight.destination_au - w.flight.ship_pos_au
+        let step = w.flight.cruise_speed_au_s * dt_s
+        if delta.abs() <= step {
+            w.flight.ship_pos_au = w.flight.destination_au
+            w.flight.autopilot_cruising = false
+        } else if delta > 0.0 {
+            w.flight.ship_pos_au = w.flight.ship_pos_au + step
+        } else {
+            w.flight.ship_pos_au = w.flight.ship_pos_au - step
+        }
+    }
+
+    // Upright auto-turrets fire (toppled turrets stay offline until righted!)
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let idx = tile_index(tile(c, r))
+            let .Some(cell) = w.cells[idx] else { continue }
+            if !cell.has_turret || w.phys[idx].toppled { continue }
+            let cd = if cell.cooldown_s > dtf { cell.cooldown_s - dtf } else { 0.0 }
+            if cd > 0.0 {
+                w.cells[idx] = .Some(CargoStack { cooldown_s: cd, ..cell })
+                continue
+            }
+            let range = turret_range_tiles(cell).to_f32()
+            let tx = c.to_f32() + 0.5
+            let ty = r.to_f32() + 0.5
+            if nearest_boarder_in_range(w, tx, ty, range) is .Some(bi) {
+                let elevated = !(cell.kind is .TurretPod)
+                let dmg = ((if elevated { 22.0 } else { 16.0 }) + (cell.tier.to_f32() - 1.0) * 9.0)
+                let next_cd: f32 = if elevated { 0.36 } else { 0.48 }
+                let b = w.boarders[bi]
+                w.boarders[bi] = BoarderUnit { hp: b.hp - dmg, ..b }
+                w.cells[idx] = .Some(CargoStack { cooldown_s: next_cd, ..cell })
+                w.beams.push(LaserBeam {
+                    x0: tx, y0: ty, x1: b.x, y1: b.y,
+                    ttl_s: 0.14, max_ttl_s: 0.14,
+                    beam_kind: if elevated { 1u8 } else { 0u8 },
+                })
+                spawn_debris_burst(mut w, b.x, b.y, 2u32, 2.2, 2u8)
+                emit_sfx(mut w, .Laser)
+            }
+        }
+    }
+
+    // Lively autonomous Wusel-Crew AI!
+    step_crew_ai(mut w, dtf)
+
+    // Boarder movement along A* path through sliding doors (sealed doors slow boarders to 35%!)
+    let path_opt = find_boarding_path(w, .None, .None)
+    if path_opt is .Some(path) && path.len() > 0 {
+        for i in 0..w.boarders.len() {
+            let b = w.boarders[i]
+            if b.hp <= 0.0 { continue }
+            let idx = if b.path_idx.to_u64() < path.len() { b.path_idx.to_u64() } else { path.len() - 1 }
+            let tgt = path[idx]
+            let tx = tgt.col.to_f32() + 0.5
+            let ty = tgt.row.to_f32() + 0.5
+            let dx = tx - b.x
+            let dy = ty - b.y
+            let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+
+            // Sealed bulkhead door slows breaching enemies heavily (sparks while forcing the door!)
+            let door_slow: f32 = 1.0
+            for bh in w.bulkheads {
+                let bx = (bh.col_left + 1u64).to_f32()
+                if bh.sealed && (b.x - bx).abs() < 0.45 {
+                    door_slow = 0.28
+                }
+            }
+
+            if d < 0.14 {
+                if idx + 1 < path.len() {
+                    w.boarders[i] = BoarderUnit { path_idx: (idx + 1).to_u32(), ..b }
+                } else {
+                    let hit = match b.kind { .HeavyGunner => 18.0, _ => 10.0 }
+                    w.reactor_hp = if w.reactor_hp > hit { w.reactor_hp - hit } else { 0.0 }
+                    w.boarders[i] = BoarderUnit { hp: 0.0, ..b }
+                    apply_blast_jolt(mut w, tx, ty, 2.2, 1.8)
+                }
+            } else {
+                let step = b.speed_tps * door_slow * dtf
+                w.boarders[i] = BoarderUnit { x: b.x + (dx / d) * step, y: b.y + (dy / d) * step, ..b }
+            }
+        }
+    }
+
+    // Prune defeated boarders & award salvage credits
+    let had_boarders = w.boarders.len() > 0
+    let alive: Vec<BoarderUnit> = []
+    for b in w.boarders {
+        if b.hp > 0.0 {
+            alive.push(b)
+        } else {
+            w.credits = w.credits + b.bounty_cr
+            spawn_debris_burst(mut w, b.x, b.y, 6u32, 2.6, 1u8)
+        }
+    }
+    w.boarders = move alive
+
+    if w.reactor_hp <= 0.0 {
+        w.outcome = .Defeat
+    } else if had_boarders && w.boarders.len() == 0 && w.wave >= w.max_waves {
+        w.outcome = .Victory
+    }
+}
+
+pub fn step_world(mut w: CargoWorld, dt_s: f64) {
+    if w.intro.active {
+        step_intro(mut w, dt_s)
+        // Also step deck 3D physics during Shot 7 so crates visibly fly & tumble in real time!
+        if w.intro.shot == 7u8 {
+            step_deck_physics(mut w, dt_s)
+        }
+        return
+    }
+    if w.paused || !(w.hail.kind is .None) { return }
+    let steps = if w.sim_speed < 1u8 { 1u8 } else if w.sim_speed > 2u8 { 2u8 } else { w.sim_speed }
+    for _ in 0..steps {
+        step_world_single(mut w, dt_s)
+    }
+}

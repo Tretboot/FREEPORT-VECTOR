@@ -1,0 +1,362 @@
+/// Deterministic TRUE 3D Rigid-Body Physics for MV Kestrel-7 Cargo Bay:
+/// - Full 3D position `(ox, oy, oz)` + unit quaternion `(qx, qy, qz, qw)` + 3D linear & angular velocity!
+/// - Gravity (`g = -14.5 m/s²`), steel-deck bounce restitution, bulkhead wall bounce, crate-vs-crate
+///   3D impulse bump, and authentic tumbling onto sides/edges when `[G] SCHUB!`, crash-landing,
+///   high-G space maneuvers, or Plasma Barrel explosions strike!
+/// - 3D Rigid-Body sparks, glowing plasma embers & metal shards (`DebrisBody` with `z, vz`).
+namespace fv_sim
+
+pub const MAX_DEBRIS: u64 = 96
+
+pub fn next_rand_unit(mut w: CargoWorld) -> f32 {
+    let x = w.rng_state
+    let x = x ^ (x << 13)
+    let x = x ^ (x >> 17)
+    let x = x ^ (x << 5)
+    w.rng_state = if x == 0u32 { 0x9E37_79B9u32 } else { x }
+    (w.rng_state & 0xFFFFu32).to_f32() / 65535.0
+}
+
+pub fn emit_sfx(mut w: CargoWorld, kind: SfxKind) {
+    if w.sfx_events.len() < 20u64 {
+        w.sfx_events.push(kind)
+    }
+}
+
+pub fn drain_sfx_events(mut w: CargoWorld) -> Vec<SfxKind> {
+    let out = move w.sfx_events
+    w.sfx_events = []
+    out
+}
+
+/// Integrates a unit quaternion `(qx,qy,qz,qw)` by angular velocity `(wx,wy,wz)` over `dt`!
+priv fn integrate_quat(qx: f32, qy: f32, qz: f32, qw: f32, wx: f32, wy: f32, wz: f32, dt: f32) -> (f32, f32, f32, f32) {
+    let h = 0.5 * dt
+    let dx = (wx * qw + wy * qz - wz * qy) * h
+    let dy = (wy * qw + wz * qx - wx * qz) * h
+    let dz = (wz * qw + wx * qy - wy * qx) * h
+    let dw = (-wx * qx - wy * qy - wz * qz) * h
+    let nx = qx + dx
+    let ny = qy + dy
+    let nz = qz + dz
+    let nw = qw + dw
+    let l = std.f64.sqrt((nx * nx + ny * ny + nz * nz + nw * nw).to_f64()).to_f32()
+    if l < 1.0e-5 { return (0.0, 0.0, 0.0, 1.0) }
+    (nx / l, ny / l, nz / l, nw / l)
+}
+
+/// Computes local +Y axis world Y component (`1.0` = upright, `~0.0` = lying on side, `< 0` = upside-down).
+pub fn quat_up_y(qx: f32, qy: f32, qz: f32, qw: f32) -> f32 {
+    let _ = (qy, qw)
+    1.0 - 2.0 * (qx * qx + qz * qz)
+}
+
+/// Spawns a 3D radial burst of glowing sparks/debris (`0=weld_blue, 1=alloy, 2=amber_spark, 3=plasma`).
+pub fn spawn_debris_burst(mut w: CargoWorld, cx: f32, cy: f32, count: u32, speed: f32, kind: u8) {
+    for _ in 0..count {
+        if w.debris.len() >= MAX_DEBRIS { return }
+        let ang = next_rand_unit(mut w).to_f64() * 6.2831853
+        let spd = speed * (0.40 + next_rand_unit(mut w) * 0.85)
+        let ttl = 0.35 + next_rand_unit(mut w) * 0.55
+        let spin = (next_rand_unit(mut w) - 0.5) * 18.0
+        let vz = 1.8 + next_rand_unit(mut w) * 3.8
+        w.debris.push(DebrisBody {
+            x: cx, y: cy, z: 0.45 + next_rand_unit(mut w) * 0.35
+            vx: (std.f64.cos(ang) * spd.to_f64()).to_f32()
+            vy: (std.f64.sin(ang) * spd.to_f64()).to_f32()
+            vz
+            angle: ang.to_f32(), ang_vel: spin
+            ttl_s: ttl, max_ttl_s: ttl, kind
+        })
+    }
+}
+
+/// Launches a crate stack at `pos` into true 3D tumbling motion (upward bounce + 3D torque + stack spill)!
+priv fn topple_crate_at(mut w: CargoWorld, pos: TilePos, dir_x: f32, dir_y: f32) {
+    let idx = tile_index(pos)
+    let .Some(cell) = w.cells[idx] else { return }
+    let p = w.phys[idx]
+    let sign: f32 = if dir_x >= 0.0 { 1.0 } else { -1.0 }
+    if !p.toppled {
+        w.toppled_events = w.toppled_events + 1u32
+        emit_sfx(mut w, .CrateTopple)
+        spawn_debris_burst(mut w, pos.col.to_f32() + 0.5, pos.row.to_f32() + 0.5, 9u32, 3.0, 2u8)
+    }
+    let kick_z = 2.6 + next_rand_unit(mut w) * 2.4
+    let spin_z = -sign * (5.5 + next_rand_unit(mut w) * 4.5)
+    let spin_x = (dir_y + (next_rand_unit(mut w) - 0.5) * 1.4) * 4.8
+    let spin_y = (next_rand_unit(mut w) - 0.5) * 4.2
+    w.phys[idx] = CratePhysics {
+        ox: p.ox, oy: p.oy, oz: if p.oz < 0.08 { 0.10 } else { p.oz }
+        vx: p.vx + dir_x * 1.15
+        vy: p.vy + dir_y * 1.05
+        vz: p.vz + kick_z
+        qx: p.qx, qy: p.qy, qz: p.qz, qw: p.qw
+        wx: p.wx + spin_x
+        wy: p.wy + spin_y
+        wz: p.wz + spin_z
+        righting_prog: 0.0
+        toppled: true
+    }
+
+    // Tall 2-high or 3-high stacks spill their top crate into an open neighboring cargo tile (tumbles in 3D!)
+    if cell.count >= 2u8 && !cell.has_turret {
+        let cand_c: i64 = pos.col.to_i64() + (if dir_x >= 0.0 { 1 } else { -1 })
+        let cand_r: i64 = pos.row.to_i64()
+        let try_pos_list: Vec<TilePos> = []
+        if cand_c >= 0 && cand_c < DECK_COLS.to_i64() { try_pos_list.push(tile(cand_c.to_u64(), pos.row)) }
+        if cand_r + 1 < DECK_ROWS.to_i64() { try_pos_list.push(tile(pos.col, (cand_r + 1).to_u64())) }
+        if cand_r > 0 { try_pos_list.push(tile(pos.col, (cand_r - 1).to_u64())) }
+        for dst in try_pos_list {
+            if !tile_in_hull(dst) || crosses_bulkhead_wall(w, pos, dst, false) { continue }
+            if tile_eq(dst, w.airlock) || tile_eq(dst, w.reactor) || tile_eq(dst, w.bridge) { continue }
+            let di = tile_index(dst)
+            if w.cells[di] is .Some(_) { continue }
+            if find_boarding_path(w, .Some(dst), .None) is .None { continue }
+            let rem_c = cell.count - 1u8
+            let rem_max = (cargo_spec(cell.kind).unit_hp * rem_c.to_f64()).to_f32()
+            w.cells[idx] = .Some(CargoStack {
+                count: rem_c
+                hp: if cell.hp > rem_max { rem_max } else { cell.hp }
+                max_hp: rem_max
+                ..cell
+            })
+            w.cells[di] = .Some(make_stack(cell.kind, 1u8, false))
+            w.phys[di] = CratePhysics {
+                ox: -sign * 0.25, oy: 0.08, oz: 0.72
+                vx: dir_x * 1.6, vy: dir_y * 1.1, vz: 3.2
+                qx: 0.25, qy: 0.12, qz: -sign * 0.42, qw: 0.86
+                wx: 4.5, wy: 3.2, wz: -sign * 7.2
+                righting_prog: 0.0, toppled: true
+            }
+            spawn_debris_burst(mut w, dst.col.to_f32() + 0.5, dst.row.to_f32() + 0.5, 7u32, 2.6, 1u8)
+            break
+        }
+    }
+}
+
+/// Applies radial 3D explosion blast impulse to nearby crates — sending them flying & tumbling in 3D!
+pub fn apply_blast_jolt(mut w: CargoWorld, bx: f32, by: f32, radius_tiles: f32, strength: f32) {
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let pos = tile(c, r)
+            let idx = tile_index(pos)
+            let .Some(cell) = w.cells[idx] else { continue }
+            let tx = c.to_f32() + 0.5
+            let ty = r.to_f32() + 0.5
+            let dx = tx - bx
+            let dy = ty - by
+            let d = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+            if d < radius_tiles && d > 0.05 {
+                let falloff = (1.0 - d / radius_tiles) * strength
+                let nx = dx / d
+                let ny = dy / d
+                let leverage: f32 = 1.0 + (cell.count.to_f32() - 1.0) * 0.75
+                let torque = falloff * leverage
+                if torque >= 1.45 && !(cell.kind is .TurretPod) {
+                    topple_crate_at(mut w, pos, nx * 1.8, ny * 1.8)
+                } else {
+                    let p = w.phys[idx]
+                    w.phys[idx] = CratePhysics {
+                        vx: p.vx + nx * falloff * 0.9
+                        vy: p.vy + ny * falloff * 0.9
+                        vz: p.vz + falloff * 1.2
+                        wx: p.wx + ny * torque * 2.5
+                        wz: p.wz - nx * torque * 2.5
+                        ..p
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Fires the MV Kestrel-7 main ion engines (`[G] SCHUB!`): bright blue stern burn + real 3D G-force
+/// wave across the cargo hold — tall & unsecured crates physically launch, bounce & tumble in 3D!
+pub fn trigger_thrust_impulse(mut w: CargoWorld) -> u32 {
+    w.engine_burn_s = 1.45
+    emit_sfx(mut w, .Thrust)
+    let com = compute_com(w)
+    let unbal_mult: f32 = if com.safe_launch { 0.88 } else { 1.60 }
+    let before_toppled = w.toppled_events
+
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let pos = tile(c, r)
+            let idx = tile_index(pos)
+            let .Some(cell) = w.cells[idx] else { continue }
+            let leverage: f32 = 1.0 + (cell.count.to_f32() - 1.0) * 0.92
+            let torque = unbal_mult * leverage * (0.82 + next_rand_unit(mut w) * 0.44)
+            if torque >= 1.55 && !(cell.kind is .TurretPod) {
+                topple_crate_at(mut w, pos, -1.65, (next_rand_unit(mut w) - 0.5) * 0.9)
+            } else {
+                let p = w.phys[idx]
+                w.phys[idx] = CratePhysics {
+                    vx: p.vx - 1.35 * unbal_mult
+                    vy: p.vy + (next_rand_unit(mut w) - 0.5) * 0.7
+                    vz: p.vz + 1.15 * unbal_mult
+                    wx: p.wx + (next_rand_unit(mut w) - 0.5) * 3.2
+                    wz: p.wz + 4.2 * torque
+                    ..p
+                }
+            }
+        }
+    }
+    if com.safe_launch {
+        w.clean_delivery_streak = w.clean_delivery_streak + 1u32
+        w.credits = w.credits + 10
+    } else {
+        w.clean_delivery_streak = 0u32
+    }
+    w.toppled_events - before_toppled
+}
+
+/// Applies G-force impulse to 3D crates during aggressive spaceflight maneuvers.
+pub fn apply_deck_g_impulse(mut w: CargoWorld, gx: f32, gy: f32) {
+    for idx in 0..DECK_CELLS {
+        let .Some(cell) = w.cells[idx] else { continue }
+        let p = w.phys[idx]
+        if p.toppled { continue }
+        let lev = 1.0 + (cell.count.to_f32() - 1.0) * 0.65
+        w.phys[idx] = CratePhysics {
+            vx: p.vx + gx * 0.75
+            vy: p.vy + gy * 0.75
+            vz: p.vz + (gx.abs() + gy.abs()) * 0.45
+            wx: p.wx + gy * lev * 1.8
+            wz: p.wz - gx * lev * 1.8
+            ..p
+        }
+    }
+}
+
+/// Steps 3D rigid-body debris particles AND full 3D rigid-body crate tumbling (gravity, bounce,
+/// angular momentum, floor contact torque, and upright-restoring vs tumbled resting faces)!
+pub fn step_deck_physics(mut w: CargoWorld, dt_s: f64) {
+    let dt = dt_s.to_f32()
+    let max_x = DECK_COLS.to_f32() - 0.15
+    let max_y = DECK_ROWS.to_f32() - 0.15
+
+    // 1. 3D Rigid-Body Sparks & Metal Shards bouncing off deck floor & hull walls!
+    let next_debris: Vec<DebrisBody> = []
+    let drag: f32 = if 1.0 - dt * 2.2 > 0.5 { 1.0 - dt * 2.2 } else { 0.5 }
+    for d in w.debris {
+        if d.ttl_s <= dt { continue }
+        let nx = d.x + d.vx * dt
+        let ny = d.y + d.vy * dt
+        let nz = d.z + d.vz * dt
+        let nvx = d.vx * drag
+        let nvy = d.vy * drag
+        let nvz = d.vz - 12.5 * dt
+        if nz < 0.04 {
+            nz = 0.04
+            nvz = -nvz * 0.46
+            nvx = nvx * 0.75
+            nvy = nvy * 0.75
+        }
+        if nx < 0.2 { nx = 0.2; nvx = -nvx * 0.6 }
+        else if nx > max_x { nx = max_x; nvx = -nvx * 0.6 }
+        if ny < 0.2 { ny = 0.2; nvy = -nvy * 0.6 }
+        else if ny > max_y { ny = max_y; nvy = -nvy * 0.6 }
+        next_debris.push(DebrisBody {
+            x: nx, y: ny, z: nz, vx: nvx, vy: nvy, vz: nvz,
+            angle: d.angle + d.ang_vel * dt,
+            ang_vel: d.ang_vel * drag,
+            ttl_s: d.ttl_s - dt,
+            ..d
+        })
+    }
+    w.debris = move next_debris
+
+    // 2. Full 3D Rigid-Body Crate Integration (gravity, floor bounce, quaternion spin, face-settling!)
+    for idx in 0..w.phys.len() {
+        let p = w.phys[idx]
+        if w.cells[idx] is .None {
+            if p.toppled || p.ox != 0.0 || p.oz != 0.0 || p.qw < 0.999 {
+                w.phys[idx] = rest_crate_physics()
+            }
+            continue
+        }
+        let vx = p.vx
+        let vy = p.vy
+        let vz = p.vz - 14.5 * dt
+        let ox = p.ox + vx * dt
+        let oy = p.oy + vy * dt
+        let oz = p.oz + vz * dt
+        let wx = p.wx
+        let wy = p.wy
+        let wz = p.wz
+
+        // Clamp horizontal slide inside the tile + slight neighbor overhang
+        let max_off: f32 = if p.toppled { 0.24 } else { 0.16 }
+        if ox > max_off { ox = max_off; vx = -vx * 0.45; wz = wz + 2.2 }
+        else if ox < -max_off { ox = -max_off; vx = -vx * 0.45; wz = wz - 2.2 }
+        if oy > max_off { oy = max_off; vy = -vy * 0.45; wx = wx - 2.2 }
+        else if oy < -max_off { oy = -max_off; vy = -vy * 0.45; wx = wx + 2.2 }
+
+        // Steel Deck Floor Contact & Bounce Restitution!
+        let on_floor = oz <= 0.0
+        if on_floor {
+            oz = 0.0
+            if vz < -1.1 {
+                vz = -vz * 0.36
+                // Bounce induces realistic edge-tipping spin!
+                wx = wx + vy * 1.4
+                wz = wz - vx * 1.4
+            } else {
+                vz = 0.0
+            }
+            let fric: f32 = if 1.0 - dt * 6.5 > 0.2 { 1.0 - dt * 6.5 } else { 0.2 }
+            vx = vx * fric
+            vy = vy * fric
+            let adamp: f32 = if 1.0 - dt * 5.2 > 0.25 { 1.0 - dt * 5.2 } else { 0.25 }
+            wx = wx * adamp
+            wy = wy * adamp
+            wz = wz * adamp
+        } else {
+            // Subtle air drag while tumbling airborne
+            vx = vx * (1.0 - dt * 0.6)
+            vy = vy * (1.0 - dt * 0.6)
+        }
+
+        let (qx, qy, qz, qw) = integrate_quat(p.qx, p.qy, p.qz, p.qw, wx, wy, wz, dt)
+        let up_y = quat_up_y(qx, qy, qz, qw)
+        let toppled = p.toppled
+
+        if !toppled {
+            // Upright secured crate: elastic spring pulls gently back to upright `(0,0,0,1)` unless tipped > 50°!
+            if up_y < 0.64 {
+                toppled = true
+                w.toppled_events = w.toppled_events + 1u32
+                emit_sfx(mut w, .CrateTopple)
+            } else if on_floor {
+                let s = 1.0 - dt * 7.5
+                let ox_n = ox * s
+                let oy_n = oy * s
+                // Spring quaternion gently back toward identity
+                let qx_n = qx * (1.0 - dt * 7.0)
+                let qy_n = qy * (1.0 - dt * 7.0)
+                let qz_n = qz * (1.0 - dt * 7.0)
+                let qw_n = qw + (1.0 - qw) * (dt * 7.0)
+                let ql = std.f64.sqrt((qx_n * qx_n + qy_n * qy_n + qz_n * qz_n + qw_n * qw_n).to_f64()).to_f32()
+                w.phys[idx] = CratePhysics {
+                    ox: ox_n, oy: oy_n, oz, vx, vy, vz,
+                    qx: qx_n / ql, qy: qy_n / ql, qz: qz_n / ql, qw: qw_n / ql,
+                    wx, wy, wz, righting_prog: p.righting_prog, toppled: false,
+                }
+                continue
+            }
+        } else if on_floor {
+            // Toppled crate on floor: smoothly settles onto its nearest sideways/tumbled resting face (90°!)
+            let wmag = wx.abs() + wy.abs() + wz.abs()
+            if wmag < 0.8 && up_y > 0.35 {
+                // Tip decisively over onto its side so toppled crates look unmistakably tumbled in 3D!
+                wz = wz + 2.4 * dt * 10.0
+            }
+        }
+
+        w.phys[idx] = CratePhysics {
+            ox, oy, oz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz,
+            righting_prog: p.righting_prog, toppled,
+        }
+    }
+}

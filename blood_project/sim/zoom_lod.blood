@@ -1,0 +1,53 @@
+/// Exact 4-Level Continuous 3D Universal Zoom:
+///   0.00..0.55 -> LOD0: Ship Interior (Near-Top-Down 3D Cutaway)
+///   0.55..1.15 -> LOD1: Local Space (Newtonian 3D Flight around Station, Planet, Wreck, Patrols)
+///   1.15..1.60 -> LOD2: Star System (3D Orbital Map & Autopilot Cruise)
+///   1.60..2.00 -> LOD3: Galaxy Star Map ("Sternenkarte" — Procedural Seed Jump Network)
+namespace fv_sim
+
+pub const ZOOM_INTERIOR_MAX: f64 = 0.55
+pub const ZOOM_SECTOR_MAX: f64 = 1.15
+pub const ZOOM_SYSTEM_MAX: f64 = 1.60
+
+pub fn clamp_f64(v: f64, lo: f64, hi: f64) -> f64 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+pub fn evaluate_lod_visibility(zoom_log: f64) -> LodVisibility {
+    let z = clamp_f64(zoom_log, 0.0, 2.0)
+    if z < ZOOM_INTERIOR_MAX {
+        let sweep = if z > 0.36 { ((z - 0.36) / (ZOOM_INTERIOR_MAX - 0.36)).to_f32() * 0.55 } else { 0.0 }
+        return LodVisibility { band: .InteriorLod0, roof_cutaway_open: true, roof_sweep: sweep, interior_lod0_active: true }
+    }
+    if z < ZOOM_SECTOR_MAX {
+        let t = (z - ZOOM_INTERIOR_MAX) / 0.22
+        let sweep = if t >= 1.0 { 1.0 } else { (0.55 + t * 0.45).to_f32() }
+        return LodVisibility { band: .SectorFlightLod1, roof_cutaway_open: false, roof_sweep: sweep, interior_lod0_active: false }
+    }
+    if z < ZOOM_SYSTEM_MAX {
+        return LodVisibility { band: .StarSystemLod2, roof_cutaway_open: false, roof_sweep: 1.0, interior_lod0_active: false }
+    }
+    LodVisibility { band: .GalaxyMapLod3, roof_cutaway_open: false, roof_sweep: 1.0, interior_lod0_active: false }
+}
+
+pub fn adjust_universal_zoom(mut w: CargoWorld, delta: f64) -> LodVisibility {
+    w.flight.zoom_log = clamp_f64(w.flight.zoom_log + delta, 0.0, 2.0)
+    evaluate_lod_visibility(w.flight.zoom_log)
+}
+
+pub fn set_universal_zoom(mut w: CargoWorld, z: f64) -> LodVisibility {
+    w.flight.zoom_log = clamp_f64(z, 0.0, 2.0)
+    evaluate_lod_visibility(w.flight.zoom_log)
+}
+
+pub fn command_system_cruise(mut w: CargoWorld, dest_au: f64, speed_au_s: f64) -> bool {
+    let com = compute_com(w)
+    if !com.safe_launch {
+        w.flight.autopilot_cruising = false
+        return false
+    }
+    w.flight.destination_au = dest_au
+    w.flight.cruise_speed_au_s = if speed_au_s > 0.0 { speed_au_s } else { 0.22 }
+    w.flight.autopilot_cruising = true
+    true
+}

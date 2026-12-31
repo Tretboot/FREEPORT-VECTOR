@@ -1,0 +1,351 @@
+/// Sculpted 14x8 MV Kestrel-7 deck layout, minimal 4-item cargo/defense mechanics,
+/// CoM balance, clickable armored bulkhead doors, and toppled-crate manual/crew righting.
+namespace fv_sim
+
+pub const COM_SAFE_RADIUS_TILES: f64 = 1.05
+pub const REACTOR_MASS_TONS: f64 = 3.2
+pub const BRIDGE_MASS_TONS: f64 = 2.0
+
+pub const COST_ALLOY: i32 = 8
+pub const COST_TURRET: i32 = 20
+pub const COST_BARREL: i32 = 10
+
+pub fn structure_cost(kind: CargoKind) -> i32 {
+    match kind {
+        .Alloy => COST_ALLOY
+        .TurretPod => COST_TURRET
+        .PlasmaBarrel => COST_BARREL
+        .SmuggleLoot => 18
+    }
+}
+
+/// Constructs an empty sculpted MV Kestrel-7 ship interior with 2 armored bulkhead doors
+/// and a lively 4-member Wusel-Crew ready to patrol, repair, right crates, and defend.
+pub fn new_world(hull: HullKind) -> CargoWorld {
+    let cells: Vec<Option<CargoStack>> = Vec.with_capacity(DECK_CELLS)
+    let phys: Vec<CratePhysics> = Vec.with_capacity(DECK_CELLS)
+    let pressurized: Vec<bool> = Vec.with_capacity(DECK_CELLS)
+    for _ in 0..DECK_CELLS {
+        cells.push(.None)
+        phys.push(rest_crate_physics())
+        pressurized.push(true)
+    }
+    let bulkheads: Vec<BulkheadDoor> = [
+        BulkheadDoor { col_left: 3u64, door_row_min: 3u64, door_row_max: 4u64, sealed: false, door_anim: 0.0, integrity: 100.0 }
+        BulkheadDoor { col_left: 9u64, door_row_min: 3u64, door_row_max: 4u64, sealed: false, door_anim: 0.0, integrity: 100.0 }
+    ]
+    let crew: Vec<CrewUnit> = [
+        CrewUnit { id: 1u32, role: .CaptainNova, activity: .Patrol, wp_idx: 0u8, x: 10.6, y: 3.5, hp: 120.0, max_hp: 120.0, speed_tps: 2.3, cooldown_s: 0.0, walk_phase: 0.0, work_x: 10.6, work_y: 3.5, flash_s: 0.0 }
+        CrewUnit { id: 2u32, role: .TinyTinkerer, activity: .Patrol, wp_idx: 0u8, x: 6.5, y: 3.6, hp: 95.0, max_hp: 95.0, speed_tps: 2.8, cooldown_s: 0.0, walk_phase: 1.4, work_x: 6.5, work_y: 3.6, flash_s: 0.0 }
+        CrewUnit { id: 3u32, role: .RepairDrone, activity: .Patrol, wp_idx: 0u8, x: 9.2, y: 4.5, hp: 70.0, max_hp: 70.0, speed_tps: 3.0, cooldown_s: 0.0, walk_phase: 2.8, work_x: 9.2, work_y: 4.5, flash_s: 0.0 }
+        CrewUnit { id: 4u32, role: .DefenseDrone, activity: .Patrol, wp_idx: 0u8, x: 3.4, y: 3.5, hp: 75.0, max_hp: 75.0, speed_tps: 2.9, cooldown_s: 0.0, walk_phase: 4.2, work_x: 3.4, work_y: 3.5, flash_s: 0.0 }
+    ]
+    let (systems, jump_lanes) = build_seeded_galaxy("KESTREL-CLASSIC")
+    CargoWorld {
+        hull
+        cells: move cells
+        phys: move phys
+        pressurized: move pressurized
+        airlock: tile(0u64, 3u64)
+        reactor: tile(11u64, 4u64)
+        bridge: tile(12u64, 3u64)
+        reactor_hp: 100.0
+        credits: 75
+        reputation: 10
+        wanted_stars: 0u8
+        wave: 0u32
+        max_waves: 4u32
+        sim_time_s: 0.0
+        engine_burn_s: 0.0
+        alert_flash: 0.0
+        paused: false
+        sim_speed: 1u8
+        bulkheads: move bulkheads
+        crew: move crew
+        boarders: []
+        beams: []
+        blasts: []
+        debris: []
+        sfx_events: []
+        sector: default_sector_flight()
+        flight: SystemFlightState {
+            zoom_log: 0.16
+            destination_au: 0.0
+            ship_pos_au: 0.0
+            cruise_speed_au_s: 0.22
+            autopilot_cruising: false
+            current_system: 0u8
+            selected_system: 1u8
+            fuel: 100
+            max_fuel: 100
+        }
+        intro: default_intro_state(false)
+        galaxy_seed: "KESTREL-CLASSIC".clone()
+        systems: move systems
+        jump_lanes: move jump_lanes
+        contract: default_contract()
+        hail: empty_hail()
+        rescued_crew_count: 0u8
+        pending_story_sys: 255u8
+        pending_story_betrayal: false
+        detonations: 0u32
+        toppled_events: 0u32
+        righted_events: 0u32
+        clean_delivery_streak: 0u32
+        outcome: .Active
+        rng_state: 0x517C_C1B7u32
+    }
+}
+
+/// Sets up Mission 1 inside the MV Kestrel-7 cargo hold with 4 iconic item types and
+/// 1 already-toppled crate so Tiny Tinkerer immediately springs into action on startup!
+pub fn setup_post_crash_mission(hull: HullKind) -> CargoWorld {
+    let w = new_world(hull)
+    // Main Cargo Hold (`Cols 4..9`): clean, readable, tactile layout
+    w.cells[tile_index(tile(4u64, 1u64))] = .Some(make_stack(.Alloy, 2u8, false))
+    w.cells[tile_index(tile(5u64, 1u64))] = .Some(make_stack(.Alloy, 1u8, false))
+    w.cells[tile_index(tile(4u64, 5u64))] = .Some(make_stack(.Alloy, 2u8, false))
+    w.cells[tile_index(tile(5u64, 6u64))] = .Some(make_stack(.PlasmaBarrel, 1u8, false))
+    w.cells[tile_index(tile(6u64, 2u64))] = .Some(make_stack(.PlasmaBarrel, 1u8, false))
+    w.cells[tile_index(tile(7u64, 2u64))] = .Some(make_stack(.Alloy, 2u8, false))
+    w.cells[tile_index(tile(7u64, 4u64))] = .Some(make_stack(.TurretPod, 1u8, true))
+    w.cells[tile_index(tile(8u64, 1u64))] = .Some(make_stack(.SmuggleLoot, 1u8, false))
+    w.cells[tile_index(tile(8u64, 6u64))] = .Some(make_stack(.SmuggleLoot, 1u8, false))
+    // 1 toppled 3D crate from re-entry jolt -> lying visibly tilted in 3D, Tiny Tinkerer immediately runs over!
+    let top_idx = tile_index(tile(5u64, 5u64))
+    w.cells[top_idx] = .Some(CargoStack { hp: 52.0, ..make_stack(.Alloy, 1u8, false) })
+    w.phys[top_idx] = CratePhysics {
+        ox: -0.15, oy: 0.08, oz: 0.0
+        vx: 0.0, vy: 0.0, vz: 0.0
+        qx: 0.22, qy: 0.14, qz: -0.66, qw: 0.70
+        wx: 0.0, wy: 0.0, wz: 0.0
+        righting_prog: 0.0, toppled: true
+    }
+    move w
+}
+
+pub fn count_smuggle_loot(w: CargoWorld) -> u32 {
+    let total: u32 = 0u32
+    for cell_opt in w.cells {
+        if cell_opt is .Some(cell) && cell.kind is .SmuggleLoot {
+            total = total + cell.count.to_u32()
+        }
+    }
+    total
+}
+
+pub fn count_toppled_crates(w: CargoWorld) -> u32 {
+    let n: u32 = 0u32
+    for i in 0..DECK_CELLS {
+        if w.cells[i] is .Some(_) && w.phys[i].toppled {
+            n = n + 1u32
+        }
+    }
+    n
+}
+
+/// Computes ship Center-of-Mass (`CoM`) relative to the cargo bay geometric center `(6.5, 4.0)`.
+pub fn compute_com(w: CargoWorld) -> ComState {
+    let mx = 0.0
+    let my = 0.0
+    let total = 0.0
+    for r in 0..DECK_ROWS {
+        for c in 0..DECK_COLS {
+            let idx = tile_index(tile(c, r))
+            let .Some(cell) = w.cells[idx] else { continue }
+            let spec = cargo_spec(cell.kind)
+            let m = spec.mass_tons * cell.count.to_f64()
+            let turret_extra = match cell.kind {
+                .TurretPod => 0.0
+                _ => if cell.has_turret { cargo_spec(.TurretPod).mass_tons } else { 0.0 }
+            }
+            let mass = m + turret_extra
+            mx = mx + (c.to_f64() + 0.5) * mass
+            my = my + (r.to_f64() + 0.5) * mass
+            total = total + mass
+        }
+    }
+    mx = mx + (w.reactor.col.to_f64() + 0.5) * REACTOR_MASS_TONS
+    my = my + (w.reactor.row.to_f64() + 0.5) * REACTOR_MASS_TONS
+    total = total + REACTOR_MASS_TONS
+
+    mx = mx + (w.bridge.col.to_f64() + 0.5) * BRIDGE_MASS_TONS
+    my = my + (w.bridge.row.to_f64() + 0.5) * BRIDGE_MASS_TONS
+    total = total + BRIDGE_MASS_TONS
+
+    let cx = 6.8
+    let cy = 4.0
+    if total <= 0.0 {
+        return ComState { x: cx, y: cy, dist: 0.0, total_mass: 0.0, safe_launch: true }
+    }
+    let x = mx / total
+    let y = my / total
+    let dx = x - cx
+    let dy = y - cy
+    let dist = std.f64.sqrt(dx * dx + dy * dy)
+    ComState { x, y, dist, total_mass: total, safe_launch: dist <= COM_SAFE_RADIUS_TILES }
+}
+
+pub fn turret_range_tiles(cell: CargoStack) -> f64 {
+    let elev: f64 = match cell.kind {
+        .TurretPod => 0.0
+        _ => cell.count.to_f64()
+    }
+    3.3 + elev * 0.90 + (cell.tier.to_f64() - 1.0) * 0.40
+}
+
+priv fn same_cargo_kind(a: CargoKind, b: CargoKind) -> bool {
+    a == b
+}
+
+/// Checks whether moving/merging `item` from `from` onto `to` is legal inside the hull.
+pub fn can_drop_stack(w: CargoWorld, item: CargoStack, from: TilePos, to: TilePos) -> bool {
+    if !tile_in_hull(to) { return false }
+    if to.col >= 12u64 { return false } // Keep cockpit/bridge uncluttered!
+    if tile_eq(to, w.airlock) || tile_eq(to, w.reactor) || tile_eq(to, w.bridge) { return false }
+    if tile_eq(from, to) { return true }
+
+    let .Some(dst) = w.cells[tile_index(to)] else {
+        return find_boarding_path(w, .Some(to), .Some(from)) is .Some(_)
+    }
+    if item.kind is .TurretPod && !dst.has_turret && !(dst.kind is .PlasmaBarrel) && !(dst.kind is .TurretPod) && dst.count <= 2u8 {
+        return true
+    }
+    if same_cargo_kind(dst.kind, item.kind) && !dst.has_turret && !item.has_turret {
+        let cap = cargo_spec(dst.kind).max_stack
+        return (dst.count + item.count) <= cap
+    }
+    false
+}
+
+/// Moves or merge-stacks cargo from `from` to `to` (automatically rights any toppled crate moved!).
+pub fn move_or_merge_stack(mut w: CargoWorld, from: TilePos, to: TilePos) -> bool {
+    if !tile_in_hull(from) || !tile_in_hull(to) { return false }
+    let .Some(item) = w.cells[tile_index(from)] else { return false }
+    if !can_drop_stack(w, item, from, to) { return false }
+    if tile_eq(from, to) {
+        // Clicking a toppled crate manually rights it!
+        let idx = tile_index(from)
+        if w.phys[idx].toppled {
+            w.phys[idx] = rest_crate_physics()
+            w.righted_events = w.righted_events + 1u32
+            emit_sfx(mut w, .CrateClank)
+        }
+        return true
+    }
+
+    w.cells[tile_index(from)] = .None
+    w.phys[tile_index(from)] = rest_crate_physics()
+    let dst_idx = tile_index(to)
+    let ok = match w.cells[dst_idx] {
+        .None => {
+            w.cells[dst_idx] = .Some(item)
+            w.phys[dst_idx] = rest_crate_physics()
+            true
+        }
+        .Some(dst) => {
+            if item.kind is .TurretPod && !dst.has_turret {
+                w.cells[dst_idx] = .Some(CargoStack { has_turret: true, tier: item.tier, ..dst })
+                w.phys[dst_idx] = rest_crate_physics()
+                true
+            } else if same_cargo_kind(dst.kind, item.kind) {
+                let new_count = dst.count + item.count
+                let new_max = (cargo_spec(dst.kind).unit_hp * new_count.to_f64()).to_f32()
+                let new_hp = dst.hp + item.hp
+                w.cells[dst_idx] = .Some(CargoStack {
+                    count: new_count
+                    hp: if new_hp > new_max { new_max } else { new_hp }
+                    max_hp: new_max
+                    ..dst
+                })
+                w.phys[dst_idx] = rest_crate_physics()
+                true
+            } else {
+                w.cells[tile_index(from)] = .Some(item)
+                false
+            }
+        }
+    }
+    if ok {
+        emit_sfx(mut w, .CrateClank)
+    }
+    ok
+}
+
+/// Click-to-build placement of one of our 3 buildable items (`Alloy`, `TurretPod`, `PlasmaBarrel`).
+pub fn place_structure_at(mut w: CargoWorld, kind: CargoKind, pos: TilePos) -> bool {
+    let cost = structure_cost(kind)
+    if w.credits < cost || !tile_in_hull(pos) || pos.col >= 12u64 { return false }
+    if tile_eq(pos, w.airlock) || tile_eq(pos, w.reactor) || tile_eq(pos, w.bridge) { return false }
+    let idx = tile_index(pos)
+    let item = make_stack(kind, 1u8, kind is .TurretPod)
+
+    match w.cells[idx] {
+        .None => {
+            if find_boarding_path(w, .Some(pos), .None) is .None { return false }
+            w.cells[idx] = .Some(item)
+            w.phys[idx] = rest_crate_physics()
+            w.credits = w.credits - cost
+            emit_sfx(mut w, .CrateClank)
+            true
+        }
+        .Some(dst) => {
+            if kind is .TurretPod && !dst.has_turret && !(dst.kind is .PlasmaBarrel) && !(dst.kind is .TurretPod) && dst.count <= 2u8 {
+                w.cells[idx] = .Some(CargoStack { has_turret: true, ..dst })
+                w.phys[idx] = rest_crate_physics()
+                w.credits = w.credits - cost
+                emit_sfx(mut w, .CrateClank)
+                return true
+            }
+            if same_cargo_kind(dst.kind, kind) && !dst.has_turret && dst.count < cargo_spec(dst.kind).max_stack {
+                let nc = dst.count + 1u8
+                let nmax = (cargo_spec(dst.kind).unit_hp * nc.to_f64()).to_f32()
+                w.cells[idx] = .Some(CargoStack { count: nc, hp: dst.hp + item.hp, max_hp: nmax, ..dst })
+                w.phys[idx] = rest_crate_physics()
+                w.credits = w.credits - cost
+                emit_sfx(mut w, .CrateClank)
+                return true
+            }
+            false
+        }
+    }
+}
+
+/// Simple 1-click turret upgrade (`18 Cr`, max Tier 3) directly on a turret tile.
+pub fn upgrade_turret_at(mut w: CargoWorld, pos: TilePos) -> bool {
+    if !tile_in_hull(pos) { return false }
+    let idx = tile_index(pos)
+    let .Some(cell) = w.cells[idx] else { return false }
+    if !cell.has_turret || cell.tier >= 3u8 { return false }
+    let cost = 18 * cell.tier.to_i32()
+    if w.credits < cost { return false }
+    w.credits = w.credits - cost
+    w.cells[idx] = .Some(CargoStack { tier: cell.tier + 1u8, ..cell })
+    emit_sfx(mut w, .CrateClank)
+    spawn_debris_burst(mut w, pos.col.to_f32() + 0.5, pos.row.to_f32() + 0.5, 8u32, 2.5, 0u8)
+    true
+}
+
+/// Toggles an armored sliding bulkhead door open/sealed (directly clickable on the deck!).
+pub fn set_bulkhead_sealed(mut w: CargoWorld, index: u64, sealed: bool) -> bool {
+    if index >= w.bulkheads.len() { return false }
+    let bh = w.bulkheads[index]
+    w.bulkheads[index] = BulkheadDoor { sealed, ..bh }
+    emit_sfx(mut w, .CrateClank)
+    true
+}
+
+/// Toggles a bulkhead door if `pos` is directly on the doorway threshold (rows 3..4 of col 3/4 or 9/10).
+pub fn try_toggle_door_near(mut w: CargoWorld, col: u64, row: u64) -> Option<u64> {
+    for i in 0..w.bulkheads.len() {
+        let bh = w.bulkheads[i]
+        if row >= bh.door_row_min && row <= bh.door_row_max && (col == bh.col_left || col == bh.col_left + 1u64) {
+            // Only intercept when tile itself is empty so dragging crates still works!
+            if w.cells[tile_index(tile(col, row))] is .None {
+                let _ = set_bulkhead_sealed(mut w, i, !bh.sealed)
+                return .Some(i)
+            }
+        }
+    }
+    .None
+}

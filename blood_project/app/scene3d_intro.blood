@@ -1,0 +1,245 @@
+/// Real-Time 3D Director's Cut 7-Shot Intro Scene Builder (60 fps GPU PBR via wgpu-native).
+/// Recreates the exact Bloodshot Intro shots in real time — WITH FIXED orbital warship spacing
+/// so CPC battleships NEVER clip into Kestrel Station — and transitions seamlessly in Shot 7
+/// directly into the playable 3D cargo bay as rigid-body crates tumble across the deck!
+namespace fv_app
+
+priv fn clamp01_f32(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+priv fn smooth01(x: f32) -> f32 {
+    let t = clamp01_f32(x)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Renders one block-extruded 3D metallic title letter segment (or tumbling debris after shatter!).
+priv fn push_title_bar(
+    cx: f32, cy: f32, cz: f32, sx: f32, sy: f32, sz: f32,
+    shatter_t: f32, seed: f32,
+) needs { Render3DHost } {
+    let px = cx
+    let py = cy
+    let pz = cz
+    let q = q_id()
+    let em_s: f32 = 0.28
+    if shatter_t > 0.0 {
+        let vx = std.f32.sin(seed * 13.7) * 9.5
+        let vy = std.f32.cos(seed * 9.3) * 6.5 + 1.2
+        let vz = -6.0 - (seed - std.f32.floor(seed)) * 11.0
+        px = cx + vx * shatter_t
+        py = cy + vy * shatter_t
+        pz = cz + vz * shatter_t
+        q = q_euler(shatter_t * (seed * 3.1), shatter_t * (seed * 2.4), shatter_t * (-seed * 2.7))
+        em_s = 0.15 + clamp01_f32(1.0 - shatter_t * 0.7) * 0.9
+    }
+    r3d_mesh(
+        MESH_BOX, MAT_KESTREL_HULL, R3D_OPAQUE,
+        px, py, pz, q, sx, sy, sz,
+        0.92, 0.95, 1.00, 1.0,
+        0.22, 0.78, 1.00, em_s,
+        1.0, 1.0, 0.32, 0.92, 0.55, 0.2,
+    )
+}
+
+/// Renders a crisp 3D extruded "FREEPORT VECTOR" metallic hero logo that gets shattered by CPC plasma!
+priv fn emit_3d_hero_title(t_s: f32) needs { Render3DHost } {
+    let shatter_t = if t_s > 2.35 { t_s - 2.35 } else { 0.0 }
+    let z0: f32 = 22.0
+    // Upper iconic geometric emblem + metallic "FREEPORT" bar array (18 extruded 3D monolith blocks)
+    for i in 0..9 {
+        let fi = i.to_f32()
+        let bx = -11.2 + fi * 2.8
+        let h = if (i % 3) == 0 { 3.1 } else { 2.5 }
+        push_title_bar(bx, 2.2, z0, 0.62, h, 0.85, shatter_t, fi + 1.3)
+        push_title_bar(bx + 0.75, 3.2, z0, 1.45, 0.58, 0.85, shatter_t, fi + 4.7)
+        if (i % 2) == 0 {
+            push_title_bar(bx + 0.65, 2.1, z0, 1.25, 0.52, 0.85, shatter_t, fi + 8.1)
+        }
+    }
+    // Lower glowing amber chevron bar ("VECTOR" underline & 7 thruster wedges)
+    for j in 0..7 {
+        let fj = j.to_f32()
+        let bx = -9.0 + fj * 3.0
+        push_title_bar(bx, -1.35, z0, 2.1, 0.72, 0.75, shatter_t, fj + 14.5)
+    }
+    // Shatter explosion flash & incoming CPC crimson plasma bolts at t = 2.0..2.9 s!
+    if t_s >= 1.85 && t_s <= 3.10 {
+        let bt = clamp01_f32((t_s - 1.85) / 0.55)
+        r3d_beam(-28.0 + bt * 26.0, 9.0 - bt * 7.0, 54.0 - bt * 32.0, -18.0 + bt * 18.0, 6.0 - bt * 4.0, 44.0 - bt * 22.0, 0.45, 1.0, 0.22, 0.34, 0.95)
+        r3d_beam( 26.0 - bt * 22.0, 7.0 - bt * 5.0, 56.0 - bt * 34.0,  18.0 - bt * 14.0, 4.5 - bt * 2.5, 45.0 - bt * 23.0, 0.45, 1.0, 0.38, 0.22, 0.95)
+    }
+    if shatter_t > 0.0 && shatter_t < 1.1 {
+        let flash = 1.0 - shatter_t / 1.1
+        r3d_glow_orb(-1.5, 1.5, z0, 3.8 + shatter_t * 6.0, 1.0, 0.55, 0.22, flash * 0.85)
+        r3d_light(-1.5, 1.5, z0, 42.0, 1.0, 0.52, 0.24, flash * 9.5)
+    }
+}
+
+/// Renders one of the 7 real-time 3D Director's Cut Intro shots!
+pub fn render_intro_3d(w: fv_sim.CargoWorld) needs { Render3DHost } {
+    let t = w.intro.t_s
+    let shot = w.intro.shot
+
+    // Shot 7 (21.5..24.0 s): SEAMLESS DIVE into live 3D Cargo Bay with real tumbling rigid-body crates!
+    if shot == 7u8 {
+        render_ship_interior_3d(w, .None, .None, true, clamp01_f32((t - 21.5) / 2.4))
+        return
+    }
+
+    // Shot 1 (0.0..6.5 s): 3D Title Shatter -> Sweeping Pan onto CPC Armada attacking Kestrel Station!
+    // NOTE: Warships hold clean > 52 m orbital clearance around Kestrel Station — ZERO clipping!
+    if shot == 1u8 {
+        let pan = smooth01((t - 2.2) / 2.2)
+        let eye_x = -2.0 + pan * 44.0
+        let eye_y = 3.2 + pan * 22.0
+        let eye_z = 3.0 - pan * 22.0
+        let tgt_x = 0.0 + pan * 2.0
+        let tgt_y = 1.4 + pan * 6.5
+        let tgt_z = 22.0 - pan * 84.0
+        r3d_begin(eye_x, eye_y, eye_z, tgt_x, tgt_y, tgt_z, 46.0, t, 1.0, 0.62, 0.60, 0.50, 1.35, 1.25, 1.15, 0.10, 0.15, 0.24, 110.0)
+        r3d_light(-22.0, 8.0, -76.0, 72.0, 0.22, 0.85, 1.0, 3.2) // Kestrel Station Hangar Bay glow
+        r3d_light( 28.0, 16.0, -34.0, 68.0, 1.0, 0.24, 0.32, 3.0) // CPC Armada crimson glow
+
+        if t < 3.6 { emit_3d_hero_title(t) }
+
+        // Kestrel Orbital Station centered at (-24, 5, -78), radius ~22 m
+        let st_q = q_axis_angle(0.0, 1.0, 0.0, t * 0.18)
+        r3d_mesh(MESH_STATION, MAT_STATION_HULL, R3D_OPAQUE, -24.0, 5.0, -78.0, st_q, 24.0, 24.0, 24.0, 0.90, 0.94, 1.0, 1.0, 0.15, 0.72, 1.0, 0.12, 2.0, 2.0, 0.85, 1.0, 0.28, 1.2)
+        // Lit Hangar Bay 7 Beacon
+        r3d_glow_orb(-24.0, 5.0, -64.0, 4.8, 0.22, 0.88, 1.0, 0.55)
+
+        // CPC-Aegis Heavy Twin-Boom Catamaran Carrier sweeping heroically at CLEAN > 54 m clearance!
+        let ax = 28.0 - clamp01_f32((t - 2.0) / 4.5) * 14.0
+        let az = -14.0 - clamp01_f32((t - 2.0) / 4.5) * 28.0
+        let aq = q_euler(3.48, 0.06, -0.16)
+        r3d_mesh(MESH_CPC_AEGIS, MAT_CPC_WARSHIP, R3D_OPAQUE, ax, 14.0, az, aq, 16.0, 16.0, 16.0, 0.92, 0.90, 0.95, 1.0, 0.95, 0.20, 0.30, 0.10, 2.0, 2.0, 0.75, 1.0, 0.35, 1.1)
+        // Escort CPC-Vanguard Corvettes (flanking high & wide, zero clipping!)
+        let vq = q_euler(3.38, -0.06, 0.26)
+        r3d_mesh(MESH_CPC_VANGUARD, MAT_CPC_WARSHIP, R3D_OPAQUE, ax - 20.0, 21.0, az + 12.0, vq, 6.0, 6.0, 6.0, 0.92, 0.90, 0.95, 1.0, 1.0, 0.22, 0.34, 0.14, 1.0, 1.0, 0.75, 1.0, 0.4, 1.0)
+        r3d_mesh(MESH_CPC_VANGUARD, MAT_CPC_WARSHIP, R3D_OPAQUE, ax + 14.0,  6.5, az + 16.0, vq, 5.5, 5.5, 5.5, 0.92, 0.90, 0.95, 1.0, 1.0, 0.22, 0.34, 0.14, 1.0, 1.0, 0.75, 1.0, 0.4, 1.0)
+        // Laser exchange toward Station outer shields!
+        if t > 3.2 {
+            r3d_beam(ax - 7.0, 13.0, az - 10.0, -16.0, 7.0, -64.0, 0.48, 1.0, 0.22, 0.34, 0.92)
+            r3d_beam(-20.0, 9.0, -68.0, ax - 16.0, 19.0, az + 8.0, 0.42, 0.22, 0.92, 1.0, 0.88)
+        }
+        // Rich textured Planet Vespera-IV glowing in backdrop (calibrated exposure!)
+        r3d_mesh(MESH_SPHERE, MAT_PLANET_VESPERA, R3D_NO_SHADOW_CAST, -110.0, -24.0, -190.0, q_axis_angle(0.0, 1.0, 0.0, t * 0.05), 88.0, 88.0, 88.0, 0.96, 0.92, 0.88, 1.0, 0.28, 0.74, 1.0, 0.0, 1.0, 1.0, 0.95, 0.05, 0.45, 0.0)
+        return
+    }
+
+    // Shot 2 (6.5..9.5 s): Inside MV Kestrel-7 Cockpit — Nova boards, glowing console, canopy closes!
+    if shot == 2u8 {
+        let u = smooth01((t - 6.5) / 3.0)
+        r3d_begin(0.55 - u * 0.45, 2.15 - u * 0.25, 3.10 - u * 0.55, 0.0, 1.25, 0.0, 40.0, t, 0.0, 0.3, 0.9, 0.4, 1.2, 1.3, 1.5, 0.14, 0.19, 0.28, 12.0)
+        // Sweeping warm hangar gantry floodlight + cyan CRT instrument glow!
+        r3d_light(-2.5 + u * 5.0, 3.4, 1.2, 14.0, 1.0, 0.72, 0.36, 5.2)
+        r3d_light(0.0, 1.2, 1.1, 6.0, 0.20, 0.90, 1.0, 3.8)
+        // Cockpit floor, bulkhead ribs & glowing console
+        r3d_box(MAT_DECK_CORRIDOR, 0.0, 0.0, 0.0, 5.6, 0.2, 6.4, 0.88, 0.92, 0.98, 2.0, 2.0)
+        r3d_box(MAT_HULL_WALL, -2.6, 1.5, 0.0, 0.35, 3.0, 6.4, 0.85, 0.90, 0.96, 2.0, 1.0)
+        r3d_box(MAT_HULL_WALL,  2.6, 1.5, 0.0, 0.35, 3.0, 6.4, 0.85, 0.90, 0.96, 2.0, 1.0)
+        r3d_box(MAT_BULKHEAD_DOOR, 0.0, 1.5, -2.9, 5.2, 3.0, 0.35, 0.90, 0.92, 0.96, 2.0, 1.0)
+        r3d_mesh(MESH_BOX, MAT_BRIDGE_CONSOLE, R3D_OPAQUE, 0.0, 0.95, 1.25, q_euler(0.0, -0.32, 0.0), 2.8, 0.85, 1.1, 1.0, 1.0, 1.0, 1.0, 0.22, 0.88, 1.0, 0.45, 1.0, 1.0, 0.6, 0.8, 0.3, 1.8)
+        // Captain Nova seated at helm + Tiny Tinkerer peeking from the cargo corridor!
+        r3d_mesh(MESH_CREW, MAT_CREW_SUIT, R3D_OPAQUE, 0.0, 0.25, 0.05, q_euler(0.0, 0.0, 0.0), 1.45, 1.45, 1.45, 0.28, 0.68, 1.0, 1.0, 0.20, 0.86, 1.0, 0.22, 1.0, 1.0, 0.7, 0.5, 0.45, 0.5)
+        r3d_mesh(MESH_BOT, MAT_TURRET_ARMOR, R3D_OPAQUE, -1.35, 0.12, -1.35, q_euler(0.45, 0.0, 0.0), 1.15, 1.15, 1.15, 1.0, 0.74, 0.24, 1.0, 1.0, 0.72, 0.20, 0.30, 1.0, 1.0, 0.6, 0.9, 0.35, 0.8)
+        // Closing armored canopy frame overhead!
+        let can_y = 3.15 - u * 0.82
+        r3d_box(MAT_KESTREL_HULL, -1.4, can_y, 0.8, 0.18, 0.18, 3.6, 0.92, 0.92, 0.96, 1.0, 1.0)
+        r3d_box(MAT_KESTREL_HULL,  1.4, can_y, 0.8, 0.18, 0.18, 3.6, 0.92, 0.92, 0.96, 1.0, 1.0)
+        r3d_box(MAT_KESTREL_HULL,  0.0, can_y, 2.4, 3.0,  0.22, 0.24, 0.92, 0.92, 0.96, 1.0, 1.0)
+        return
+    }
+
+    // Shot 3 (9.5..12.5 s): Hangar Bay 7 Blast Doors Grinding Open & Emergency Liftoff!
+    if shot == 3u8 {
+        let u = smooth01((t - 9.5) / 3.0)
+        r3d_begin(-10.5 + u * 4.5, 4.8 + u * 2.2, -14.0 + u * 16.0, 0.0, 2.2 + u * 1.4, u * 14.0, 44.0, t, 1.0, 0.4, 0.85, 0.3, 1.8, 1.7, 1.6, 0.14, 0.18, 0.26, 32.0)
+        r3d_light(0.0, 4.5, u * 16.0 - 5.0, 28.0, 0.22, 0.88, 1.0, 7.5)
+        r3d_light(-8.0, 7.5, 4.0, 26.0, 1.0, 0.56, 0.22, 4.5)
+        // Hangar deck & massive grinding blast doors opening!
+        r3d_box(MAT_DECK_DIRTY, 0.0, -0.4, 0.0, 28.0, 0.8, 36.0, 0.82, 0.86, 0.92, 4.0, 5.0)
+        let door_slide = 2.8 + u * 9.5
+        r3d_box(MAT_BULKHEAD_DOOR, -door_slide - 6.0, 5.2, 16.5, 12.0, 10.5, 1.4, 0.95, 0.92, 0.90, 2.0, 2.0)
+        r3d_box(MAT_BULKHEAD_DOOR,  door_slide + 6.0, 5.2, 16.5, 12.0, 10.5, 1.4, 0.95, 0.92, 0.90, 2.0, 2.0)
+        // MV Kestrel-7 lifting off & blasting straight out the hangar mouth!
+        let ship_y = 1.6 + u * 2.6
+        let ship_z = -4.0 + u * 24.0
+        r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, 0.0, ship_y, ship_z, q_euler(0.0, -0.06 * u, 0.08 * std.f32.sin(u * 4.0)), 4.6, 4.6, 4.6, 1.0, 0.98, 0.95, 1.0, 0.20, 0.82, 1.0, 0.15, 2.0, 2.0, 0.85, 0.9, 0.35, 0.9)
+        // Blazing twin cyan ion-thruster exhaust cones!
+        r3d_mesh(MESH_CONE, 0u32, R3D_VFX_SOLID, -1.8, ship_y, ship_z - 6.4, q_euler(0.0, 1.5708, 0.0), 1.3, 4.8 + u * 3.0, 1.3, 0.22, 0.88, 1.0, 0.90, 0.45, 0.95, 1.0, 1.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        r3d_mesh(MESH_CONE, 0u32, R3D_VFX_SOLID,  1.8, ship_y, ship_z - 6.4, q_euler(0.0, 1.5708, 0.0), 1.3, 4.8 + u * 3.0, 1.3, 0.22, 0.88, 1.0, 0.90, 0.45, 0.95, 1.0, 1.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        return
+    }
+
+    // Shot 4 (12.5..16.5 s): Running the CPC Blockade Gauntlet — CPC-Aegis Cruiser SPLITS IN HALF!
+    if shot == 4u8 {
+        let u = smooth01((t - 12.5) / 4.0)
+        let split = smooth01((t - 13.7) / 2.6)
+        r3d_begin(-24.0 + u * 16.0, 12.0 + u * 4.0, -18.0 + u * 36.0, 6.0, 4.0, 24.0 + u * 18.0, 46.0, t, 1.0, 0.6, 0.55, 0.55, 1.45, 1.35, 1.25, 0.12, 0.16, 0.24, 85.0)
+        r3d_light(18.0, 8.0, 42.0, 68.0, 1.0, 0.44, 0.14, 2.2 + split * 4.5)
+        r3d_light(-4.0 + u * 10.0, 3.0, 6.0 + u * 28.0, 28.0, 0.22, 0.88, 1.0, 2.8)
+
+        // MV Kestrel-7 weaving past the breaking giant cruiser!
+        let kx = -6.0 + u * 18.0
+        let ky = 2.0 + std.f32.sin(u * 5.0) * 2.5
+        let kz = 4.0 + u * 42.0
+        r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, kx, ky, kz, q_euler(0.28, -0.06, -0.35 + u * 0.6), 3.6, 3.6, 3.6, 0.96, 0.95, 0.92, 1.0, 0.22, 0.86, 1.0, 0.06, 2.0, 2.0, 0.78, 0.85, 0.30, 0.9)
+        r3d_glow_orb(kx - 1.2, ky, kz - 4.0, 2.8, 0.22, 0.86, 1.0, 0.85)
+
+        // CPC-Aegis Heavy Cruiser breaking dramatically into TWO drifting halves with volumetric fireball!
+        let cx: f32 = 22.0
+        let cy: f32 = 8.0
+        let cz: f32 = 44.0
+        r3d_mesh(MESH_CPC_AEGIS, MAT_CPC_WARSHIP, R3D_OPAQUE, cx + split * 7.5, cy + split * 2.8, cz + split * 6.5, q_euler(2.9 + split * 0.35, split * 0.22, -split * 0.42), 14.0, 14.0, 10.0, 0.88, 0.86, 0.90, 1.0, 1.0, 0.32, 0.14, 0.08 + split * 0.10, 2.0, 2.0, 0.75, 1.0, 0.32, 1.1)
+        r3d_mesh(MESH_CPC_AEGIS, MAT_CPC_WARSHIP, R3D_OPAQUE, cx - split * 8.0, cy - split * 3.5, cz - split * 7.5, q_euler(2.9 - split * 0.28, -split * 0.30, split * 0.38), 13.0, 13.0, 9.5, 0.82, 0.80, 0.84, 1.0, 1.0, 0.28, 0.14, 0.06 + split * 0.08, 2.0, 2.0, 0.80, 1.0, 0.28, 1.0)
+        if split > 0.02 {
+            let glow_r = 6.5 + split * 15.0
+            let glow_a = clamp01_f32(1.1 - split * 0.65)
+            r3d_glow_orb(cx, cy, cz, glow_r, 1.0, 0.42, 0.10, glow_a)
+            r3d_glow_orb(cx + 3.0, cy + 2.0, cz - 2.0, glow_r * 0.58, 1.0, 0.78, 0.32, glow_a)
+        }
+        // Roaring space-battle crossfire laser bolts!
+        r3d_beam(kx + 2.0, ky + 0.5, kz + 3.0, cx - 2.0, cy + 1.0, cz - 4.0, 0.38, 0.22, 0.95, 1.0, 0.92)
+        r3d_beam(cx + 12.0, cy + 6.0, cz - 6.0, kx - 6.0, ky - 2.0, kz + 8.0, 0.44, 1.0, 0.22, 0.34, 0.90)
+        r3d_beam(cx - 10.0, cy - 3.0, cz + 8.0, kx + 10.0, ky + 4.0, kz - 6.0, 0.40, 1.0, 0.35, 0.20, 0.88)
+        return
+    }
+
+    // Shot 5 (16.5..19.0 s): FTL Hyperspace Ignition & Blue-White Star-Streaks!
+    if shot == 5u8 {
+        let u = smooth01((t - 16.5) / 2.5)
+        r3d_begin(0.0, 2.4, -10.0 + u * 2.0, 0.0, 1.2, 40.0, 52.0 + u * 22.0, t, 1.0, 0.2, 0.6, 0.8, 1.6, 2.0, 2.6, 0.18, 0.28, 0.45, 40.0)
+        r3d_light(0.0, 1.5, 22.0, 65.0, 0.35, 0.88, 1.0, 6.0 + u * 8.0)
+        r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, 0.0, 0.6, 4.0 + u * 6.0, q_euler(0.0, 0.0, std.f32.sin(t * 18.0) * 0.06), 3.2, 3.2, 3.2, 1.0, 0.98, 0.96, 1.0, 0.28, 0.88, 1.0, 0.35 + u * 0.7, 2.0, 2.0, 0.7, 0.9, 0.75, 1.2)
+        // 28 radial FTL hyperspace star-streaks rushing past the camera!
+        for k in 0..28 {
+            let fk = k.to_f32()
+            let ang = fk * 2.39996
+            let rad = 5.5 + (fk % 5.0) * 3.8
+            let sx = std.f32.cos(ang) * rad
+            let sy = std.f32.sin(ang) * rad * 0.65 + 1.2
+            let z_off = ((fk * 17.3 + u * 95.0) % 70.0) - 10.0
+            let len = 5.0 + u * 26.0
+            r3d_beam(sx, sy, z_off, sx, sy, z_off + len, 0.18 + u * 0.18, 0.55, 0.90, 1.0, 0.88)
+        }
+        if u > 0.78 {
+            r3d_glow_orb(0.0, 1.2, 26.0, (u - 0.78) * 85.0, 0.72, 0.94, 1.0, 0.95)
+        }
+        return
+    }
+
+    // Shot 6 (19.0..21.5 s): Arrival in Kestrel-Rand past Rotating 3D Vespera-IV & Re-Entry Shock!
+    let u = smooth01((t - 19.0) / 2.5)
+    r3d_begin(-14.0 + u * 8.0, 6.5 - u * 1.5, -18.0 + u * 6.0, 2.0, 0.5, 18.0, 44.0, t, 1.0, 0.65, 0.45, -0.55, 2.6, 2.1, 1.6, 0.14, 0.18, 0.28, 70.0)
+    r3d_light(0.0, 1.5, 8.0 + u * 10.0, 26.0, 1.0, 0.52, 0.18, 7.5)
+    // Colossal glowing rotating 3D Planet Vespera-IV!
+    r3d_mesh(MESH_SPHERE, MAT_PLANET_VESPERA, R3D_NO_SHADOW_CAST, 28.0, -14.0, 74.0, q_axis_angle(0.1, 1.0, 0.0, t * 0.08), 72.0, 72.0, 72.0, 1.0, 0.96, 0.90, 1.0, 0.28, 0.78, 1.0, 0.08, 1.0, 1.0, 0.95, 0.15, 1.35, 0.6)
+    // MV Kestrel-7 plunging into atmospheric turbulence with glowing orange re-entry bow-shock!
+    let kx = -6.0 + u * 12.0
+    let ky = 4.0 - u * 3.2
+    let kz = 2.0 + u * 14.0
+    r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, kx, ky, kz, q_euler(0.45, 0.18, -0.25 + std.f32.sin(t * 24.0) * 0.08), 3.4, 3.4, 3.4, 1.0, 0.94, 0.88, 1.0, 1.0, 0.48, 0.16, 0.42, 2.0, 2.0, 0.75, 0.9, 0.85, 1.0)
+    r3d_glow_orb(kx + 2.0, ky - 0.4, kz + 3.2, 4.6 + std.f32.sin(t * 20.0) * 0.4, 1.0, 0.48, 0.16, 0.72)
+}

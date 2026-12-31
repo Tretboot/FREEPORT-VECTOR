@@ -1,0 +1,30 @@
+/// Native Pure-Blood 0.0.23 Real-Time 3D PBR Desktop Game — FREEPORT VECTOR V4.
+/// Unified cross-platform `wgpu-native v29` 3D PBR GPU renderer (DX12/Vulkan on Windows, Vulkan on Linux),
+/// `pkg/ui` crisp DirectWrite/HarfBuzz HUD overlay, and dedicated-thread 44.1 kHz ProTracker `.mod` audio.
+Package {
+    name: "fv_app"
+    entry: "fv_app.main"
+    caps: [.Env, .Fs, .Stdio, .Clock]
+    test_caps: [.Env, .Fs, .Stdio, .Clock]
+    deps: [
+        Dep { name: "fv_sim", caps: [.Fs] }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+        Dep { name: "audio", caps: [.Fs] }
+        Dep { name: "audio.sfx", caps: [.Fs] }
+        Dep { name: "noise" }
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["fv_audio_*", "fv_r3d_*"]
+        windows: Link {
+            c_sources: ["native/audio_out.c", "native/render3d_wgpu.c"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN"]
+            libs: ["winmm", "wgpu_native"]
+        }
+        linux: Link {
+            c_sources: ["native/audio_out.c", "native/render3d_wgpu.c"]
+            c_flags: ["-std=c23", "-I/usr/local/include"]
+            libs: ["wgpu_native", "dl", "pthread", "m"]
+        }
+    } }
+}

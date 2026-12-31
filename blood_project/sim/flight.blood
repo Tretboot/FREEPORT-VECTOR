@@ -1,0 +1,229 @@
+/// Godot-style Newtonian 2D/2.5D Space Flight, Live CoM Torque Coupling,
+/// Zero-Overshoot RCS Braking (`[F]`), and Kestrel Station Docking Telemetry (`VREL/VCRS/BRG`).
+namespace fv_sim
+
+pub const STATION_DOCK_RADIUS_M: f32 = 86.0
+pub const MAX_SAFE_DOCK_SPEED: f32 = 42.0
+
+@derive(Copy)
+pub struct DockingTelemetry {
+    pub dist_m: f32
+    pub vrel: f32
+    pub vcrs: f32
+    pub bearing_deg: f32
+    pub in_collar: bool
+    pub safe_to_dock: bool
+}
+
+pub fn default_sector_flight() -> SectorFlightState {
+    SectorFlightState {
+        ship_x: -215.0
+        ship_y: 88.0
+        vx: 14.0
+        vy: -5.0
+        heading_rad: -0.34
+        ang_vel: 0.0
+        throttle: 0.0
+        turn_in: 0.0
+        rcs_brake: false
+        docked: false
+        transponder_on: true
+        wreck_salvaged: false
+        patrol_angle: 0.7
+        hull_g_load: 0.0
+        thrust_fx: 0.0
+        nebula_stealth: 0.0
+    }
+}
+
+pub fn toggle_transponder(mut w: CargoWorld) -> bool {
+    w.sector.transponder_on = !w.sector.transponder_on
+    emit_sfx(mut w, .UiClick)
+    w.sector.transponder_on
+}
+
+priv fn approx_atan2(y: f64, x: f64) -> f64 {
+    let pi = 3.141592653589793
+    if x == 0.0 {
+        if y > 0.0 { return pi * 0.5 }
+        if y < 0.0 { return -pi * 0.5 }
+        return 0.0
+    }
+    let ax = x.abs()
+    let ay = y.abs()
+    let a = if ax < ay { ax / ay } else { ay / ax }
+    let s = a * a
+    let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a
+    let r = if ay > ax { pi * 0.5 - r } else { r }
+    let r = if x < 0.0 { pi - r } else { r }
+    if y < 0.0 { -r } else { r }
+}
+
+pub fn compute_docking_telemetry(sec: SectorFlightState) -> DockingTelemetry {
+    let dx = -sec.ship_x.to_f64()
+    let dy = -sec.ship_y.to_f64()
+    let dist = std.f64.sqrt(dx * dx + dy * dy)
+    let speed = std.f64.sqrt((sec.vx * sec.vx + sec.vy * sec.vy).to_f64())
+    let vrel = if dist > 0.5 {
+        (sec.vx.to_f64() * dx + sec.vy.to_f64() * dy) / dist
+    } else {
+        0.0
+    }
+    let vcrs = if dist > 0.5 {
+        ((sec.vx.to_f64() * (-dy) + sec.vy.to_f64() * dx) / dist).abs()
+    } else {
+        0.0
+    }
+    let brg = approx_atan2(dy, dx) * 57.2957795
+    let brg_norm = if brg < 0.0 { brg + 360.0 } else { brg }
+    let in_collar = dist.to_f32() <= STATION_DOCK_RADIUS_M
+    let safe_to_dock = in_collar && speed.to_f32() <= MAX_SAFE_DOCK_SPEED
+    DockingTelemetry {
+        dist_m: dist.to_f32()
+        vrel: vrel.to_f32()
+        vcrs: vcrs.to_f32()
+        bearing_deg: brg_norm.to_f32()
+        in_collar
+        safe_to_dock
+    }
+}
+
+pub fn apply_flight_pulse(mut w: CargoWorld, throttle_pulse: f32, turn_pulse: f32, toggle_brake: bool) {
+    if w.sector.docked && (throttle_pulse != 0.0 || turn_pulse != 0.0) {
+        w.sector.docked = false
+    }
+    if toggle_brake {
+        w.sector.rcs_brake = !w.sector.rcs_brake
+        if w.sector.rcs_brake { w.sector.throttle = 0.0 }
+    }
+    if throttle_pulse != 0.0 {
+        w.sector.rcs_brake = false
+        w.sector.throttle = throttle_pulse
+    }
+    if turn_pulse != 0.0 {
+        w.sector.turn_in = turn_pulse
+    }
+}
+
+pub fn try_station_dock(mut w: CargoWorld) -> bool {
+    if w.sector.docked {
+        w.sector.docked = false
+        w.sector.vx = -22.0
+        w.sector.vy = 10.0
+        emit_sfx(mut w, .CrateClank)
+        return true
+    }
+    let tel = compute_docking_telemetry(w.sector)
+    if !tel.safe_to_dock { return false }
+    w.sector.docked = true
+    w.sector.vx = 0.0
+    w.sector.vy = 0.0
+    w.sector.ang_vel = 0.0
+    w.sector.throttle = 0.0
+    w.sector.turn_in = 0.0
+    w.sector.rcs_brake = false
+    let com = compute_com(w)
+    if com.safe_launch {
+        w.clean_delivery_streak = w.clean_delivery_streak + 1u32
+        w.credits = w.credits + 20
+    }
+    emit_sfx(mut w, .CrateClank)
+    true
+}
+
+pub fn step_sector_flight(mut w: CargoWorld, dt_s: f64) {
+    let dt = dt_s.to_f32()
+    let sec = w.sector
+    sec.patrol_angle = sec.patrol_angle + dt * 0.28
+    if sec.patrol_angle > 6.283185 { sec.patrol_angle = sec.patrol_angle - 6.283185 }
+
+    if sec.docked {
+        sec.ship_x = sec.ship_x * (1.0 - dt * 3.0) + (-62.0) * (dt * 3.0)
+        sec.ship_y = sec.ship_y * (1.0 - dt * 3.0) + 18.0 * (dt * 3.0)
+        sec.thrust_fx = 0.0
+        sec.hull_g_load = 0.0
+        w.sector = sec
+        return
+    }
+
+    let com = compute_com(w)
+    let mass_factor = (22.0 / (16.0 + com.total_mass)).to_f32()
+    let fwd_x = std.f64.cos(sec.heading_rad.to_f64()).to_f32()
+    let fwd_y = std.f64.sin(sec.heading_rad.to_f64()).to_f32()
+
+    let com_bias_y = ((com.y - (DECK_ROWS.to_f64() * 0.5)) * 0.14).to_f32()
+    let torque_bias = if !com.safe_launch && sec.throttle > 0.05 { com_bias_y * sec.throttle } else { 0.0 }
+    sec.ang_vel = sec.ang_vel + (sec.turn_in * 4.2 + torque_bias) * dt
+    sec.ang_vel = sec.ang_vel * (1.0 - dt * 3.6)
+    sec.heading_rad = sec.heading_rad + sec.ang_vel * dt
+
+    let thrust_accel: f32 = 165.0 * mass_factor
+    let ax = fwd_x * sec.throttle * thrust_accel
+    let ay = fwd_y * sec.throttle * thrust_accel
+    sec.vx = sec.vx + ax * dt
+    sec.vy = sec.vy + ay * dt
+
+    if sec.rcs_brake {
+        let spd = std.f64.sqrt((sec.vx * sec.vx + sec.vy * sec.vy).to_f64()).to_f32()
+        let decel: f32 = 150.0 * dt
+        if spd <= decel {
+            sec.vx = 0.0
+            sec.vy = 0.0
+            sec.rcs_brake = false
+        } else if spd > 0.001 {
+            sec.vx = sec.vx - (sec.vx / spd) * decel
+            sec.vy = sec.vy - (sec.vy / spd) * decel
+        }
+    } else {
+        let spd = std.f64.sqrt((sec.vx * sec.vx + sec.vy * sec.vy).to_f64()).to_f32()
+        if spd > 210.0 {
+            sec.vx = sec.vx * (210.0 / spd)
+            sec.vy = sec.vy * (210.0 / spd)
+        }
+    }
+
+    sec.ship_x = sec.ship_x + sec.vx * dt
+    sec.ship_y = sec.ship_y + sec.vy * dt
+
+    if sec.ship_x < -420.0 { sec.ship_x = -420.0; sec.vx = sec.vx.abs() * 0.4 }
+    if sec.ship_x > 420.0 { sec.ship_x = 420.0; sec.vx = -sec.vx.abs() * 0.4 }
+    if sec.ship_y < -230.0 { sec.ship_y = -230.0; sec.vy = sec.vy.abs() * 0.4 }
+    if sec.ship_y > 230.0 { sec.ship_y = 230.0; sec.vy = -sec.vy.abs() * 0.4 }
+
+    sec.thrust_fx = if sec.throttle.abs() > 0.05 { sec.throttle.abs() } else { sec.thrust_fx * (1.0 - dt * 5.0) }
+    sec.hull_g_load = (ax * ax + ay * ay) * 0.0001
+    if sec.hull_g_load > 0.5 && !com.safe_launch {
+        apply_deck_g_impulse(mut w, -sec.throttle * 0.4, torque_bias * 0.6)
+    }
+
+    // Ion-Nebula stealth zone centered at (-250, -125), radius 115 m!
+    let ndx = sec.ship_x - (-250.0)
+    let ndy = sec.ship_y - (-125.0)
+    let ndist = std.f64.sqrt((ndx * ndx + ndy * ndy).to_f64()).to_f32()
+    sec.nebula_stealth = if ndist < 115.0 { 1.0 - (ndist / 115.0) } else { 0.0 }
+
+    // CPC Patrol Corvette orbits around Kestrel Station (`r = 165 m`): hails player if scanned outside Nebula!
+    let px = (std.f64.cos(sec.patrol_angle.to_f64()) * 165.0).to_f32()
+    let py = (std.f64.sin(sec.patrol_angle.to_f64()) * 115.0).to_f32()
+    let pdx = sec.ship_x - px
+    let pdy = sec.ship_y - py
+    let pdist = std.f64.sqrt((pdx * pdx + pdy * pdy).to_f64()).to_f32()
+    let detect_r: f32 = if !sec.transponder_on || sec.nebula_stealth > 0.35 { 34.0 } else { 68.0 }
+    if pdist < detect_r && (w.hail.kind is .None) && (w.contract.contraband || w.wanted_stars > 0u8) && !sec.docked {
+        w.hail = CommsHailState {
+            kind: .CustomsPatrol
+            speaker: "CPC-ZOLLPATROUILLE // KREUZER VANGUARD-4"
+            body: "»MV Kestrel-7, halten Sie Position! Unsere Scanner melden Unregelmäßigkeiten im Frachtraum. Antworten Sie sofort!«"
+            dampener_excuses: 0u8
+            reward_cr: 0
+        }
+        emit_sfx(mut w, .WaveAlarm)
+    }
+
+    sec.throttle = sec.throttle * (1.0 - dt * 4.5)
+    if sec.throttle.abs() < 0.02 { sec.throttle = 0.0 }
+    sec.turn_in = sec.turn_in * (1.0 - dt * 5.5)
+    if sec.turn_in.abs() < 0.02 { sec.turn_in = 0.0 }
+
+    w.sector = sec
+}

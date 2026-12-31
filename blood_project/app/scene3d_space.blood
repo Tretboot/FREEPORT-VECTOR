@@ -1,0 +1,188 @@
+/// Real-Time 3D Outer Zoom Scenes (Calibrated Cinema Exposure, Razor-Thin Holographic Rings,
+/// Silky Volumetric Nebulae & Rich PBR Planets!):
+/// - `LOD1` (RAUM): Newtonian 3D Space Flight around Kestrel Station, Rotating 3D Planet,
+///   Derelict 3D Wreck (`Die Drift`), Volumetric Ion-Nebula & 3D CPC Patrol Corvettes!
+/// - `LOD2` (SYSTEM): 3D Star System Orbital Map (Central Star, Razor-Thin Orbit Rings, Orbiting Worlds!)
+/// - `LOD3` (STERNENKARTE): Procedural Seed 3D Galaxy Map (11 Connected Star Systems + Prim-MST/Gabriel Jump Lanes!)
+namespace fv_app
+
+/// `LOD1` (RAUM): Local 3D Sector Space around the active Star System's hub!
+pub fn render_sector_space_3d(w: fv_sim.CargoWorld) needs { Render3DHost } {
+    let t = w.sim_time_s.to_f32()
+    let sys_idx = w.flight.current_system.to_u64()
+    let sys = w.systems[if sys_idx < w.systems.len() { sys_idx } else { 0u64 }]
+
+    let sx = w.sector.ship_x * 0.085
+    let sz = w.sector.ship_y * 0.085
+    let cam_x = sx * 0.48
+    let cam_z = sz * 0.48
+    r3d_begin(
+        cam_x, 32.0, cam_z + 18.5,
+        cam_x, 0.0, cam_z,
+        44.0, t, 1.0,
+        0.62, 0.65, 0.44,
+        sys.star_r * 1.28, sys.star_g * 1.22, sys.star_b * 1.18,
+        0.10, 0.14, 0.22,
+        55.0,
+    )
+    r3d_light(0.0, 2.5, 0.0, 20.0, 0.20, 0.86, 1.0, 2.6)
+    r3d_light(sx, 1.5, sz, 11.0, 0.22, 0.86, 1.0, 1.8 + w.sector.thrust_fx * 2.5)
+    r3d_light(16.6, 1.5, -9.8, 11.0, 1.0, 0.52, 0.16, 2.0 + std.f32.sin(t * 5.0) * 0.8)
+
+    // 1. Central Rotating 3D Kestrel Orbital Station at `(0, 0, 0)` + Razor-Thin Docking Collar Ring!
+    let st_q = q_axis_angle(0.0, 1.0, 0.0, t * 0.22)
+    r3d_mesh(MESH_STATION, MAT_STATION_HULL, R3D_OPAQUE, 0.0, 0.0, 0.0, st_q, 6.2, 6.2, 6.2, 0.90, 0.94, 0.98, 1.0, 0.18, 0.78, 1.0, 0.08, 2.0, 2.0, 0.78, 0.95, 0.28, 1.2)
+    let tel = fv_sim.compute_docking_telemetry(w.sector)
+    let (dr, dg, db): (f32, f32, f32) = if tel.safe_to_dock { (0.20, 0.96, 0.55) } else { (0.20, 0.84, 1.0) }
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 0.0, 0.1, 0.0, q_id(), 14.5, 1.0, 14.5, dr, dg, db, 0.82, dr, dg, db, 0.9, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+
+    // 2. Rich Calibrated Rotating 3D PBR Planet (`Vespera-IV` / `Ferrum-Prime` / `Nyxia-IX`!)
+    let p_mat = sys.planet_mat.to_u32()
+    r3d_mesh(MESH_SPHERE, p_mat, R3D_NO_SHADOW_CAST, 21.0, -7.0, 13.0, q_axis_angle(0.15, 1.0, 0.0, t * 0.07), 18.5, 18.5, 18.5, 0.96, 0.94, 0.92, 1.0, 0.28, 0.76, 1.0, 0.0, 1.0, 1.0, 0.92, 0.05, 0.48, 0.0)
+
+    // 3. Tumbling 3D Derelict Wreck (`Die Drift`) at `(16.6, 0, -9.8)` + Razor-Thin Amber Beacon Ring!
+    let wq = q_euler(t * 0.25, t * 0.17, 0.42)
+    r3d_mesh(MESH_KESTREL, MAT_WRECK_RUST, R3D_OPAQUE, 16.6, 0.0, -9.8, wq, 2.4, 2.4, 2.4, 0.90, 0.80, 0.70, 1.0, 1.0, 0.48, 0.12, if w.sector.wreck_salvaged { 0.02 } else { 0.12 }, 2.0, 2.0, 0.92, 0.55, 0.22, 0.5)
+    if !w.sector.wreck_salvaged {
+        r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 16.6, 0.2, -9.8, q_id(), 6.2, 1.0, 6.2, 1.0, 0.66, 0.18, 0.80, 1.0, 0.66, 0.18, 0.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    }
+
+    // 4. Silky Volumetric 3D Ion-Nebula Stealth Zone at `(-21.2, 0, -10.6)`!
+    for k in 0..7 {
+        let fk = k.to_f32()
+        let a = fk * 0.92 + t * 0.08
+        let ox = std.f32.cos(a) * (2.6 + (fk % 3.0) * 2.2)
+        let oz = std.f32.sin(a) * (2.4 + (fk % 2.0) * 2.4)
+        let cr: f32 = if (k % 2) == 0 { 0.14 } else { 0.46 }
+        let cg: f32 = if (k % 2) == 0 { 0.58 } else { 0.28 }
+        r3d_glow_orb(-21.2 + ox, -1.0 + (fk % 3.0) * 0.7, -10.6 + oz, 7.2 + (fk % 2.0) * 2.8, cr, cg, 0.95, 0.36)
+    }
+
+    // 5. Orbiting 3D CPC Patrol Corvette with Soft Translucent Volumetric Scanner Cone!
+    let pa = w.sector.patrol_angle
+    let px = std.f32.cos(pa) * 14.0
+    let pz = std.f32.sin(pa) * 9.8
+    let pyaw = -pa
+    r3d_mesh(MESH_CPC_VANGUARD, MAT_CPC_WARSHIP, R3D_OPAQUE, px, 0.4, pz, q_euler(pyaw, 0.0, -0.22), 2.1, 2.1, 2.1, 0.94, 0.90, 0.94, 1.0, 1.0, 0.22, 0.34, 0.14, 1.0, 1.0, 0.72, 0.95, 0.35, 1.0)
+    let scan_x = px - std.f32.sin(pa) * 4.2
+    let scan_z = pz + std.f32.cos(pa) * 4.2
+    r3d_mesh(MESH_CONE, 0u32, R3D_VFX_PLUME, scan_x, 0.2, scan_z, q_euler(pyaw, -1.5708, 0.0), 4.6, 7.4, 4.6, 1.0, 0.18, 0.30, 0.52, 1.0, 0.18, 0.30, 0.4, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+
+    // 6. Hero 3D MV Kestrel-7 (Full Exterior Hull Sealed!) + Razor-Thin Transponder Ring & Plume!
+    let h_yaw = 1.5708 - w.sector.heading_rad
+    let bank = -w.sector.ang_vel * 0.28
+    r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, sx, 0.3, sz, q_euler(h_yaw, 0.0, bank), 1.95, 1.95, 1.95, 0.96, 0.95, 0.92, 1.0, 0.22, 0.86, 1.0, 0.06, 2.0, 2.0, 0.78, 0.85, 0.32, 0.8)
+    if w.sector.transponder_on {
+        r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, sx, 0.05, sz, q_id(), 4.6, 1.0, 4.6, 0.22, 0.88, 1.0, 0.72, 0.22, 0.88, 1.0, 0.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    }
+    let fx = std.f32.cos(w.sector.heading_rad)
+    let fz = std.f32.sin(w.sector.heading_rad)
+    let pl_len = 1.4 + w.sector.thrust_fx * 4.2
+    r3d_beam(sx - fx * 1.9, 0.3, sz - fz * 1.9, sx - fx * (2.2 + pl_len), 0.3, sz - fz * (2.2 + pl_len), 0.50 + w.sector.thrust_fx * 0.35, 0.22, 0.88, 1.0, 0.88)
+
+    if w.sector.vx.abs() + w.sector.vy.abs() > 2.0 {
+        r3d_beam(sx, 0.35, sz, sx + w.sector.vx * 0.085, 0.35, sz + w.sector.vy * 0.085, 0.12, 0.24, 0.95, 0.62, 0.65)
+    }
+}
+
+/// `LOD2` (SYSTEM): 3D Star System Orbital Map with Razor-Thin Orbit Rings & Rich PBR Planets!
+pub fn render_star_system_3d(w: fv_sim.CargoWorld) needs { Render3DHost } {
+    let t = w.sim_time_s.to_f32()
+    let sys_idx = w.flight.current_system.to_u64()
+    let sys = w.systems[if sys_idx < w.systems.len() { sys_idx } else { 0u64 }]
+
+    r3d_begin(0.0, 26.0, 28.0, 0.0, 0.0, 0.0, 42.0, t, 1.0, 0.1, 0.9, 0.2, 0.35, 0.40, 0.48, 0.12, 0.16, 0.24, 65.0)
+    r3d_light(0.0, 0.5, 0.0, 68.0, sys.star_r, sys.star_g, sys.star_b, 3.8)
+
+    // Glowing Central Star & Silky Volumetric Solar Corona!
+    r3d_mesh(MESH_SPHERE, MAT_PLANET_FERRUM, R3D_NO_SHADOW_CAST, 0.0, 0.0, 0.0, q_axis_angle(0.0, 1.0, 0.0, t * 0.12), 4.2, 4.2, 4.2, sys.star_r, sys.star_g, sys.star_b, 1.0, sys.star_r, sys.star_g * 0.85, sys.star_b * 0.45, 0.95, 1.0, 1.0, 0.9, 0.0, 0.5, 0.0)
+    r3d_glow_orb(0.0, 0.0, 0.0, 9.2 + std.f32.sin(t * 2.2) * 0.35, sys.star_r, sys.star_g * 0.72, sys.star_b * 0.35, 0.78)
+
+    // 3 Razor-Thin Holographic 3D Orbital Rings + Rich Calibrated PBR Planets & Station!
+    let radii = [8.5f32, 14.5f32, 20.5f32]
+    let mats = [MAT_PLANET_FERRUM, sys.planet_mat.to_u32(), MAT_PLANET_NYX]
+    let speeds = [0.22f32, 0.13f32, 0.08f32]
+    let sizes = [2.1f32, 3.4f32, 2.7f32]
+
+    for i in 0..3 {
+        let r = radii[i]
+        r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 0.0, 0.0, 0.0, q_id(), r * 2.0, 1.0, r * 2.0, 0.22, 0.74, 1.0, 0.55, 0.22, 0.74, 1.0, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        let ang = t * speeds[i] + i.to_f32() * 2.15
+        let px = std.f32.cos(ang) * r
+        let pz = std.f32.sin(ang) * r
+        r3d_mesh(MESH_SPHERE, mats[i], R3D_NO_SHADOW_CAST, px, 0.0, pz, q_axis_angle(0.1, 1.0, 0.0, t * 0.35), sizes[i], sizes[i], sizes[i], 0.96, 0.94, 0.92, 1.0, 0.24, 0.75, 1.0, 0.0, 1.0, 1.0, 0.9, 0.05, 0.45, 0.0)
+        if i == 1 {
+            r3d_mesh(MESH_STATION, MAT_STATION_HULL, R3D_OPAQUE, px + 2.8, 0.7, pz + 1.6, q_axis_angle(0.0, 1.0, 0.0, t * 0.4), 1.55, 1.55, 1.55, 0.92, 0.96, 1.0, 1.0, 0.20, 0.86, 1.0, 0.14, 1.0, 1.0, 0.75, 0.95, 0.3, 1.2)
+        }
+    }
+
+    // MV Kestrel-7 Live Ship Marker & Autopilot Cruise Vector (`ship_pos_au` -> `destination_au`)!
+    let ship_r = 5.5 + (w.flight.ship_pos_au.to_f32() / 2.2) * 15.0
+    let dst_r = 5.5 + (w.flight.destination_au.to_f32() / 2.2) * 15.0
+    let sa: f32 = 0.65
+    let mx = std.f32.cos(sa) * ship_r
+    let mz = std.f32.sin(sa) * ship_r
+    r3d_mesh(MESH_KESTREL, MAT_KESTREL_HULL, R3D_OPAQUE, mx, 0.6, mz, q_euler(-sa, 0.0, 0.0), 1.6, 1.6, 1.6, 0.96, 0.96, 0.94, 1.0, 0.22, 0.90, 1.0, 0.15, 1.0, 1.0, 0.7, 0.9, 0.35, 0.8)
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, mx, 0.6, mz, q_id(), 3.6, 1.0, 3.6, 0.22, 0.94, 1.0, 0.90, 0.22, 0.94, 1.0, 0.9, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    if w.flight.autopilot_cruising {
+        let dx = std.f32.cos(sa) * dst_r
+        let dz = std.f32.sin(sa) * dst_r
+        r3d_beam(mx, 0.6, mz, dx, 0.6, dz, 0.22, 0.24, 0.96, 0.62, 0.90)
+        r3d_glow_orb(dx, 0.6, dz, 1.4, 0.24, 0.96, 0.62, 0.85)
+    }
+}
+
+/// `LOD3` (STERNENKARTE): Procedural Seed 3D Galaxy Map with Razor-Thin Grids & Vivid Colored Stars!
+pub fn render_galaxy_map_3d(w: fv_sim.CargoWorld) needs { Render3DHost } {
+    let t = w.sim_time_s.to_f32()
+    let yaw = std.f32.sin(t * 0.12) * 0.12
+    let eye_x = std.f32.sin(yaw) * 14.0
+    let eye_z = 11.5 + std.f32.cos(yaw) * 2.5
+    r3d_begin(eye_x, 14.8, eye_z, 0.0, 0.0, 0.0, 44.0, t, 1.0, 0.2, 0.9, 0.3, 0.55, 0.65, 0.85, 0.14, 0.18, 0.28, 40.0)
+    r3d_light(0.0, 4.0, 0.0, 32.0, 0.45, 0.72, 1.0, 2.2)
+
+    // Razor-thin holographic galactic coordinate grid rings + soft volumetric galactic core nebula!
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 0.0, -0.8, 0.0, q_id(), 14.5, 1.0, 14.5, 0.16, 0.52, 0.88, 0.45, 0.16, 0.52, 0.88, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 0.0, -0.8, 0.0, q_id(), 8.8,  1.0, 8.8,  0.18, 0.58, 0.92, 0.48, 0.18, 0.58, 0.92, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, 0.0, -0.8, 0.0, q_id(), 4.2,  1.0, 4.2,  0.22, 0.64, 0.95, 0.42, 0.22, 0.64, 0.95, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    r3d_glow_orb(0.0, -1.2, 0.0, 9.5, 0.18, 0.36, 0.85, 0.36)
+
+    // Prim-MST + Gabriel 3D Jump Lanes connecting unlocked star systems!
+    for l in w.jump_lanes {
+        let sa = w.systems[l.a.to_u64()]
+        let sb = w.systems[l.b.to_u64()]
+        if !sa.unlocked || !sb.unlocked { continue }
+        let is_adj = l.a == w.flight.current_system || l.b == w.flight.current_system
+        let is_sel = (l.a == w.flight.current_system && l.b == w.flight.selected_system) ||
+                     (l.b == w.flight.current_system && l.a == w.flight.selected_system)
+        let (lr, lg, lb, lw): (f32, f32, f32, f32) = if is_sel {
+            (0.24, 0.98, 0.62, 0.22)
+        } else if is_adj {
+            (0.24, 0.88, 1.0, 0.14)
+        } else {
+            (0.32, 0.56, 0.86, 0.08)
+        }
+        r3d_beam(sa.gx, sa.gy, sa.gz, sb.gx, sb.gy, sb.gz, lw, lr, lg, lb, if is_sel { 0.95 } else if is_adj { 0.80 } else { 0.48 })
+    }
+
+    // Vivid Colored 3D Star System Nodes + Razor-Thin Tactical Halos!
+    for s in w.systems {
+        if !s.unlocked { continue }
+        let is_cur = s.id == w.flight.current_system
+        let is_sel = s.id == w.flight.selected_system
+        let is_tgt = w.contract.active && w.contract.target_sys == s.id
+        let rad: f32 = if is_cur { 0.82 } else if is_sel { 0.78 } else if s.is_secret { 0.74 } else { 0.58 }
+        // Rich vivid colored star core (not blown out to white!) + silky volumetric corona!
+        r3d_mesh(MESH_SPHERE, 0u32, R3D_NO_SHADOW_CAST, s.gx, s.gy, s.gz, q_id(), rad, rad, rad, s.star_r, s.star_g, s.star_b, 1.0, s.star_r, s.star_g, s.star_b, 0.75, 1.0, 1.0, 0.8, 0.0, 0.4, 0.0)
+        r3d_glow_orb(s.gx, s.gy, s.gz, rad * 2.8, s.star_r, s.star_g, s.star_b, 0.68)
+        if is_cur {
+            r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, s.gx, s.gy, s.gz, q_axis_angle(0.0, 1.0, 0.0, t), 1.95, 1.0, 1.95, 0.22, 0.94, 1.0, 0.95, 0.22, 0.94, 1.0, 1.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        }
+        if is_sel && !is_cur {
+            r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, s.gx, s.gy, s.gz, q_axis_angle(0.0, 1.0, 0.0, -t * 1.5), 1.85, 1.0, 1.85, 1.0, 0.78, 0.22, 0.95, 1.0, 0.78, 0.22, 1.1, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        }
+        if is_tgt {
+            r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, s.gx, s.gy + 0.35, s.gz, q_id(), 1.45, 1.0, 1.45, 0.22, 0.96, 0.56, 0.90, 0.22, 0.96, 0.56, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+        }
+    }
+}

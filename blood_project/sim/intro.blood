@@ -1,0 +1,70 @@
+/// Real-Time 3D Director's Cut Intro state machine (24.0 s, 7 shots synced to freeport_fm_menu_01.mod).
+/// Seamlessly transitions from Shot 7's re-entry impact directly into playable 3D cargo chaos!
+namespace fv_sim
+
+pub const INTRO_DURATION_S: f32 = 24.0
+
+pub fn default_intro_state(start_active: bool) -> IntroState {
+    IntroState {
+        active: start_active
+        t_s: 0.0
+        duration_s: INTRO_DURATION_S
+        shot: 1u8
+        crash_triggered: false
+    }
+}
+
+pub fn intro_shot_for_time(t_s: f32) -> u8 {
+    if t_s < 6.5 { return 1u8 }  // 3D Title Shatter + CPC Armada Pan -> Kestrel Station (ZERO clipping!)
+    if t_s < 9.5 { return 2u8 }  // Inside MV Kestrel-7 Cockpit: Nova boarding & Canopy Seal
+    if t_s < 12.5 { return 3u8 } // Hangar Bay 7 Blast Doors Open & Emergency Liftoff
+    if t_s < 16.5 { return 4u8 } // Running CPC Blockade Gauntlet & CPC-Aegis Cruiser Splitting in Half
+    if t_s < 19.0 { return 5u8 } // Cockpit FTL Spool & Hyperspace Star-Streaks
+    if t_s < 21.5 { return 6u8 } // Arrival in Kestrel-Rand past 3D Vespera-IV & Re-Entry Impact
+    7u8                          // Seamless Dive into 3D Cargo Bay with Live Tumbling Rigid-Body Crates!
+}
+
+pub fn intro_caption(shot: u8) -> str {
+    match shot {
+        1u8 => "KESTREL-RAND // CPC-BLOCKADEFLOTTE GREIFT KESTREL STATION AN"
+        2u8 => "MV KESTREL-7 // CAPTAIN NOVA ÜBERNIMMT DAS COCKPIT"
+        3u8 => "HANGAR-TOR 7 // NOTSTART UNTER FEINDLICHEM FEUER!"
+        4u8 => "DURCHBRUCH! CPC-AEGIS SCHWERER KREUZER ZERBRICHT IM KREUZFEUER!"
+        5u8 => "HYPERRAUM-ANTRIEB ZÜNDET — NOTSPRUNG IN DEN RANDSEKTOR!"
+        6u8 => "ANKUNFT BEI VESPERA-IV — SCHWERE TURBULENZEN IM FRACHTRAUM!"
+        _ => "FRACHTDECK UNGESICHERT! STABILISIERE DEN SCHWERPUNKT (CoM)!"
+    }
+}
+
+pub fn start_realtime_intro(mut w: CargoWorld) {
+    w.intro = default_intro_state(true)
+    w.flight.zoom_log = 0.12
+    w.paused = false
+}
+
+pub fn skip_realtime_intro(mut w: CargoWorld) {
+    w.intro.active = false
+    w.intro.t_s = w.intro.duration_s
+    w.flight.zoom_log = 0.12
+    if !w.intro.crash_triggered {
+        w.intro.crash_triggered = true
+        let _ = trigger_thrust_impulse(mut w)
+    }
+}
+
+pub fn step_intro(mut w: CargoWorld, dt_s: f64) {
+    if !w.intro.active { return }
+    let next_t = w.intro.t_s + dt_s.to_f32()
+    w.intro.t_s = next_t
+    let s = intro_shot_for_time(next_t)
+    w.intro.shot = s
+    // Right as Shot 7 dives into the cargo bay, fire a real 3D crash impulse so crates visibly tumble!
+    if s == 7u8 && !w.intro.crash_triggered {
+        w.intro.crash_triggered = true
+        let _ = trigger_thrust_impulse(mut w)
+    }
+    if next_t >= w.intro.duration_s {
+        w.intro.active = false
+        w.flight.zoom_log = 0.12
+    }
+}

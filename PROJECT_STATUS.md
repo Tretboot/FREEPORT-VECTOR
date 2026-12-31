@@ -1,7 +1,7 @@
 # PROJECT STATUS & TODO – FREEPORT VECTOR
 
-**Stand:** 2026-12-28  
-**Aktuelle Phase:** **v0.1.2 FINAL (verifiziert & release-bereit) — Prozedurale Seed-Galaxie & Geheimsektoren, Dynamische Crew-Geschichten, Save/Load (`F5`/`F9`), Raumkampf + Schilde + Polizei-vs.-Piraten-Jagden, Volumetrische Nebel-Shader & GTA-Verstecken, begehbare Schleuse + Tür-Verriegelung + Progressions-Beamen, bunte 3D-Freizeit-Module + Drag-&-Drop-Bau + Freeform-Lackierung, Specular/Transponder-Strobes, echte 3D-Blender-Star-Wars-Landecutscene + Doppler-Audio, 11 neu komponierte Amiga-MODs, MU/TH/UR-6000-CRT-Handbuch (`[H]`) + 4-Seiten-PDF-Handbuch & `AGENT_EXTENSION_GUIDE.md`; 65/65 `pytest` grün** (siehe auch [HANDOFF.md](HANDOFF.md), [AGENTS.md](AGENTS.md) & [docs/architecture/AGENT_EXTENSION_GUIDE.md](docs/architecture/AGENT_EXTENSION_GUIDE.md))
+**Stand:** 2026-12-31  
+**Aktuelle Phase:** **v0.1.2 FINAL (Godot 4.7.2, 65/65 `pytest` grün) + `v0.2.0-blood-poc.1` Pure-Blood 0.0.23 Real-Time 3D PoC (`blood_project/`, Win64 + Linux-x86-64-ELF64, 0 AVX, `10/10` Pure-Blood-Tests grün, `wgpu-native v29` 3D PBR ~95 FPS auf GTX 1080, 19 ComfyUI-3D-PBR-Textursets, 7-Shot-Echtzeit-Intro, 3D-Kistenphysik, 4-Stufen-Zoom `SCHIFF→RAUM→SYSTEM→STERNENKARTE`, 11 Original-`.mod`-Tracks)** — siehe [blood_project/LEARNINGS_AND_HANDOFF.md](blood_project/LEARNINGS_AND_HANDOFF.md) & [HANDOFF.md](HANDOFF.md).
 
 ---
 

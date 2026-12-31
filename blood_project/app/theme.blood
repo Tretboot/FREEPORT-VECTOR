@@ -1,0 +1,35 @@
+/// FREEPORT VECTOR V3 Avionics Color Palette & Typography helpers for `pkg/ui`.
+namespace fv_app
+
+pub const FACE_TITLE: u8 = 20u8
+pub const FACE_MONO: u8 = 21u8
+
+pub fn c_bg() -> ui.Color { ui.Color.srgb(4u8, 7u8, 14u8, 1.0) }
+pub fn c_panel() -> ui.Color { ui.Color.srgb(12u8, 18u8, 30u8, 1.0) }
+pub fn c_panel_alt() -> ui.Color { ui.Color.srgb(8u8, 13u8, 22u8, 1.0) }
+pub fn c_bevel() -> ui.Color { ui.Color.srgb(18u8, 28u8, 45u8, 1.0) }
+pub fn c_line() -> ui.Color { ui.Color.srgb(36u8, 56u8, 86u8, 1.0) }
+pub fn c_line_hi() -> ui.Color { ui.Color.srgb(68u8, 102u8, 150u8, 1.0) }
+pub fn c_hull_metal() -> ui.Color { ui.Color.srgb(62u8, 78u8, 104u8, 1.0) }
+pub fn c_brass() -> ui.Color { ui.Color.srgb(176u8, 146u8, 82u8, 1.0) }
+pub fn c_text() -> ui.Color { ui.Color.srgb(228u8, 238u8, 255u8, 1.0) }
+pub fn c_muted() -> ui.Color { ui.Color.srgb(142u8, 168u8, 206u8, 1.0) }
+
+pub fn c_cyan() -> ui.Color { ui.Color.srgb(34u8, 227u8, 255u8, 1.0) }
+pub fn c_cyan_dim() -> ui.Color { ui.Color.srgb(34u8, 227u8, 255u8, 0.22) }
+pub fn c_amber() -> ui.Color { ui.Color.srgb(255u8, 164u8, 36u8, 1.0) }
+pub fn c_amber_dim() -> ui.Color { ui.Color.srgb(255u8, 164u8, 36u8, 0.24) }
+pub fn c_crimson() -> ui.Color { ui.Color.srgb(235u8, 64u8, 92u8, 1.0) }
+pub fn c_crimson_dim() -> ui.Color { ui.Color.srgb(235u8, 64u8, 92u8, 0.28) }
+pub fn c_green() -> ui.Color { ui.Color.srgb(48u8, 232u8, 132u8, 1.0) }
+pub fn c_green_dim() -> ui.Color { ui.Color.srgb(48u8, 232u8, 132u8, 0.22) }
+pub fn c_violet() -> ui.Color { ui.Color.srgb(184u8, 107u8, 255u8, 1.0) }
+pub fn c_steel() -> ui.Color { ui.Color.srgb(112u8, 134u8, 166u8, 1.0) }
+
+pub fn f_title(pt: f32) -> ui.Font {
+    ui.Font { size_pt: pt, face: FACE_TITLE, explicit_face: true, ..ui.Font {} }
+}
+
+pub fn f_mono(pt: f32) -> ui.Font {
+    ui.Font { size_pt: pt, face: FACE_MONO, explicit_face: true, tabular_digits: true, ..ui.Font {} }
+}

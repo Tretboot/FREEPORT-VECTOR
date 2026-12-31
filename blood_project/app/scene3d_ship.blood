@@ -1,0 +1,322 @@
+/// Real-Time 3D Near-Top-Down Ship Interior Renderer (`LOD0` — SCHIFF, ~15° pitch, NOT isometric!).
+/// Renders the sculpted 14×8 MV Kestrel-7 cutaway in full Cook-Torrance GGX PBR with real cast shadows:
+/// - Detailed ComfyUI PBR cargo floors, armored hull walls, animated sliding bulkhead blast doors,
+///   cockpit console, glowing cyan fusion reactor, aft ion drives, and smooth roof-closing transition!
+/// - True 3D rigid-body crates/barrels/turrets tumbling, bouncing & rotating by live 3D quaternions!
+/// - Lively 3D articulated crew & bots walking, welding sparks with dynamic lights, and fighting boarders!
+namespace fv_app
+
+// World coordinate mapping: tile `(col, row)` center sits at X = `col - 6.5`, Z = `row - 3.5`, Y = `0.0` (deck top)
+pub fn tile_to_wx(col_f: f32) -> f32 { col_f - 7.0 }
+pub fn tile_to_wz(row_f: f32) -> f32 { row_f - 4.0 }
+
+pub fn wx_to_col(wx: f32) -> i64 { std.f64.floor((wx + 7.0).to_f64()).to_i64() }
+pub fn wz_to_row(wz: f32) -> i64 { std.f64.floor((wz + 4.0).to_f64()).to_i64() }
+
+/// Emits the near-top-down 3D camera + entire live MV Kestrel-7 interior scene into the GPU!
+pub fn render_ship_interior_3d(
+    w: fv_sim.CargoWorld,
+    selected: Option<fv_sim.TilePos>,
+    hover: Option<fv_sim.TilePos>,
+    is_intro_dive: bool,
+    intro_u: f32,
+) needs { Render3DHost } {
+    let t = w.sim_time_s.to_f32()
+    let lod = fv_sim.evaluate_lod_visibility(w.flight.zoom_log)
+    let zf = (w.flight.zoom_log / fv_sim.ZOOM_INTERIOR_MAX).to_f32()
+    let zf_c = if zf < 0.0 { 0.0 } else if zf > 1.0 { 1.0 } else { zf }
+
+    // Near-top-down (~15° pitch — NOT isometric!): reads crisp like top-down 2D while showing
+    // authentic 3D walls, crate sides, bevels, cast shadows, and crates genuinely tumbling in 3D!
+    let base_h: f32 = 12.2 + zf_c * 6.5
+    let base_z: f32 = 3.25 + zf_c * 2.2
+    let eye_x: f32 = if is_intro_dive { -3.5 * (1.0 - intro_u) } else { 0.0 }
+    let eye_y: f32 = if is_intro_dive { 21.0 - intro_u * 8.8 } else { base_h }
+    let eye_z: f32 = if is_intro_dive { 7.8 - intro_u * 4.55 } else { base_z }
+    // Subtle camera rumble during engine burn `[G] SCHUB!` or explosions!
+    let shake: f32 = if w.engine_burn_s > 0.0 { std.f32.sin(t * 48.0) * 0.14 * w.engine_burn_s } else { 0.0 }
+
+    r3d_begin(
+        eye_x + shake, eye_y, eye_z + shake * 0.5,
+        0.0, 0.25, 0.0,
+        40.0, t, 0.0,
+        0.26, 0.92, 0.28,
+        1.75, 1.80, 1.92,
+        0.16, 0.22, 0.30,
+        11.5,
+    )
+
+    // Dynamic Ship Interior Point Lights (up to 16 real-time lights!)
+    let react_pulse = 3.8 + std.f32.sin(t * 3.8) * 0.8
+    r3d_light(tile_to_wx(w.reactor.col.to_f32() + 0.5), 1.4, tile_to_wz(w.reactor.row.to_f32() + 0.5), 7.5, 0.18, 0.88, 1.0, react_pulse)
+    // Warm overhead cargo-bay floodlights
+    r3d_light(-1.6, 3.6, -1.2, 8.5, 1.00, 0.86, 0.68, 3.2)
+    r3d_light( 1.6, 3.6,  1.2, 8.5, 0.78, 0.90, 1.00, 3.0)
+    // Stern Airlock red warning beacon (pulses bright when wave is active!)
+    let air_int = if w.boarders.len() > 0u64 || w.alert_flash > 0.1 { 5.2 + std.f32.sin(t * 10.0) * 2.0 } else { 2.0 }
+    r3d_light(tile_to_wx(0.5), 1.5, tile_to_wz(3.5), 6.2, 1.0, 0.20, 0.30, air_int)
+    // Cockpit warm amber instrument light
+    r3d_light(tile_to_wx(12.6), 1.4, tile_to_wz(3.5), 5.5, 1.0, 0.72, 0.28, 2.8)
+    // Stern Ion Engine Burn blue light!
+    if w.engine_burn_s > 0.02 {
+        r3d_light(-7.9, 0.8, 0.0, 11.0, 0.22, 0.88, 1.0, 4.5 + w.engine_burn_s * 5.0)
+    }
+    // Dynamic welding spark / laser / explosion lights!
+    for bl in w.blasts {
+        let f = bl.ttl_s / bl.max_ttl_s
+        r3d_light(tile_to_wx(bl.x), 1.2, tile_to_wz(bl.y), 9.0, 1.0, 0.56, 0.18, f * 12.0)
+    }
+    for u in w.crew {
+        if u.activity is .RightingCrate || u.activity is .Repairing {
+            r3d_light(tile_to_wx(u.work_x), 0.9, tile_to_wz(u.work_y), 4.2, 0.28, 0.92, 1.0, 3.4 + std.f32.sin(t * 28.0) * 1.4)
+        } else if u.flash_s > 0.02 {
+            r3d_light(tile_to_wx(u.x), 0.9, tile_to_wz(u.y), 4.0, 1.0, 0.78, 0.35, 3.8)
+        }
+    }
+
+    // 1. Exterior Structural Hull Silhouette Under-Frame, Stub Wings & Aft Ion Engines!
+    r3d_box(MAT_KESTREL_HULL, -7.45, -0.15, -1.65, 1.15, 0.75, 1.25, 0.72, 0.78, 0.88, 1.0, 1.0)
+    r3d_box(MAT_KESTREL_HULL, -7.45, -0.15,  1.65, 1.15, 0.75, 1.25, 0.72, 0.78, 0.88, 1.0, 1.0)
+    // Port & Starboard swept exterior hull wing fins visible outside the cutaway!
+    r3d_box(MAT_KESTREL_HULL, -2.0, -0.35, -4.65, 5.2, 0.32, 1.2, 0.82, 0.86, 0.92, 2.0, 1.0)
+    r3d_box(MAT_KESTREL_HULL, -2.0, -0.35,  4.65, 5.2, 0.32, 1.2, 0.82, 0.86, 0.92, 2.0, 1.0)
+    // Forward tapered armored cockpit prow
+    r3d_mesh(MESH_WEDGE, MAT_KESTREL_HULL, R3D_OPAQUE, 7.45, 0.15, 0.0, q_euler(-1.5708, 0.0, 0.0), 1.9, 0.75, 1.15, 0.90, 0.94, 0.98, 1.0, 0.18, 0.74, 1.0, 0.18, 1.0, 1.0, 0.7, 0.85, 0.3, 0.8)
+    // Silky volumetric blue ion thruster exhaust cones at stern (soft fade, zero solid white triangle!)
+    let burn_scale: f32 = 1.6 + w.engine_burn_s * 3.8
+    r3d_mesh(MESH_CONE, 0u32, R3D_VFX_PLUME, -8.1 - burn_scale * 0.42, -0.05, -1.65, q_euler(0.0, 0.0, 1.5708), 0.85, burn_scale, 0.85, 0.16, 0.72, 1.0, 0.92, 0.22, 0.88, 1.0, 0.9, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    r3d_mesh(MESH_CONE, 0u32, R3D_VFX_PLUME, -8.1 - burn_scale * 0.42, -0.05,  1.65, q_euler(0.0, 0.0, 1.5708), 0.85, burn_scale, 0.85, 0.16, 0.72, 1.0, 0.92, 0.22, 0.88, 1.0, 0.9, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+
+    // 2. Sculpted 14x8 Hull Deck Floor Tiles + Armored Exterior Cutaway Walls!
+    for r in 0..fv_sim.DECK_ROWS {
+        for c in 0..fv_sim.DECK_COLS {
+            let p = fv_sim.tile(c, r)
+            if !fv_sim.tile_in_hull(p) { continue }
+            let wx = tile_to_wx(c.to_f32() + 0.5)
+            let wz = tile_to_wz(r.to_f32() + 0.5)
+            let room = fv_sim.room_at(p)
+            let mat = match room {
+                .CargoHold => MAT_DECK_DIRTY
+                .CockpitGlass => MAT_BRIDGE_CONSOLE
+                _ => MAT_DECK_CORRIDOR
+            }
+            let (tr, tg, tb): (f32, f32, f32) = match room {
+                .SternAirlock => (0.88, 0.78, 0.80)
+                .CargoHold => (0.94, 0.96, 1.00)
+                .ReactorBridge => (0.84, 0.94, 1.00)
+                .CockpitGlass => (0.90, 0.98, 1.00)
+                _ => (0.9, 0.9, 0.9)
+            }
+            // Floor slab (`y = -0.15..0.0`, top surface exactly at `y = 0.0`!)
+            r3d_mesh(MESH_BOX, mat, R3D_NO_SHADOW_CAST, wx, -0.12, wz, q_id(), 0.985, 0.24, 0.985, tr, tg, tb, 1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 0.05, 0.65)
+
+            // Armored 3D outer cutaway walls wherever an adjacent tile is outside the hull!
+            let wall_h: f32 = 0.92
+            let wall_y: f32 = wall_h * 0.5
+            if r == 0u64 || !fv_sim.tile_in_hull(fv_sim.tile(c, r - 1u64)) {
+                r3d_box(MAT_HULL_WALL, wx, wall_y, wz - 0.50, 1.06, wall_h, 0.16, 0.88, 0.92, 0.98, 1.0, 1.0)
+            }
+            if r + 1u64 >= fv_sim.DECK_ROWS || !fv_sim.tile_in_hull(fv_sim.tile(c, r + 1u64)) {
+                r3d_box(MAT_HULL_WALL, wx, wall_y, wz + 0.50, 1.06, wall_h, 0.16, 0.88, 0.92, 0.98, 1.0, 1.0)
+            }
+            if c == 0u64 || !fv_sim.tile_in_hull(fv_sim.tile(c - 1u64, r)) {
+                let is_airlock = fv_sim.tile_eq(p, w.airlock)
+                if is_airlock {
+                    r3d_mesh(MESH_BOX, MAT_BULKHEAD_DOOR, R3D_OPAQUE, wx - 0.50, wall_y, wz, q_id(), 0.18, wall_h, 1.02, 1.0, 0.65, 0.65, 1.0, 1.0, 0.18, 0.28, 0.45, 1.0, 1.0, 0.8, 1.0, 0.2, 1.0)
+                } else {
+                    r3d_box(MAT_HULL_WALL, wx - 0.50, wall_y, wz, 0.16, wall_h, 1.06, 0.88, 0.92, 0.98, 1.0, 1.0)
+                }
+            }
+            if c + 1u64 >= fv_sim.DECK_COLS || !fv_sim.tile_in_hull(fv_sim.tile(c + 1u64, r)) {
+                r3d_box(MAT_HULL_WALL, wx + 0.50, wall_y, wz, 0.16, wall_h, 1.06, 0.84, 0.92, 1.00, 1.0, 1.0)
+            }
+        }
+    }
+
+    // 3. Two Armored Interior Bulkhead Walls & Animated 3D Pneumatic Sliding Blast Doors!
+    for bh in w.bulkheads {
+        let bx = tile_to_wx((bh.col_left + 1u64).to_f32())
+        for r in 0..fv_sim.DECK_ROWS {
+            if !fv_sim.tile_in_hull(fv_sim.tile(bh.col_left, r)) || !fv_sim.tile_in_hull(fv_sim.tile(bh.col_left + 1u64, r)) { continue }
+            let wz = tile_to_wz(r.to_f32() + 0.5)
+            let is_door = r >= bh.door_row_min && r <= bh.door_row_max
+            if !is_door {
+                r3d_box(MAT_HULL_WALL, bx, 0.48, wz, 0.20, 0.96, 1.02, 0.86, 0.90, 0.98, 1.0, 1.0)
+            } else {
+                // Overhead pneumatic door frame + animated sliding blast leaves (`door_anim`: 0=open, 1=sealed!)
+                r3d_box(MAT_HULL_WALL, bx, 0.96, wz, 0.24, 0.12, 1.04, 0.78, 0.84, 0.92, 1.0, 1.0)
+                let leaf_w = 0.08 + bh.door_anim * 0.44
+                let off_z = 0.48 - leaf_w * 0.5
+                let (dr, dg, db): (f32, f32, f32) = if bh.sealed { (1.0, 0.30, 0.35) } else { (0.25, 0.92, 0.58) }
+                r3d_mesh(MESH_BOX, MAT_BULKHEAD_DOOR, R3D_OPAQUE, bx, 0.44, wz - off_z, q_id(), 0.16, 0.86, leaf_w, 0.96, 0.96, 0.96, 1.0, dr, dg, db, 0.22, 1.0, 1.0, 0.8, 1.0, 0.2, 1.0)
+                r3d_mesh(MESH_BOX, MAT_BULKHEAD_DOOR, R3D_OPAQUE, bx, 0.44, wz + off_z, q_id(), 0.16, 0.86, leaf_w, 0.96, 0.96, 0.96, 1.0, dr, dg, db, 0.22, 1.0, 1.0, 0.8, 1.0, 0.2, 1.0)
+            }
+        }
+    }
+
+    // 4. 3D Fusion Reactor Core (dark bolted containment + vivid cyan plasma ring!) & 3D Bridge Cockpit Console!
+    let rx = tile_to_wx(w.reactor.col.to_f32() + 0.5)
+    let rz = tile_to_wz(w.reactor.row.to_f32() + 0.5)
+    r3d_mesh(MESH_CYLINDER, MAT_REACTOR_CORE, R3D_OPAQUE, rx, 0.42, rz, q_axis_angle(0.0, 1.0, 0.0, t * 0.9), 0.88, 0.84, 0.88, 0.90, 0.95, 1.0, 1.0, 0.14, 0.72, 1.0, 0.16, 1.0, 1.0, 0.5, 1.0, 0.35, 1.2)
+    r3d_mesh(MESH_TORUS, MAT_REACTOR_CORE, R3D_OPAQUE, rx, 0.72, rz, q_axis_angle(0.0, 1.0, 0.0, -t * 1.6), 0.92, 0.92, 0.92, 0.75, 0.92, 1.0, 1.0, 0.18, 0.85, 1.0, 0.32, 1.0, 1.0, 0.4, 1.0, 0.35, 1.2)
+    r3d_glow_orb(rx, 0.78, rz, 0.78 + std.f32.sin(t * 4.5) * 0.08, 0.18, 0.85, 1.0, 0.65)
+
+    let brx = tile_to_wx(w.bridge.col.to_f32() + 0.5)
+    let brz = tile_to_wz(w.bridge.row.to_f32() + 0.5)
+    r3d_mesh(MESH_BOX, MAT_BRIDGE_CONSOLE, R3D_OPAQUE, brx + 0.22, 0.36, brz, q_euler(0.0, 0.0, 0.25), 0.55, 0.68, 1.35, 0.92, 0.94, 0.96, 1.0, 0.85, 0.62, 0.20, 0.08, 1.0, 1.0, 0.55, 0.8, 0.20, 1.1)
+
+    // 5. Subtle Diegetic Holographic Boarding Path & Center-of-Mass (`CoM`) Stability Ring!
+    if fv_sim.find_boarding_path(w, .None, .None) is .Some(path) {
+        let i: u64 = 0u64
+        while i + 1u64 < path.len() {
+            let a = path[i]
+            let b = path[i + 1u64]
+            r3d_beam(tile_to_wx(a.col.to_f32() + 0.5), 0.04, tile_to_wz(a.row.to_f32() + 0.5),
+                     tile_to_wx(b.col.to_f32() + 0.5), 0.04, tile_to_wz(b.row.to_f32() + 0.5),
+                     0.07, 1.0, 0.38, 0.28, 0.38)
+            i = i + 1u64
+        }
+    }
+    let com = fv_sim.compute_com(w)
+    let com_x = tile_to_wx(com.x.to_f32())
+    let com_z = tile_to_wz(com.y.to_f32())
+    let (cr, cg, cb): (f32, f32, f32) = if com.safe_launch { (0.20, 0.94, 0.55) } else { (1.0, 0.26, 0.34) }
+    r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, com_x, 0.05, com_z, q_id(), 0.78, 1.0, 0.78, cr, cg, cb, 0.85, cr, cg, cb, 0.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+
+    // Selection & Hover Tile Highlight Frames
+    if hover is .Some(hp) && fv_sim.tile_in_hull(hp) {
+        let hx = tile_to_wx(hp.col.to_f32() + 0.5)
+        let hz = tile_to_wz(hp.row.to_f32() + 0.5)
+        r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, hx, 0.04, hz, q_id(), 0.94, 1.0, 0.94, 0.22, 0.88, 1.0, 0.70, 0.22, 0.88, 1.0, 0.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    }
+    if selected is .Some(sp) && fv_sim.tile_in_hull(sp) {
+        let sx = tile_to_wx(sp.col.to_f32() + 0.5)
+        let sz = tile_to_wz(sp.row.to_f32() + 0.5)
+        r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, sx, 0.06, sz, q_id(), 1.04, 1.0, 1.04, 1.0, 0.78, 0.22, 0.90, 1.0, 0.78, 0.22, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+    }
+
+    // 6. REAL 3D RIGID-BODY CARGO CRATES, PLASMA BARRELS & SENTRY TURRETS!
+    for r in 0..fv_sim.DECK_ROWS {
+        for c in 0..fv_sim.DECK_COLS {
+            let p = fv_sim.tile(c, r)
+            let idx = fv_sim.tile_index(p)
+            let .Some(cell) = w.cells[idx] else { continue }
+            let ph = w.phys[idx]
+            let bx = tile_to_wx(c.to_f32() + 0.5 + ph.ox)
+            let bz = tile_to_wz(r.to_f32() + 0.5 + ph.oy)
+            let q = Quat3D { x: ph.qx, y: ph.qy, z: ph.qz, w: ph.qw }
+
+            match cell.kind {
+                .PlasmaBarrel => {
+                    for k in 0..cell.count {
+                        let ky = 0.36 + k.to_f32() * 0.68 + ph.oz
+                        r3d_mesh(MESH_CYLINDER, MAT_PLASMA_BARREL, R3D_OPAQUE, bx, ky, bz, q, 0.64, 0.72, 0.64, 0.98, 0.92, 0.90, 1.0, 1.0, 0.36, 0.12, 0.08, 1.0, 1.0, 0.70, 0.85, 0.22, 1.1)
+                    }
+                }
+                .TurretPod => {
+                    r3d_mesh(MESH_TURRET, MAT_TURRET_ARMOR, R3D_OPAQUE, bx, ph.oz, bz, q_mul(q, q_axis_angle(0.0, 1.0, 0.0, -1.5708 + std.f32.sin(t * 1.4 + c.to_f32()) * 0.35)), 0.96, 0.96, 0.96, 0.82, 0.90, 0.98, 1.0, 0.16, 0.82, 1.0, 0.08 + cell.tier.to_f32() * 0.05, 1.0, 1.0, 0.58, 0.95, 0.28, 1.2)
+                }
+                .SmuggleLoot => {
+                    for k in 0..cell.count {
+                        let ky = 0.36 + k.to_f32() * 0.62 + ph.oz
+                        r3d_mesh(MESH_BOX, MAT_CRATE_SMUGGLE, R3D_OPAQUE, bx, ky, bz, q, 0.78, 0.64, 0.78, 0.92, 0.88, 0.98, 1.0, 0.65, 0.25, 0.95, 0.09, 1.0, 1.0, 0.58, 0.95, 0.28, 1.3)
+                    }
+                    if cell.has_turret {
+                        let ty = cell.count.to_f32() * 0.64 + ph.oz
+                        r3d_mesh(MESH_TURRET, MAT_TURRET_ARMOR, R3D_OPAQUE, bx, ty, bz, q_axis_angle(0.0, 1.0, 0.0, -1.5708), 0.78, 0.78, 0.78, 0.84, 0.92, 0.98, 1.0, 0.18, 0.86, 1.0, 0.12, 1.0, 1.0, 0.58, 0.95, 0.28, 1.2)
+                    }
+                }
+                .Alloy => {
+                    for k in 0..cell.count {
+                        let ky = 0.38 + k.to_f32() * 0.68 + ph.oz
+                        let tint = if ph.toppled { 1.0 } else { 0.95 }
+                        let em_r: f32 = if ph.toppled { 1.0 } else { 0.0 }
+                        let em_g: f32 = if ph.toppled { 0.52 } else { 0.0 }
+                        let em_s: f32 = if ph.toppled { 0.09 } else { 0.0 }
+                        r3d_mesh(MESH_BOX, MAT_CRATE_ALLOY, R3D_OPAQUE, bx, ky, bz, q, 0.80, 0.68, 0.80, tint, 0.95, 0.93, 1.0, em_r, em_g, 0.12, em_s, 1.0, 1.0, 0.78, 0.92, 0.20, 0.7)
+                    }
+                    if cell.has_turret {
+                        let ty = cell.count.to_f32() * 0.68 + ph.oz
+                        r3d_mesh(MESH_TURRET, MAT_TURRET_ARMOR, R3D_OPAQUE, bx, ty, bz, q_axis_angle(0.0, 1.0, 0.0, -1.5708), 0.82, 0.82, 0.82, 0.85, 0.92, 0.98, 1.0, 0.18, 0.86, 1.0, 0.12, 1.0, 1.0, 0.58, 0.95, 0.28, 1.2)
+                    }
+                }
+            }
+            if ph.toppled {
+                r3d_mesh(MESH_THIN_RING, 0u32, R3D_VFX_SOLID, bx, 0.05, bz, q_id(), 0.98, 1.0, 0.98, 1.0, 0.62, 0.16, 0.85, 1.0, 0.62, 0.16, 0.8, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
+            }
+        }
+    }
+
+    // 7. Lively 3D Articulated Autonomous Wusel-Crew & Bots!
+    for u in w.crew {
+        let ux = tile_to_wx(u.x)
+        let uz = tile_to_wz(u.y)
+        let bob = std.f32.sin(u.walk_phase).abs() * 0.09
+        let tilt = std.f32.cos(u.walk_phase) * 0.10
+        let face_yaw = if u.work_x < u.x { -1.5708 } else { 1.5708 }
+        let q = q_euler(face_yaw, 0.0, tilt)
+        match u.role {
+            .CaptainNova => {
+                r3d_mesh(MESH_CREW, MAT_CREW_SUIT, R3D_OPAQUE, ux, bob, uz, q, 0.96, 0.98, 0.96, 0.34, 0.66, 0.96, 1.0, 0.18, 0.75, 1.0, 0.08, 1.0, 1.0, 0.72, 0.45, 0.35, 0.3)
+            }
+            .TinyTinkerer => {
+                r3d_mesh(MESH_BOT, MAT_TURRET_ARMOR, R3D_OPAQUE, ux, bob, uz, q, 0.90, 0.90, 0.90, 0.98, 0.68, 0.18, 1.0, 1.0, 0.66, 0.16, 0.10, 1.0, 1.0, 0.62, 0.85, 0.32, 0.4)
+            }
+            .RepairDrone => {
+                r3d_mesh(MESH_BOT, MAT_TURRET_ARMOR, R3D_OPAQUE, ux, bob, uz, q, 0.84, 0.84, 0.84, 0.24, 0.88, 0.52, 1.0, 0.20, 0.86, 0.50, 0.10, 1.0, 1.0, 0.62, 0.85, 0.30, 0.4)
+            }
+            .DefenseDrone => {
+                r3d_mesh(MESH_BOT, MAT_TURRET_ARMOR, R3D_OPAQUE, ux, bob, uz, q, 0.88, 0.88, 0.88, 0.36, 0.78, 0.96, 1.0, 0.18, 0.80, 1.0, 0.10, 1.0, 1.0, 0.58, 0.95, 0.32, 0.4)
+            }
+        }
+    }
+
+    // 8. Hostile 3D Boarders!
+    for b in w.boarders {
+        if b.hp <= 0.0 { continue }
+        let bx = tile_to_wx(b.x)
+        let bz = tile_to_wz(b.y)
+        let bob = std.f32.sin(t * 10.0 + b.id.to_f32()).abs() * 0.08
+        let sc: f32 = match b.kind { .HeavyGunner => 1.15, _ => 0.92 }
+        let (br, bg, bb): (f32, f32, f32) = match b.kind {
+            .HeavyGunner => (0.95, 0.22, 0.28)
+            .Hacker => (0.85, 0.32, 1.0)
+            .Breacher => (1.0, 0.34, 0.24)
+        }
+        r3d_mesh(MESH_CREW, MAT_CREW_SUIT, R3D_OPAQUE, bx, bob, bz, q_euler(1.5708, 0.0, 0.0), sc, sc, sc, br, bg, bb, 1.0, br, bg, bb, 0.32, 1.0, 1.0, 0.7, 0.8, 0.55, 0.8)
+    }
+
+    // 9. 3D Glowing Laser Beams, Welding Arcs, Blast Waves & 3D Bouncing Sparks!
+    for bm in w.beams {
+        let f = bm.ttl_s / bm.max_ttl_s
+        let (lr, lg, lb): (f32, f32, f32) = match bm.beam_kind {
+            3u8 => (0.30, 0.94, 1.0)
+            2u8 => (1.0, 0.78, 0.22)
+            1u8 => (0.28, 0.96, 1.0)
+            _ => (1.0, 0.38, 0.28)
+        }
+        r3d_beam(tile_to_wx(bm.x0), 0.62, tile_to_wz(bm.y0), tile_to_wx(bm.x1), 0.58, tile_to_wz(bm.y1), 0.10, lr, lg, lb, f * 0.95)
+    }
+    for bl in w.blasts {
+        let u = 1.0 - bl.ttl_s / bl.max_ttl_s
+        let rad = 0.6 + u * bl.radius * 1.4
+        r3d_glow_orb(tile_to_wx(bl.x), 0.55, tile_to_wz(bl.y), rad, 1.0, 0.52, 0.16, (1.0 - u) * 0.85)
+    }
+    for d in w.debris {
+        let f = d.ttl_s / d.max_ttl_s
+        let (sr, sg, sb): (f32, f32, f32) = match d.kind {
+            0u8 => (0.32, 0.94, 1.0)
+            3u8 => (1.0, 0.44, 0.16)
+            2u8 => (1.0, 0.82, 0.28)
+            _ => (0.82, 0.88, 0.95)
+        }
+        r3d_glow_orb(tile_to_wx(d.x), d.z, tile_to_wz(d.y), 0.12 + f * 0.08, sr, sg, sb, f * 0.95)
+    }
+
+    // 10. Smooth Closing Armored Cutaway Roof Panels as you zoom out toward Space (`LOD1`)!
+    if lod.roof_sweep > 0.02 {
+        let slide = (1.0 - lod.roof_sweep) * 5.2
+        r3d_box(MAT_KESTREL_HULL, 0.0, 1.15, -2.2 - slide, 13.0, 0.16, 4.2, 0.86, 0.90, 0.96, 3.0, 1.5)
+        r3d_box(MAT_KESTREL_HULL, 0.0, 1.15,  2.2 + slide, 13.0, 0.16, 4.2, 0.86, 0.90, 0.96, 3.0, 1.5)
+    }
+}

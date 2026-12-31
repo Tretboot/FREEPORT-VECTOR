@@ -1,0 +1,134 @@
+/// Deterministic 4-way A* corridor pathfinding inside the sculpted 14x8 MV Kestrel-7 hull.
+/// Enforces real interior bulkhead walls (passable ONLY through the sliding corridor doors at
+/// rows 3..4!) and guarantees >= 1 open lane from the Stern Airlock to the Forward Reactor.
+namespace fv_sim
+
+priv fn manhattan(a: TilePos, b: TilePos) -> u64 {
+    let dc = if a.col >= b.col { a.col - b.col } else { b.col - a.col }
+    let dr = if a.row >= b.row { a.row - b.row } else { b.row - a.row }
+    dc + dr
+}
+
+/// Checks whether moving between adjacent columns `(a -> b)` hits a solid armored bulkhead wall
+/// (everything outside the sliding door rows `3..4`, OR the door itself if `respect_sealed && bh.sealed`).
+pub fn crosses_bulkhead_wall(w: CargoWorld, a: TilePos, b: TilePos, respect_sealed: bool) -> bool {
+    if a.row != b.row { return false }
+    let left_col = if a.col < b.col { a.col } else { b.col }
+    let right_col = if a.col < b.col { b.col } else { a.col }
+    if right_col != left_col + 1u64 { return false }
+    for bh in w.bulkheads {
+        if bh.col_left == left_col {
+            let in_door = a.row >= bh.door_row_min && a.row <= bh.door_row_max
+            if !in_door { return true }
+            if respect_sealed && bh.sealed { return true }
+        }
+    }
+    false
+}
+
+priv fn is_tile_blocked(
+    w: CargoWorld,
+    p: TilePos,
+    extra_block: Option<TilePos>,
+    ignore_tile: Option<TilePos>,
+) -> bool {
+    if !tile_in_hull(p) { return true }
+    if extra_block is .Some(eb) && tile_eq(eb, p) { return true }
+    if ignore_tile is .Some(ig) && tile_eq(ig, p) { return false }
+    if tile_eq(p, w.reactor) || tile_eq(p, w.airlock) || tile_eq(p, w.bridge) { return false }
+    w.cells[tile_index(p)] is .Some(_)
+}
+
+/// Finds the shortest 4-way tile path inside the ship hull from `start` to `goal`.
+pub fn find_path_between(
+    w: CargoWorld,
+    start: TilePos,
+    goal: TilePos,
+    extra_block: Option<TilePos>,
+    ignore_tile: Option<TilePos>,
+    respect_sealed: bool,
+) -> Option<Vec<TilePos>> {
+    if !tile_in_hull(start) || !tile_in_hull(goal) { return .None }
+    let inf: u64 = 1_000_000u64
+    let g_score: Vec<u64> = Vec.with_capacity(DECK_CELLS)
+    let f_score: Vec<u64> = Vec.with_capacity(DECK_CELLS)
+    let came_from: Vec<Option<u64>> = Vec.with_capacity(DECK_CELLS)
+    let open: Vec<bool> = Vec.with_capacity(DECK_CELLS)
+    let closed: Vec<bool> = Vec.with_capacity(DECK_CELLS)
+    for _ in 0..DECK_CELLS {
+        g_score.push(inf)
+        f_score.push(inf)
+        came_from.push(.None)
+        open.push(false)
+        closed.push(false)
+    }
+
+    let s_idx = tile_index(start)
+    let g_idx = tile_index(goal)
+    g_score[s_idx] = 0u64
+    f_score[s_idx] = manhattan(start, goal)
+    open[s_idx] = true
+
+    for _ in 0..DECK_CELLS {
+        let best_opt: Option<u64> = .None
+        let best_f: u64 = inf
+        for idx in 0..DECK_CELLS {
+            if open[idx] && f_score[idx] < best_f {
+                best_f = f_score[idx]
+                best_opt = .Some(idx)
+            }
+        }
+        let .Some(cur_idx) = best_opt else { return .None }
+        if cur_idx == g_idx {
+            let rev: Vec<TilePos> = []
+            let trace: Option<u64> = .Some(cur_idx)
+            for _ in 0..DECK_CELLS {
+                let .Some(ti) = trace else { break }
+                rev.push(tile(ti % DECK_COLS, ti / DECK_COLS))
+                if ti == s_idx { break }
+                trace = came_from[ti]
+            }
+            let path: Vec<TilePos> = Vec.with_capacity(rev.len())
+            let n = rev.len()
+            for k in 0..n {
+                path.push(rev[n - 1 - k])
+            }
+            return .Some(move path)
+        }
+
+        open[cur_idx] = false
+        closed[cur_idx] = true
+        let cur = tile(cur_idx % DECK_COLS, cur_idx / DECK_COLS)
+
+        let nbrs: Vec<TilePos> = []
+        if cur.col + 1 < DECK_COLS { nbrs.push(tile(cur.col + 1, cur.row)) }
+        if cur.col > 0 { nbrs.push(tile(cur.col - 1, cur.row)) }
+        if cur.row + 1 < DECK_ROWS { nbrs.push(tile(cur.col, cur.row + 1)) }
+        if cur.row > 0 { nbrs.push(tile(cur.col, cur.row - 1)) }
+
+        for nb in nbrs {
+            if !tile_in_hull(nb) { continue }
+            let ni = tile_index(nb)
+            if closed[ni] { continue }
+            if crosses_bulkhead_wall(w, cur, nb, respect_sealed) { continue }
+            if !tile_eq(nb, goal) && is_tile_blocked(w, nb, extra_block, ignore_tile) { continue }
+            let tent_g = g_score[cur_idx] + 1u64
+            if tent_g < g_score[ni] {
+                came_from[ni] = .Some(cur_idx)
+                g_score[ni] = tent_g
+                f_score[ni] = tent_g + manhattan(nb, goal)
+                open[ni] = true
+            }
+        }
+    }
+    .None
+}
+
+/// Primary boarding path from the Stern Airlock through both sliding bulkhead doors to the Reactor.
+pub fn find_boarding_path(
+    w: CargoWorld,
+    extra_block: Option<TilePos>,
+    ignore_tile: Option<TilePos>,
+) -> Option<Vec<TilePos>> {
+    find_path_between(w, w.airlock, w.reactor, extra_block, ignore_tile, false)
+}

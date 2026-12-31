@@ -1,0 +1,437 @@
+/// Core value types for FREEPORT VECTOR V4 (Real-Time 3D Pure Blood 0.0.23).
+/// True 3D rigid-body tumbling crate physics (position + quaternion + angular velocity),
+/// 7-shot real-time 3D Intro, exact 4-level Universal Zoom (`Ship -> Space -> System -> Galaxy`),
+/// procedural seed Galaxy, CPC Patrols/Comms/Wanted Stars, Contracts, Wrecks & Rescued Crew hooks.
+namespace fv_sim
+
+pub const DECK_COLS: u64 = 14
+pub const DECK_ROWS: u64 = 8
+pub const DECK_CELLS: u64 = 112
+
+@derive(Copy, Eq)
+pub struct TilePos {
+    pub col: u64
+    pub row: u64
+}
+
+pub fn tile(col: u64, row: u64) -> TilePos { TilePos { col, row } }
+pub fn tile_eq(a: TilePos, b: TilePos) -> bool { a.col == b.col && a.row == b.row }
+pub fn tile_index(p: TilePos) -> u64 { p.row * DECK_COLS + p.col }
+pub fn tile_valid(p: TilePos) -> bool { p.col < DECK_COLS && p.row < DECK_ROWS }
+
+/// Sculpted MV Kestrel-7 cutaway spaceship hull silhouette.
+pub fn tile_in_hull(p: TilePos) -> bool {
+    if !tile_valid(p) { return false }
+    if p.col == 0u64 { return p.row >= 2u64 && p.row <= 5u64 }
+    if p.col == 1u64 { return p.row >= 1u64 && p.row <= 6u64 }
+    if p.col <= 9u64 { return true }
+    if p.col <= 11u64 { return p.row >= 1u64 && p.row <= 6u64 }
+    if p.col == 12u64 { return p.row >= 2u64 && p.row <= 5u64 }
+    p.row >= 3u64 && p.row <= 4u64
+}
+
+@derive(Copy, Eq)
+pub enum RoomKind {
+    SpaceOutside
+    SternAirlock
+    CargoHold
+    ReactorBridge
+    CockpitGlass
+}
+
+pub fn room_at(p: TilePos) -> RoomKind {
+    if !tile_in_hull(p) { return .SpaceOutside }
+    if p.col <= 3u64 { return .SternAirlock }
+    if p.col <= 9u64 { return .CargoHold }
+    if p.col == 13u64 { return .CockpitGlass }
+    .ReactorBridge
+}
+
+@derive(Copy, Eq)
+pub enum HullKind {
+    BlockadeRunner
+    Freighter12x8
+    CatamaranDualLane
+}
+
+/// Minimal iconic 4-item set (zero item clutter!): Alloy Crate, Turret, Plasma Barrel, Smuggle Vault.
+@derive(Copy, Eq)
+pub enum CargoKind {
+    Alloy
+    TurretPod
+    PlasmaBarrel
+    SmuggleLoot
+}
+
+@derive(Copy)
+pub struct CargoSpec {
+    pub max_stack: u8
+    pub mass_tons: f64
+    pub unit_hp: f64
+    pub explosive: bool
+    pub mountable_turret: bool
+}
+
+pub fn cargo_spec(kind: CargoKind) -> CargoSpec {
+    match kind {
+        .Alloy => CargoSpec { max_stack: 3u8, mass_tons: 1.2, unit_hp: 75.0, explosive: false, mountable_turret: false }
+        .TurretPod => CargoSpec { max_stack: 1u8, mass_tons: 1.4, unit_hp: 60.0, explosive: false, mountable_turret: true }
+        .PlasmaBarrel => CargoSpec { max_stack: 2u8, mass_tons: 0.9, unit_hp: 26.0, explosive: true, mountable_turret: false }
+        .SmuggleLoot => CargoSpec { max_stack: 2u8, mass_tons: 0.8, unit_hp: 40.0, explosive: false, mountable_turret: false }
+    }
+}
+
+@derive(Copy)
+pub struct CargoStack {
+    pub kind: CargoKind
+    pub count: u8
+    pub has_turret: bool
+    pub tier: u8
+    pub hp: f32
+    pub max_hp: f32
+    pub cooldown_s: f32
+}
+
+pub fn make_stack(kind: CargoKind, count: u8, has_turret: bool) -> CargoStack {
+    let spec = cargo_spec(kind)
+    let c = if count == 0u8 { 1u8 } else if count > spec.max_stack { spec.max_stack } else { count }
+    let max_hp = (spec.unit_hp * c.to_f64()).to_f32()
+    CargoStack {
+        kind, count: c, has_turret: has_turret || spec.mountable_turret,
+        tier: 1u8, hp: max_hp, max_hp, cooldown_s: 0.0,
+    }
+}
+
+/// True 3D rigid-body crate state (`60 B <= 64 B` Copy): 3D displacement `(ox, oy, oz)` where `oz >= 0`
+/// is vertical height off the cargo deck, 3D linear velocity, full 3D unit quaternion `(qx, qy, qz, qw)`,
+/// 3D angular velocity `(wx, wy, wz)`, plus toppled & Tinkerer righting state!
+@derive(Copy)
+pub struct CratePhysics {
+    pub ox: f32
+    pub oy: f32
+    pub oz: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub qx: f32
+    pub qy: f32
+    pub qz: f32
+    pub qw: f32
+    pub wx: f32
+    pub wy: f32
+    pub wz: f32
+    pub righting_prog: f32
+    pub toppled: bool
+}
+
+pub fn rest_crate_physics() -> CratePhysics {
+    CratePhysics {
+        ox: 0.0, oy: 0.0, oz: 0.0,
+        vx: 0.0, vy: 0.0, vz: 0.0,
+        qx: 0.0, qy: 0.0, qz: 0.0, qw: 1.0,
+        wx: 0.0, wy: 0.0, wz: 0.0,
+        righting_prog: 0.0, toppled: false,
+    }
+}
+
+@derive(Copy)
+pub struct ComState {
+    pub x: f64
+    pub y: f64
+    pub dist: f64
+    pub total_mass: f64
+    pub safe_launch: bool
+}
+
+@derive(Copy)
+pub struct BulkheadDoor {
+    pub col_left: u64
+    pub door_row_min: u64
+    pub door_row_max: u64
+    pub sealed: bool
+    pub door_anim: f32
+    pub integrity: f32
+}
+
+@derive(Copy, Eq)
+pub enum CrewRole {
+    CaptainNova
+    TinyTinkerer
+    RepairDrone
+    DefenseDrone
+}
+
+@derive(Copy, Eq)
+pub enum CrewActivity {
+    Patrol
+    MovingToWork
+    RightingCrate
+    Repairing
+    Shooting
+}
+
+@derive(Copy)
+pub struct CrewUnit {
+    pub id: u32
+    pub role: CrewRole
+    pub activity: CrewActivity
+    pub wp_idx: u8
+    pub x: f32
+    pub y: f32
+    pub hp: f32
+    pub max_hp: f32
+    pub speed_tps: f32
+    pub cooldown_s: f32
+    pub walk_phase: f32
+    pub work_x: f32
+    pub work_y: f32
+    pub flash_s: f32
+}
+
+@derive(Copy, Eq)
+pub enum BoarderKind {
+    Breacher
+    Hacker
+    HeavyGunner
+}
+
+@derive(Copy)
+pub struct BoarderUnit {
+    pub id: u32
+    pub kind: BoarderKind
+    pub pressurized_suit: bool
+    pub x: f32
+    pub y: f32
+    pub hp: f32
+    pub max_hp: f32
+    pub speed_tps: f32
+    pub path_idx: u32
+    pub fire_cd_s: f32
+    pub bounty_cr: i32
+}
+
+@derive(Copy)
+pub struct LaserBeam {
+    pub x0: f32
+    pub y0: f32
+    pub x1: f32
+    pub y1: f32
+    pub ttl_s: f32
+    pub max_ttl_s: f32
+    pub beam_kind: u8
+}
+
+@derive(Copy)
+pub struct BlastWave {
+    pub x: f32
+    pub y: f32
+    pub radius: f32
+    pub ttl_s: f32
+    pub max_ttl_s: f32
+}
+
+@derive(Copy)
+pub struct DebrisBody {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub angle: f32
+    pub ang_vel: f32
+    pub ttl_s: f32
+    pub max_ttl_s: f32
+    pub kind: u8
+}
+
+@derive(Copy, Eq)
+pub enum SfxKind {
+    Laser
+    Weld
+    Thrust
+    PlasmaBoom
+    CrateClank
+    CrateTopple
+    WaveAlarm
+    UiClick
+}
+
+/// Exact 4-Level Continuous 3D Universal Zoom:
+///   LOD0: Ship Interior (Near-Top-Down 3D cutaway)
+///   LOD1: Local Space (Newtonian 3D flight around Station, Planet, Wreck, Nebulae, Patrols)
+///   LOD2: Star System (3D Orbital Map & Autopilot Cruise)
+///   LOD3: Galaxy Star Map ("Sternenkarte" — Procedural Seed Jump Network!)
+@derive(Copy, Eq)
+pub enum ZoomBand {
+    InteriorLod0
+    SectorFlightLod1
+    StarSystemLod2
+    GalaxyMapLod3
+}
+
+@derive(Copy)
+pub struct LodVisibility {
+    pub band: ZoomBand
+    pub roof_cutaway_open: bool
+    pub roof_sweep: f32
+    pub interior_lod0_active: bool
+}
+
+/// Newtonian 3D-plane space flight & sector gameplay telemetry (`<= 64 B`).
+@derive(Copy)
+pub struct SectorFlightState {
+    pub ship_x: f32
+    pub ship_y: f32
+    pub vx: f32
+    pub vy: f32
+    pub heading_rad: f32
+    pub ang_vel: f32
+    pub throttle: f32
+    pub turn_in: f32
+    pub rcs_brake: bool
+    pub docked: bool
+    pub transponder_on: bool
+    pub wreck_salvaged: bool
+    pub patrol_angle: f32
+    pub hull_g_load: f32
+    pub thrust_fx: f32
+    pub nebula_stealth: f32
+}
+
+/// Continuous zoom + star-system autopilot + galaxy navigation (`<= 56 B`).
+@derive(Copy)
+pub struct SystemFlightState {
+    pub zoom_log: f64
+    pub destination_au: f64
+    pub ship_pos_au: f64
+    pub cruise_speed_au_s: f64
+    pub autopilot_cruising: bool
+    pub current_system: u8
+    pub selected_system: u8
+    pub fuel: i32
+    pub max_fuel: i32
+}
+
+/// Real-Time 3D Director's Cut Intro playback state (`<= 32 B`).
+@derive(Copy)
+pub struct IntroState {
+    pub active: bool
+    pub t_s: f32
+    pub duration_s: f32
+    pub shot: u8
+    pub crash_triggered: bool
+}
+
+/// Procedural Seed Star System Node on the 3D Galaxy Star Map.
+pub struct StarSystemNode {
+    pub id: u8
+    pub name: str
+    pub faction: str
+    pub planet_name: str
+    pub gx: f32
+    pub gy: f32
+    pub gz: f32
+    pub star_r: f32
+    pub star_g: f32
+    pub star_b: f32
+    pub planet_mat: u8
+    pub danger: u8
+    pub fuel_cost: i32
+    pub hidden: bool
+    pub unlocked: bool
+    pub is_secret: bool
+    pub wreck_done: bool
+}
+
+@derive(Copy)
+pub struct JumpLane {
+    pub a: u8
+    pub b: u8
+}
+
+/// Active transport / smuggle / salvage contract!
+pub struct ActiveContract {
+    pub active: bool
+    pub contraband: bool
+    pub title: str
+    pub target_sys: u8
+    pub reward_cr: i32
+}
+
+/// Active Comms Hail / Encounter (CPC Patrol inspection OR Rescued Crew Story Hook!).
+@derive(Copy, Eq)
+pub enum HailKind {
+    None
+    CustomsPatrol
+    CrewReunion
+    CrewBetrayal
+}
+
+pub struct CommsHailState {
+    pub kind: HailKind
+    pub speaker: str
+    pub body: str
+    pub dampener_excuses: u8
+    pub reward_cr: i32
+}
+
+@derive(Copy, Eq)
+pub enum IntroMode {
+    Realtime3DIntro
+    DropInHeroMp4
+    TinyKbCodeIntro
+}
+
+@derive(Copy, Eq)
+pub enum MissionOutcome {
+    Active
+    Victory
+    Defeat
+}
+
+/// Complete deterministic game state for MV Kestrel-7 V4 (Real-Time 3D).
+pub struct CargoWorld {
+    pub hull: HullKind
+    pub cells: Vec<Option<CargoStack>>
+    pub phys: Vec<CratePhysics>
+    pub pressurized: Vec<bool>
+    pub airlock: TilePos
+    pub reactor: TilePos
+    pub bridge: TilePos
+    pub reactor_hp: f64
+    pub credits: i32
+    pub reputation: i32
+    pub wanted_stars: u8
+    pub wave: u32
+    pub max_waves: u32
+    pub sim_time_s: f64
+    pub engine_burn_s: f32
+    pub alert_flash: f32
+    pub paused: bool
+    pub sim_speed: u8
+    pub bulkheads: Vec<BulkheadDoor>
+    pub crew: Vec<CrewUnit>
+    pub boarders: Vec<BoarderUnit>
+    pub beams: Vec<LaserBeam>
+    pub blasts: Vec<BlastWave>
+    pub debris: Vec<DebrisBody>
+    pub sfx_events: Vec<SfxKind>
+    pub sector: SectorFlightState
+    pub flight: SystemFlightState
+    pub intro: IntroState
+    pub galaxy_seed: str
+    pub systems: Vec<StarSystemNode>
+    pub jump_lanes: Vec<JumpLane>
+    pub contract: ActiveContract
+    pub hail: CommsHailState
+    pub rescued_crew_count: u8
+    pub pending_story_sys: u8
+    pub pending_story_betrayal: bool
+    pub detonations: u32
+    pub toppled_events: u32
+    pub righted_events: u32
+    pub clean_delivery_streak: u32
+    pub outcome: MissionOutcome
+    pub rng_state: u32
+}

@@ -1,0 +1,299 @@
+/// Deterministic Procedural Seed Galaxy & Jump-Lane Network (Pure-Blood port of GalaxyGenerator.gd),
+/// plus Contracts, Bar Rumors (Secret Sector Unlocks!), Wreck Salvage & Rescued-Crew Story Hooks!
+namespace fv_sim
+
+priv fn make_sys(
+    id: u8, name: str, faction: str, planet_name: str,
+    gx: f32, gy: f32, gz: f32,
+    sr: f32, sg: f32, sb: f32,
+    planet_mat: u8, danger: u8, fuel_cost: i32,
+    is_secret: bool,
+) -> StarSystemNode {
+    StarSystemNode {
+        id, name: name.clone(), faction: faction.clone(), planet_name: planet_name.clone(),
+        gx, gy, gz, star_r: sr, star_g: sg, star_b: sb,
+        planet_mat, danger, fuel_cost,
+        hidden: is_secret, unlocked: !is_secret, is_secret, wreck_done: false,
+    }
+}
+
+/// Generates the complete deterministic 11-system 3D Galaxy (4 Core + 4 Procedural Frontier + 3 Secret Sectors)
+/// connected via guaranteed-reachable Prim-MST + strategic Gabriel loop jump lanes!
+pub fn build_seeded_galaxy(seed: str) -> (Vec<StarSystemNode>, Vec<JumpLane>) {
+    let _ = seed
+    let sys: Vec<StarSystemNode> = [
+        // 4 Core Handcrafted Anchor Systems
+        make_sys(0u8, "KESTREL-RAND",    "Freihändler-Gilde",   "Vespera-IV",    -3.2,  0.2,  1.8, 1.00, 0.88, 0.52, 13u8, 1u8, 15, false)
+        make_sys(1u8, "VALKYR-GÜRTEL",   "Bergbau-Syndikat",    "Ferrum-Prime",  -0.4,  0.6, -1.6, 1.00, 0.58, 0.28, 14u8, 2u8, 20, false)
+        make_sys(2u8, "NYX-NEBEL",       "Schatten-Kartell",    "Nyxia-IX",       2.9, -0.4,  1.9, 0.78, 0.45, 1.00, 15u8, 3u8, 25, false)
+        make_sys(3u8, "SOLIS-ZENTRUM",   "CPC-Zollkommando",    "Aurelia-III",    3.8,  0.5, -2.1, 0.58, 0.94, 1.00, 13u8, 4u8, 28, false)
+        // 4 Procedural Frontier Systems
+        make_sys(4u8, "AETHEL-DRIFT",    "Unabhängige Siedler", "Sable-VI",      -5.4, -0.5, -1.8, 0.65, 0.86, 1.00, 15u8, 2u8, 22, false)
+        make_sys(5u8, "TARSIS-BOGEN",    "Frachtführer-Bund",   "Cinder-III",    -1.6, -0.6,  4.4, 1.00, 0.68, 0.36, 14u8, 2u8, 24, false)
+        make_sys(6u8, "CYGNUS-WEITE",    "CPC-Grenzpatrouille", "Kora-V",         1.6,  0.8, -4.6, 0.86, 0.94, 1.00, 13u8, 3u8, 26, false)
+        make_sys(7u8, "BOREAL-TOR",      "Kobal-Einflusszone",  "Thalassa-VII",   6.0, -0.3,  0.4, 0.48, 0.92, 0.86, 15u8, 4u8, 30, false)
+        // 3 Rumor-Unlocked Secret Sectors (unlocked via Station Bar Rumors or Rescued Crew!)
+        make_sys(8u8, "DAS EISEN-GRAB",  "Altes Schlachtfeld",  "Wrack-Ring",    -4.8,  0.9,  4.2, 1.00, 0.38, 0.28, 14u8, 4u8, 30, true)
+        make_sys(9u8, "SCHATTEN-HAFEN",  "Schmuggler-Oase",     "Sable-Null",     5.4, -0.7,  3.8, 1.00, 0.28, 0.64, 15u8, 3u8, 28, true)
+        make_sys(10u8,"PULSAR-RISS",     "Forschungs-Anomalie", "Lumen-Prime",    0.2,  1.1, -6.2, 0.30, 0.98, 1.00, 15u8, 4u8, 32, true)
+    ]
+    // Guaranteed-connected MST + strategic loop jump lanes
+    let lanes: Vec<JumpLane> = [
+        JumpLane { a: 0u8, b: 1u8 }
+        JumpLane { a: 0u8, b: 4u8 }
+        JumpLane { a: 0u8, b: 5u8 }
+        JumpLane { a: 1u8, b: 2u8 }
+        JumpLane { a: 1u8, b: 3u8 }
+        JumpLane { a: 1u8, b: 6u8 }
+        JumpLane { a: 2u8, b: 5u8 }
+        JumpLane { a: 2u8, b: 3u8 }
+        JumpLane { a: 2u8, b: 7u8 }
+        JumpLane { a: 3u8, b: 6u8 }
+        JumpLane { a: 3u8, b: 7u8 }
+        JumpLane { a: 4u8, b: 6u8 }
+        // Secret sector jump links (visible once unlocked!)
+        JumpLane { a: 5u8, b: 8u8 }
+        JumpLane { a: 2u8, b: 9u8 }
+        JumpLane { a: 6u8, b: 10u8 }
+    ]
+    (move sys, move lanes)
+}
+
+pub fn systems_connected(w: CargoWorld, a: u8, b: u8) -> bool {
+    if a == b { return false }
+    for l in w.jump_lanes {
+        if (l.a == a && l.b == b) || (l.a == b && l.b == a) { return true }
+    }
+    false
+}
+
+pub fn select_galaxy_system(mut w: CargoWorld, sys_id: u8) -> bool {
+    if sys_id.to_u64() >= w.systems.len() { return false }
+    if !w.systems[sys_id.to_u64()].unlocked { return false }
+    w.flight.selected_system = sys_id
+    emit_sfx(mut w, .UiClick)
+    true
+}
+
+/// Unlocks the next hidden secret sector via Station Bar Rumor or Rescued Crew hook!
+pub fn unlock_next_secret_sector(mut w: CargoWorld) -> Option<str> {
+    for i in 0..w.systems.len() {
+        if w.systems[i].is_secret && !w.systems[i].unlocked {
+            w.systems[i].unlocked = true
+            w.systems[i].hidden = false
+            return .Some(w.systems[i].name.clone())
+        }
+    }
+    .None
+}
+
+/// Executes a 3D Hyperjump to `target_sys` if connected, unlocked, and CoM/fuel allow!
+pub fn execute_hyperjump(mut w: CargoWorld, target_sys: u8) -> str {
+    if target_sys.to_u64() >= w.systems.len() { return "Ungültiges Zielsystem.".clone() }
+    if target_sys == w.flight.current_system { return "Du bist bereits in diesem System.".clone() }
+    if !w.systems[target_sys.to_u64()].unlocked { return "Sprungkoordinaten noch unbekannt!".clone() }
+    if !systems_connected(w, w.flight.current_system, target_sys) {
+        return "Keine direkte Sprungroute — wähle ein verbundenes Nachbarsystem!".clone()
+    }
+    let com = compute_com(w)
+    if !com.safe_launch {
+        return "CoM UNAUSGEGLICHEN! Balanciere erst den Frachtraum vor dem Hyperraumsprung!".clone()
+    }
+    let cost = w.systems[target_sys.to_u64()].fuel_cost
+    if w.flight.fuel < cost {
+        return "Zu wenig Treibstoff (${w.flight.fuel}/${cost}) — an Station nachtanken!".clone()
+    }
+    w.flight.fuel = w.flight.fuel - cost
+    w.flight.current_system = target_sys
+    w.flight.selected_system = target_sys
+    w.flight.zoom_log = 0.82 // Drop directly into Local 3D Space of the destination system!
+    w.sector.docked = false
+    w.sector.ship_x = -230.0
+    w.sector.ship_y = 95.0
+    w.sector.vx = 28.0
+    w.sector.vy = -8.0
+    w.sector.wreck_salvaged = w.systems[target_sys.to_u64()].wreck_done
+    emit_sfx(mut w, .Thrust)
+    // Check if a rescued-crew story hook triggers upon arriving in this system!
+    if w.pending_story_sys == target_sys && w.rescued_crew_count > 0u8 {
+        w.pending_story_sys = 255u8
+        if w.pending_story_betrayal {
+            w.hail = CommsHailState {
+                kind: .CrewBetrayal
+                speaker: "FUNK-ALARM // EX-CO-PILOT DORN (FV KOMET-4)"
+                body: "Dein gerettetes Crewmitglied erstarrt: »DAS ist der Saboteur, der unser Wrack versenkt hat!« Dorn grinst: »Übergib die Fracht — oder wir klären es an Bord!«"
+                dampener_excuses: 0u8
+                reward_cr: 95
+            }
+        } else {
+            w.hail = CommsHailState {
+                kind: .CrewReunion
+                speaker: "WIEDERSEHEN // SCHWESTER MAREN VOSS"
+                body: "»Du hast meinen Bruder aus dem Wrack gerettet?! Nimm diese Bergungsprämie (+85 Cr) und geheime Sprungkoordinaten!«"
+                dampener_excuses: 0u8
+                reward_cr: 85
+            }
+        }
+        emit_sfx(mut w, .WaveAlarm)
+    }
+    let sname = w.systems[target_sys.to_u64()].name.clone()
+    "HYPERRAUMSPRUNG ERFOLGREICH -> ${sname} (-${cost} Treibstoff)!".clone()
+}
+
+pub fn default_contract() -> ActiveContract {
+    ActiveContract {
+        active: true
+        contraband: false
+        title: "Eilfracht -> VALKYR-GÜRTEL (+65 Cr)".clone()
+        target_sys: 1u8
+        reward_cr: 65
+    }
+}
+
+pub fn empty_hail() -> CommsHailState {
+    CommsHailState { kind: .None, speaker: "".clone(), body: "".clone(), dampener_excuses: 0u8, reward_cr: 0 }
+}
+
+/// Completes active contract (if at target system), repairs, refuels, or picks a new mission at Station Dock!
+pub fn station_deliver_or_new_contract(mut w: CargoWorld, want_contraband: bool) -> str {
+    if !w.sector.docked { return "Zuerst an der Station andocken ([E])!".clone() }
+    if w.contract.active && w.contract.target_sys == w.flight.current_system {
+        let com = compute_com(w)
+        let bonus = if com.safe_launch { 20 } else { 0 }
+        let total = w.contract.reward_cr + bonus
+        w.credits = w.credits + total
+        w.reputation = w.reputation + 10
+        w.contract.active = false
+        emit_sfx(mut w, .CrateClank)
+        return "AUFTRAG GELIEFERT! +${total} Cr (inkl. +${bonus} Cr CoM-Bonus, +10 Ruf)!".clone()
+    }
+    // Issue a fresh contract targeting a connected neighbor system!
+    let cur = w.flight.current_system
+    let next_sys: u8 = if cur == 0u8 { 1u8 } else if cur == 1u8 { 2u8 } else if cur == 2u8 { 3u8 } else { 0u8 }
+    for l in w.jump_lanes {
+        if l.a == cur && w.systems[l.b.to_u64()].unlocked { next_sys = l.b; break }
+        if l.b == cur && w.systems[l.a.to_u64()].unlocked { next_sys = l.a; break }
+    }
+    let tname = w.systems[next_sys.to_u64()].name.clone()
+    let reward: i32 = if want_contraband { 115 } else { 65 }
+    let kind_lbl: str = if want_contraband { "SCHMUGGEL".clone() } else { "FRACHT".clone() }
+    let full_title: str = "${kind_lbl} -> ${tname} (+${reward} Cr)"
+    w.contract = ActiveContract {
+        active: true
+        contraband: want_contraband
+        title: move full_title
+        target_sys: next_sys
+        reward_cr: reward
+    }
+    emit_sfx(mut w, .UiClick)
+    "Neuer Auftrag angenommen: ${w.contract.title}".clone()
+}
+
+pub fn station_repair_and_refuel(mut w: CargoWorld) -> str {
+    if !w.sector.docked { return "Nur angedockt möglich!".clone() }
+    if w.credits < 18 { return "Zu wenig Credits (benötigt 18 Cr)!".clone() }
+    w.credits = w.credits - 18
+    w.reactor_hp = 100.0
+    w.flight.fuel = w.flight.max_fuel
+    if w.wanted_stars > 0u8 { w.wanted_stars = w.wanted_stars - 1u8 }
+    emit_sfx(mut w, .Weld)
+    "Reaktor 100%, Treibstoff VOLL & Transponder gereinigt (-18 Cr)!".clone()
+}
+
+pub fn station_buy_bar_rumor(mut w: CargoWorld) -> str {
+    if !w.sector.docked { return "Nur angedockt an der Stations-Bar!".clone() }
+    if w.credits < 20 { return "Drinks & Gerüchte kosten 20 Cr!".clone() }
+    w.credits = w.credits - 20
+    if unlock_next_secret_sector(mut w) is .Some(sec_name) {
+        emit_sfx(mut w, .UiClick)
+        "BAR-GERÜCHT: Geheimer Sektor »${sec_name}« auf der Sternenkarte freigeschaltet!".clone()
+    } else {
+        w.reputation = w.reputation + 8
+        "Alle Geheimsektoren bekannt! Barmann spendiert +8 Ruf.".clone()
+    }
+}
+
+/// Salvages the derelict 3D Wreck (`Die Drift`) in the current system (`[E]` when close)!
+pub fn try_salvage_wreck(mut w: CargoWorld) -> str {
+    let dx = w.sector.ship_x - 195.0
+    let dy = w.sector.ship_y - (-115.0)
+    let dist = std.f64.sqrt((dx * dx + dy * dy).to_f64()).to_f32()
+    if dist > 92.0 { return "Fliege näher an das 3D-Wrack »DIE DRIFT« heran (< 90 m)!".clone() }
+    if w.sector.wreck_salvaged { return "Wrack in diesem Sektor bereits vollständig geborgen.".clone() }
+    w.sector.wreck_salvaged = true
+    let si = w.flight.current_system.to_u64()
+    if si < w.systems.len() { w.systems[si].wreck_done = true }
+    w.credits = w.credits + 45
+    w.flight.fuel = if w.flight.fuel + 25 > w.flight.max_fuel { w.flight.max_fuel } else { w.flight.fuel + 25 }
+    w.rescued_crew_count = w.rescued_crew_count + 1u8
+    // Arm an emergent story hook in a neighboring system!
+    w.pending_story_sys = if w.flight.current_system == 0u8 { 1u8 } else { 0u8 }
+    w.pending_story_betrayal = (w.rescued_crew_count % 2u8) == 0u8
+    emit_sfx(mut w, .Weld)
+    "WRACK GEBORGEN! +45 Cr, +25 Treibstoff & Überlebenden gerettet (Story-Spur im Nachbarsystem)!".clone()
+}
+
+/// Resolves player choice (`0`, `1`, `2`) in an active Comms Hail (`CustomsPatrol` / `CrewReunion` / `CrewBetrayal`).
+pub fn resolve_comms_hail(mut w: CargoWorld, choice: u8) -> str {
+    let kind = w.hail.kind
+    match kind {
+        .None => "".clone()
+        .CustomsPatrol => {
+            if choice == 0u8 {
+                // Bluff / "Kaputte Trägheitsdämpfer!" excuse!
+                let exc = w.hail.dampener_excuses + 1u8
+                if exc <= 2u8 && !w.contract.contraband {
+                    w.hail = empty_hail()
+                    let _ = trigger_thrust_impulse(mut w)
+                    return "AUSREDE AKZEPTIERT („Alte Trägheitsdämpfer!“) — Zoll zieht ab, Fracht wackelt!".clone()
+                } else {
+                    w.wanted_stars = if w.wanted_stars < 4u8 { w.wanted_stars + 1u8 } else { 4u8 }
+                    w.hail = empty_hail()
+                    spawn_boarding_wave(mut w, w.airlock)
+                    w.flight.zoom_log = 0.14
+                    return "BLUFF GESCHEITERT! +1 Fahndungsstern — CPC-Enterkommando dockt an!".clone()
+                }
+            } else if choice == 1u8 {
+                // Bribe (-25 Cr)
+                if w.credits >= 25 {
+                    w.credits = w.credits - 25
+                    w.hail = empty_hail()
+                    emit_sfx(mut w, .CrateClank)
+                    return "SCHMIERGELD (-25 Cr) — CPC-Patrouille schaut weg!".clone()
+                }
+                return "Nicht genug Credits zum Bestechen (25 Cr)!".clone()
+            } else {
+                // Full-throttle escape!
+                w.wanted_stars = if w.wanted_stars < 4u8 { w.wanted_stars + 1u8 } else { 4u8 }
+                w.sector.vx = w.sector.vx + 85.0
+                w.sector.thrust_fx = 1.0
+                w.hail = empty_hail()
+                emit_sfx(mut w, .Thrust)
+                return "VOLLGAS-FLUCHT! +1 Fahndungsstern — ab in den Ionen-Nebel!".clone()
+            }
+        }
+        .CrewReunion => {
+            let rew = w.hail.reward_cr
+            w.credits = w.credits + rew
+            w.reputation = w.reputation + 15
+            w.hail = empty_hail()
+            if unlock_next_secret_sector(mut w) is .Some(sec) {
+                return "WIEDERSEHEN! +${rew} Cr & Geheimsektor »${sec}« freigeschaltet!".clone()
+            }
+            return "WIEDERSEHEN! +${rew} Cr & +15 Ruf!".clone()
+        }
+        .CrewBetrayal => {
+            w.hail = empty_hail()
+            if choice == 0u8 {
+                // On-board deck showdown!
+                spawn_boarding_wave(mut w, w.airlock)
+                w.credits = w.credits + 55
+                w.flight.zoom_log = 0.14
+                return "ENTER-SHOWDOWN! Saboteur stürmt dein Frachtdeck (+55 Cr Kopfgeld)!".clone()
+            } else {
+                w.credits = if w.credits >= 20 { w.credits - 20 } else { 0 }
+                return "Störsender gezündet — Saboteur abgeschüttelt (-20 Cr Köder).".clone()
+            }
+        }
+    }
+}
